@@ -1,0 +1,54 @@
+from django.contrib import admin
+from django.contrib.auth import views as auth_views
+from django.urls import path
+
+from core import views as v
+
+admin.site.site_header = "أبعاد — إدارة المنصة"
+admin.site.site_title = "أبعاد"
+admin.site.index_title = "لوحة التحكم"
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("login/", auth_views.LoginView.as_view(template_name="core/login.html", redirect_authenticated_user=True), name="login"),
+    path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("password/", auth_views.PasswordChangeView.as_view(template_name="core/form_page.html", success_url="/", extra_context={"title": "تغيير كلمة المرور"}), name="password_change"),
+    path("", v.home, name="home"),
+    path("dashboard/", v.dashboard, name="dashboard"),
+    path("children/", v.children_list, name="children"),
+    path("children/new/", v.child_edit, name="child_new"),
+    path("children/<int:pk>/", v.child_detail, name="child"),
+    path("children/<int:pk>/edit/", v.child_edit, name="child_edit"),
+    path("children/<int:pk>/assessment/new/", v.assessment_edit, name="assessment_new"),
+    path("children/<int:pk>/assessment/<int:aid>/", v.assessment_edit, name="assessment_edit"),
+    path("children/<int:pk>/iep/", v.iep_create, name="iep_create"),
+    path("children/<int:pk>/goals/new/", v.goal_create, name="goal_create"),
+    path("goals/<int:gid>/", v.goal_update, name="goal_update"),
+    path("children/<int:pk>/live/", v.live_session, name="live"),
+    path("api/children/<int:pk>/session/", v.live_save, name="live_save"),
+    path("api/children/<int:pk>/behavior/", v.behavior_save, name="behavior_save"),
+    path("behavior/<int:rid>/delete/", v.behavior_delete, name="behavior_delete"),
+    path("children/<int:pk>/bip/new/", v.bip_edit, name="bip_new"),
+    path("children/<int:pk>/bip/<int:plan_id>/", v.bip_edit, name="bip_edit"),
+    path("children/<int:pk>/bip/<int:plan_id>/print/", v.bip_print, name="bip_print"),
+    path("children/<int:pk>/report/", v.report_edit, name="report"),
+    path("children/<int:pk>/report/print/", v.report_print, name="report_print"),
+    path("children/<int:pk>/progress/print/", v.progress_print, name="progress_print"),
+    path("children/<int:pk>/export.xlsx", v.export_xlsx, name="export"),
+    path("children/<int:pk>/notes/", v.note_add, name="note_add"),
+    path("settings/", v.center_settings, name="settings"),
+    path("staff/", v.staff_list, name="staff"),
+    path("staff/new/", v.staff_edit, name="staff_new"),
+    path("staff/<int:uid>/", v.staff_edit, name="staff_edit"),
+    path("skills/", v.skills_bank, name="skills_bank"),
+    path("audit/", v.audit_log, name="audit"),
+    path("permissions/", v.permissions_page, name="permissions"),
+    path("parent/", v.parent_home, name="parent_home"),
+    path("parent/child/<int:pk>/", v.parent_child, name="parent_child"),
+    path("parent/child/<int:pk>/report/<int:rid>/", v.parent_report, name="parent_report"),
+    path("platform/", v.platform_home, name="platform_home"),
+    path("platform/centers/new/", v.platform_center, name="platform_center_new"),
+    path("platform/centers/<int:cid>/", v.platform_center, name="platform_center"),
+    path("platform/enter/<int:cid>/", v.platform_enter, name="platform_enter"),
+    path("platform/exit/", v.platform_exit, name="platform_exit"),
+]

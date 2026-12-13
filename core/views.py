@@ -1,0 +1,695 @@
+import json
+from datetime import date, datetime
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Count, Q
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from . import services as S
+from . import permissions as P
+from .access import audit, get_child, platform_required, require_perm, requires, staff_required, upgrade_page, visible_children
+from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
+from .models import (FUNCTIONS, MEASURES, PHASES, Assessment, AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord,
+                     Center, Child, ChildNote, Goal, IEP, MonthlyReport, Session, Skill, SkillDomain, Target,
+                     TrialRecord, User)
+
+TABS = [("info", "تفاصيل الطفل"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
+        ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
+        ("reports", "التقارير"), ("notes", "التوصيات")]
+
+
+@login_required
+def home(request):
+    u = request.user
+    if u.is_parent:
+        return redirect("parent_home")
+    if u.is_platform and not request.center:
+        return redirect("platform_home")
+    if request.center and P.has_feature(request.center, "center_dashboard") and P.can(request, "dashboard_view"):
+        return redirect("dashboard")
+    return redirect("children")
+
+
+# ================================================================ لوحة المركز
+@staff_required
+def dashboard(request):
+    if not (P.has_feature(request.center, "center_dashboard") and P.can(request, "dashboard_view")):
+        return redirect("children")
+    k = S.center_kpis(request.center)
+    return render(request, "core/dashboard.html", {"k": k, "nav": "dashboard"})
+
+
+@staff_required
+def children_list(request):
+    q = request.GET.get("q", "").strip()
+    qs = visible_children(request).annotate(n_goals=Count("goals", filter=Q(goals__status="active"), distinct=True))
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q))
+    if request.GET.get("all") != "1":
+        qs = qs.filter(is_active=True)
+    return render(request, "core/children.html", {"children": qs, "q": q, "nav": "children"})
+
+
+@requires("children_manage")
+def child_edit(request, pk=None):
+    child = get_child(request, pk) if pk else None
+    lim = P.limit_children(request.center)
+    if not child and lim is not None and Child.objects.filter(center=request.center, is_active=True).count() >= lim:
+        messages.error(request, f"وصلت لحد باقتك ({lim} طفل نشط). رقِّ الباقة أو عطّل ملف طفل غير نشط.")
+        return redirect("children")
+    form = ChildForm(request.POST or None, instance=child, center=request.center)
+    if request.method == "POST" and form.is_valid():
+        c = form.save(commit=False)
+        c.center = request.center
+        c.save()
+        form.save_m2m()
+        audit(request, "child_save", c)
+        messages.success(request, "تم حفظ بيانات الطفل")
+        return redirect("child", pk=c.pk)
+    return render(request, "core/form_page.html", {"form": form, "title": "تعديل بيانات الطفل" if child else "إضافة طفل", "nav": "children", "back": "children"})
+
+
+@staff_required
+def child_detail(request, pk):
+    child = get_child(request, pk)
+    need = {"behavior": "behavior", "bip": "behavior", "reports": "reports"}
+    tabs = [(k, l) for k, l in TABS if k not in need or P.has_feature(request.center, need[k])]
+    tab = request.GET.get("tab", "skills")
+    if tab not in dict(tabs):
+        tab = "skills"
+    ctx = {"child": child, "tab": tab, "tabs": tabs, "nav": "children",
+           "others": visible_children(request).filter(is_active=True).only("id", "name")}
+    if tab == "assessment":
+        ctx.update(_assessment_ctx(child))
+    elif tab == "skills":
+        ctx.update(_skills_ctx(child))
+    elif tab == "behavior":
+        ctx.update(_behavior_ctx(request, child))
+    elif tab == "bip":
+        ctx["plans"] = child.behavior_plans.all()
+    elif tab == "reports":
+        ctx["reports"] = child.monthly_reports.all()
+        ctx["this_month"] = timezone.localdate().strftime("%Y-%m")
+    elif tab == "notes":
+        ctx["notes"] = child.child_notes.select_related("author")
+    else:
+        ctx["sessions"] = child.sessions.select_related("therapist")[:15]
+    return render(request, "core/child.html", ctx)
+
+
+# ---------------------------------------------------------------- التقييم
+def _assessment_ctx(child):
+    latest = child.assessments.first()
+    unknown = []
+    if latest:
+        unknown = latest.items.filter(status="unknown").select_related("skill__domain")
+    return {"assessments": child.assessments.all()[:10], "latest": latest, "unknown": unknown}
+
+
+def _domains(center):
+    return SkillDomain.objects.filter(Q(center=center) | Q(center__isnull=True)).prefetch_related("skills")
+
+
+@requires("assessment_edit")
+def assessment_edit(request, pk, aid=None):
+    child = get_child(request, pk)
+    a = get_object_or_404(child.assessments, pk=aid) if aid else None
+    domains = _domains(request.center)
+    if request.method == "POST":
+        with transaction.atomic():
+            if not a:
+                a = Assessment.objects.create(child=child, assessor=request.user,
+                                              date=request.POST.get("date") or date.today())
+            a.notes = request.POST.get("notes", "")
+            a.save()
+            for d in domains:
+                for s in d.skills.all():
+                    st = request.POST.get(f"s{s.id}")
+                    if st in ("known", "unknown", "na"):
+                        AssessmentItem.objects.update_or_create(assessment=a, skill=s, defaults={"status": st})
+        audit(request, "assessment_save", child)
+        messages.success(request, "تم حفظ التقييم. الفئات المكتملة تظهر في جدول «تقييم الطفل» والمهارات التي لا يعرفها جاهزة لتحويلها لأهداف.")
+        return redirect(f"/children/{child.pk}/?tab=assessment")
+    current = {i.skill_id: i.status for i in a.items.all()} if a else {}
+    rows = []
+    for d in domains:
+        skills = [(s, current.get(s.id, "na")) for s in d.skills.all()]
+        done = sum(1 for _, st in skills if st != "na")
+        rows.append({"domain": d, "skills": skills, "done": done})
+    return render(request, "core/assessment_form.html", {"child": child, "a": a, "rows": rows, "nav": "children"})
+
+
+# ---------------------------------------------------------------- المهارات
+def _skills_ctx(child):
+    goals = []
+    for g in child.goals.prefetch_related("targets").select_related("skill"):
+        goals.append({"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g)})
+    latest = child.assessments.first()
+    unknown_skills = []
+    if latest:
+        have = set(child.goals.values_list("skill_id", flat=True))
+        unknown_skills = [i.skill for i in latest.items.filter(status="unknown").select_related("skill") if i.skill_id not in have]
+    return {"goals": goals, "iep": child.ieps.filter(is_active=True).first(), "iep_form": IEPForm(),
+            "unknown_skills": unknown_skills, "phases": PHASES}
+
+
+@require_POST
+@requires("goals_manage")
+def iep_create(request, pk):
+    child = get_child(request, pk)
+    form = IEPForm(request.POST)
+    if form.is_valid():
+        child.ieps.update(is_active=False)
+        iep = form.save(commit=False)
+        iep.child = child
+        iep.save()
+        child.goals.filter(iep__isnull=True).update(iep=iep)
+        audit(request, "iep_create", child)
+        messages.success(request, "تم إنشاء الخطة الفردية")
+    else:
+        messages.error(request, "تحقق من تواريخ الخطة: " + "; ".join(e for errs in form.errors.values() for e in errs))
+    return redirect(f"/children/{child.pk}/?tab=skills")
+
+
+@require_POST
+@requires("goals_manage")
+def goal_create(request, pk):
+    child = get_child(request, pk)
+    skill = Skill.objects.filter(pk=request.POST.get("skill") or 0).first()
+    title = request.POST.get("title", "").strip() or (skill.name if skill else "")
+    if not title:
+        messages.error(request, "اكتب نص الهدف")
+        return redirect(f"/children/{child.pk}/?tab=skills")
+    g = Goal.objects.create(child=child, iep=child.ieps.filter(is_active=True).first(), skill=skill, title=title,
+                            mastery_pct=int(request.POST.get("mastery_pct") or 80),
+                            mastery_sessions=int(request.POST.get("mastery_sessions") or 3), created_by=request.user)
+    for i, t in enumerate([x.strip() for x in request.POST.get("targets", "").splitlines() if x.strip()]):
+        Target.objects.create(goal=g, title=t, order=i)
+    audit(request, "goal_create", g)
+    messages.success(request, "تمت إضافة الهدف")
+    return redirect(f"/children/{child.pk}/?tab=skills#g{g.pk}")
+
+
+@require_POST
+@requires("goals_manage")
+def goal_update(request, gid):
+    g = get_object_or_404(Goal, pk=gid, child__in=visible_children(request))
+    act = request.POST.get("action")
+    if act == "phase" and request.POST.get("phase") in dict(PHASES):
+        g.phase = request.POST["phase"]
+    elif act == "master":
+        g.status, g.mastered_at, g.phase = "mastered", timezone.localdate(), "maintenance"
+    elif act == "activate":
+        g.status, g.mastered_at = "active", None
+    elif act == "pause":
+        g.status = "paused"
+    elif act == "delete" and P.can(request, "goals_delete"):
+        audit(request, "goal_delete", g)
+        cid = g.child_id
+        g.delete()
+        messages.success(request, "تم حذف الهدف")
+        return redirect(f"/children/{cid}/?tab=skills")
+    g.save()
+    audit(request, "goal_" + (act or ""), g)
+    return redirect(f"/children/{g.child_id}/?tab=skills#g{g.pk}")
+
+
+@requires("sessions_record", feature="live_session")
+def live_session(request, pk):
+    child = get_child(request, pk)
+    goals = [{"id": g.id, "title": g.title, "phase": g.phase,
+              "targets": [{"id": t.id, "title": t.title} for t in g.targets.all()]}
+             for g in child.goals.filter(status__in=["active", "mastered"]).prefetch_related("targets")]
+    return render(request, "core/live.html", {"child": child, "goals": goals, "phases": PHASES})
+
+
+@require_POST
+@requires("sessions_record", feature="live_session")
+def live_save(request, pk):
+    child = get_child(request, pk)
+    try:
+        data = json.loads(request.body)
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "bad json"}, status=400)
+    with transaction.atomic():
+        sess = Session.objects.create(child=child, therapist=request.user, location=data.get("location") or "center",
+                                      notes=(data.get("notes") or "")[:5000], ended_at=timezone.now())
+        if data.get("started_at"):
+            try:
+                sess.started_at = datetime.fromtimestamp(int(data["started_at"]) / 1000, tz=timezone.get_current_timezone())
+                sess.save(update_fields=["started_at"])
+            except (TypeError, ValueError):
+                pass
+        n = 0
+        for b in data.get("blocks", []):
+            g = child.goals.filter(pk=b.get("goal")).first()
+            if not g:
+                continue
+            seq = [s for s in b.get("seq", []) if s in ("+", "-", "P+", "P-")]
+            if not seq:
+                continue
+            phase = b.get("phase") if b.get("phase") in dict(PHASES) else g.phase
+            if phase != "training":
+                seq = [s for s in seq if s in ("+", "-")]
+            TrialRecord.objects.create(
+                session=sess, goal=g, target=g.targets.filter(pk=b.get("target") or 0).first(), phase=phase,
+                correct=seq.count("+"), incorrect=seq.count("-"), prompted_correct=seq.count("P+"),
+                prompted_incorrect=seq.count("P-"), sequence=" ".join(seq)[:500], recorded_by=request.user)
+            n += 1
+    audit(request, "session_save", child, f"{n} blocks")
+    return JsonResponse({"ok": True, "session": sess.pk, "blocks": n})
+
+
+# ---------------------------------------------------------------- السلوك
+def _behavior_ctx(request, child):
+    recs = child.behavior_records.select_related("recorded_by")
+    names = sorted(set(recs.values_list("behavior", flat=True)) | set(child.behavior_plans.values_list("behavior", flat=True)))
+    sel = request.GET.get("b") or (names[0] if names else "")
+    flt = request.GET.get("f", "")
+    log = recs.filter(behavior=flt) if flt else recs
+    charts = []
+    for name in names:
+        br = recs.filter(behavior=name)
+        for m in sorted(set(br.values_list("measure", flat=True))):
+            d = S.behavior_daily(br, m)
+            charts.append({"name": name, "measure": m, "mlabel": dict(MEASURES)[m], "unit": S.UNIT[m],
+                           "labels": [str(x) for x, _ in d], "values": [v for _, v in d]})
+    fba, top = S.fba_text(recs.filter(behavior=sel)) if sel else (None, [])
+    return {"names": names, "sel": sel, "log": log[:200], "flt": flt, "charts": charts, "fba": fba,
+            "measures": MEASURES, "antecedents": list(S.ANTECEDENTS), "consequences": list(S.CONSEQUENCES),
+            "preset_measure": request.GET.get("m", "freq")}
+
+
+@require_POST
+@requires("sessions_record", feature="behavior")
+def behavior_save(request, pk):
+    child = get_child(request, pk)
+    try:
+        d = json.loads(request.body)
+    except ValueError:
+        return JsonResponse({"ok": False}, status=400)
+    name = (d.get("behavior") or "").strip()[:200]
+    m = d.get("measure")
+    if not name or m not in dict(MEASURES):
+        return JsonResponse({"ok": False, "error": "حدد السلوك وطريقة التسجيل"}, status=400)
+
+    def num(k):
+        try:
+            return float(d.get(k) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    r = BehaviorRecord(child=child, behavior=name, measure=m, value=num("value"), observation_minutes=num("minutes"),
+                       intervals_total=int(num("int_total")), intervals_yes=int(num("int_yes")),
+                       antecedent=(d.get("antecedent") or "")[:300], consequence=(d.get("consequence") or "")[:300],
+                       setting=(d.get("setting") or "")[:200], notes=(d.get("notes") or "")[:2000], recorded_by=request.user)
+    if m == "int" and r.intervals_total:
+        r.value = round(r.intervals_yes * 100 / r.intervals_total, 1)
+    if m == "abc":
+        r.value = 1
+    r.save()
+    audit(request, "behavior_save", child, name)
+    return JsonResponse({"ok": True, "id": r.pk})
+
+
+@require_POST
+@staff_required
+def behavior_delete(request, rid):
+    r = get_object_or_404(BehaviorRecord, pk=rid, child__in=visible_children(request))
+    if not (P.can(request, "records_delete_any") or r.recorded_by_id == request.user.id):
+        raise PermissionDenied
+    cid = r.child_id
+    audit(request, "behavior_delete", r.behavior)
+    r.delete()
+    return redirect(f"/children/{cid}/?tab=behavior")
+
+
+# ---------------------------------------------------------------- خطة خفض السلوك
+@requires(feature="behavior")
+def bip_edit(request, pk, plan_id=None):
+    child = get_child(request, pk)
+    plan = get_object_or_404(child.behavior_plans, pk=plan_id) if plan_id else None
+    approver = P.can_approve(request)
+    if request.method == "POST" or not plan:
+        require_perm(request, "bip_edit")
+    locked = bool(plan and plan.status == "approved" and not approver) or not P.can(request, "bip_edit")
+    if request.method == "POST":
+        act = request.POST.get("action", "save")
+        if act == "delete":
+            if plan and (approver or plan.status == "draft"):
+                audit(request, "bip_delete", plan.behavior)
+                plan.delete()
+                messages.success(request, "تم حذف الخطة")
+            return redirect(f"/children/{child.pk}/?tab=bip")
+        if locked:
+            messages.error(request, "الخطة معتمدة، لا يعدّلها إلا المشرف")
+            return redirect("bip_edit", pk=child.pk, plan_id=plan.pk)
+        form = BehaviorPlanForm(request.POST, instance=plan)
+        if form.is_valid():
+            p = form.save(commit=False)
+            p.child = child
+            p.functions = ",".join(form.cleaned_data.get("fn") or [])
+            p.updated_by = request.user
+            if act == "pull_baseline":
+                s = S.baseline_summary(child, p.behavior, p.measure, p.intervention_start)
+                if s:
+                    p.baseline_summary = s
+                    messages.success(request, "✓ سُحب خط الأساس من بيانات التسجيل")
+                else:
+                    messages.error(request, "لا توجد بيانات تسجيل لهذا السلوك بنفس طريقة القياس قبل تاريخ بدء التدخل")
+            elif act == "suggest_fba":
+                txt, top = S.fba_text(child.behavior_records.filter(behavior=p.behavior))
+                if txt:
+                    p.fba_summary, p.functions = txt, ",".join(top)
+                    messages.success(request, "✓ اقتُرحت الوظيفة من سجلات ABC")
+                else:
+                    messages.error(request, "لا توجد سجلات ABC لهذا السلوك")
+            if act == "approve" and approver:
+                p.status, p.approved_by, p.approved_at = "approved", request.user, timezone.now()
+                messages.success(request, "✓ اعتُمدت الخطة")
+            elif act == "approve":
+                messages.error(request, "الاعتماد للمشرف أو مدير المركز. حُفظت الخطة كمسودة.")
+                if p.status == "approved":
+                    p.status, p.approved_by, p.approved_at = "draft", None, None
+            else:
+                if p.status == "approved":
+                    p.status, p.approved_by, p.approved_at = "draft", None, None
+                if act == "save":
+                    messages.success(request, "✓ حُفظت الخطة")
+            p.save()
+            audit(request, "bip_" + act, p.behavior)
+            return redirect("bip_edit", pk=child.pk, plan_id=p.pk)
+    else:
+        form = BehaviorPlanForm(instance=plan, initial={"behavior": request.GET.get("b", "")} if not plan else None)
+    if locked:
+        for f in form.fields.values():
+            f.disabled = True
+    names = sorted(set(child.behavior_records.values_list("behavior", flat=True)))
+    fns = plan.function_list if plan else []
+    sugg = {k: sorted({s for f in fns for s in S.SUGGESTIONS[f][k]}) for k in ("pre", "alt", "con")}
+    return render(request, "core/bip.html", {"child": child, "plan": plan, "form": form, "names": names, "locked": locked,
+                                             "chart": S.plan_chart(plan) if plan else None, "sugg": sugg, "nav": "children"})
+
+
+@requires(feature="behavior")
+def bip_print(request, pk, plan_id):
+    child = get_child(request, pk)
+    plan = get_object_or_404(child.behavior_plans, pk=plan_id)
+    fn = dict(FUNCTIONS)
+    return render(request, "core/bip_print.html", {"child": child, "p": plan, "chart": S.plan_chart(plan),
+                                                   "fns": "، ".join(fn[f] for f in plan.function_list), "today": timezone.localdate()})
+
+
+# ---------------------------------------------------------------- التقارير
+@requires("reports_edit", feature="reports")
+def report_edit(request, pk):
+    child = get_child(request, pk)
+    try:
+        month = datetime.strptime(request.GET.get("month") or request.POST.get("month"), "%Y-%m").date()
+    except (TypeError, ValueError):
+        month = timezone.localdate().replace(day=1)
+    rep = child.monthly_reports.filter(month=month).first()
+    if request.method == "POST":
+        act = request.POST.get("action")
+        approver = P.can_approve(request)
+        if rep and rep.status == "approved" and not approver:
+            messages.error(request, "التقرير معتمد، لا يعدّله إلا المشرف")
+        elif act == "regenerate":
+            content = S.draft_monthly_report(child, month)
+            rep, _ = MonthlyReport.objects.update_or_create(child=child, month=month, defaults={"content": content, "created_by": request.user, "status": "draft"})
+            messages.success(request, "تم توليد مسودة جديدة من البيانات")
+        else:
+            rep, _ = MonthlyReport.objects.get_or_create(child=child, month=month, defaults={"content": "", "created_by": request.user})
+            rep.content = request.POST.get("content", "")
+            if act == "approve" and approver:
+                rep.status, rep.approved_by, rep.approved_at = "approved", request.user, timezone.now()
+                messages.success(request, "✓ اعتُمد التقرير")
+            else:
+                rep.status, rep.approved_by, rep.approved_at = "draft", None, None
+                messages.success(request, "✓ حُفظت المسودة")
+            rep.save()
+        audit(request, "report_" + (act or "save"), child, month.strftime("%Y-%m"))
+        return redirect(f"/children/{child.pk}/report/?month={month.strftime('%Y-%m')}")
+    content = rep.content if rep else S.draft_monthly_report(child, month)
+    return render(request, "core/report.html", {"child": child, "rep": rep, "content": content, "month": month, "nav": "children"})
+
+
+@requires(feature="reports")
+def report_print(request, pk):
+    child = get_child(request, pk)
+    month = datetime.strptime(request.GET.get("month"), "%Y-%m").date()
+    rep = get_object_or_404(child.monthly_reports, month=month)
+    return render(request, "core/report_print.html", {"child": child, "rep": rep, "today": timezone.localdate()})
+
+
+@staff_required
+def progress_print(request, pk):
+    child = get_child(request, pk)
+    goals = [{"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g)} for g in child.goals.all()]
+    return render(request, "core/progress_print.html", {"child": child, "goals": goals, "iep": child.ieps.filter(is_active=True).first(),
+                                                        "today": timezone.localdate()})
+
+
+@requires("export", feature="export")
+def export_xlsx(request, pk):
+    from openpyxl import Workbook
+    child = get_child(request, pk)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "المهارات"
+    ws.sheet_view.rightToLeft = True
+    ws.append(["التاريخ", "الهدف", "المرحلة", "صحيح", "خطأ", "تلقين صحيح", "تلقين خاطئ", "النسبة %", "بواسطة"])
+    for r in TrialRecord.objects.filter(goal__child=child).select_related("goal", "recorded_by").order_by("recorded_at"):
+        ws.append([timezone.localtime(r.recorded_at).strftime("%Y-%m-%d %H:%M"), r.goal.title, r.get_phase_display(), r.correct, r.incorrect,
+                   r.prompted_correct, r.prompted_incorrect, r.pct, r.recorded_by.name if r.recorded_by else ""])
+    ws2 = wb.create_sheet("السلوك")
+    ws2.sheet_view.rightToLeft = True
+    ws2.append(["التاريخ", "السلوك", "النوع", "القيمة", "زمن الملاحظة", "قبل", "بعد", "ملاحظات", "بواسطة"])
+    for r in child.behavior_records.select_related("recorded_by").order_by("recorded_at"):
+        ws2.append([timezone.localtime(r.recorded_at).strftime("%Y-%m-%d %H:%M"), r.behavior, r.get_measure_display(), r.value,
+                    r.observation_minutes, r.antecedent, r.consequence, r.notes, r.recorded_by.name if r.recorded_by else ""])
+    resp = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = f'attachment; filename="child-{child.pk}.xlsx"'
+    wb.save(resp)
+    audit(request, "export", child)
+    return resp
+
+
+@require_POST
+@requires("notes_add")
+def note_add(request, pk):
+    child = get_child(request, pk)
+    t = request.POST.get("text", "").strip()
+    if t:
+        ChildNote.objects.create(child=child, author=request.user, text=t, visible_to_parent=bool(request.POST.get("visible")))
+        messages.success(request, "تمت إضافة التوصية")
+    return redirect(f"/children/{child.pk}/?tab=notes")
+
+
+# ================================================================ إعدادات المركز
+@requires("settings_manage")
+def center_settings(request):
+    form = CenterSettingsForm(request.POST or None, instance=request.center)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        audit(request, "settings_save")
+        messages.success(request, "تم حفظ الإعدادات")
+        return redirect("settings")
+    return render(request, "core/settings.html", {"form": form, "nav": "settings"})
+
+
+def _staff_count(center):
+    return User.objects.filter(center=center, is_active=True).exclude(role="parent").count()
+
+
+@requires("staff_manage")
+def staff_list(request):
+    users = User.objects.filter(center=request.center).order_by("role", "display_name")
+    return render(request, "core/staff.html", {"users": users, "nav": "staff", "staff_count": _staff_count(request.center),
+                                               "staff_limit": P.limit_staff(request.center)})
+
+
+@requires("staff_manage")
+def staff_edit(request, uid=None):
+    u = get_object_or_404(User, pk=uid, center=request.center) if uid else None
+    is_admin = P.can(request, "settings_manage")
+    if u and u.role == "center_admin" and not is_admin:
+        raise PermissionDenied("تعديل مدير المركز لمدير المركز فقط")
+    form = StaffForm(request.POST or None, instance=u)
+    if not is_admin:
+        form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] in ("therapist", "parent", "supervisor")]
+    if not P.has_feature(request.center, "team"):
+        form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] in ("parent",) or (u and c[0] == u.role)]
+        form.fields["role"].help_text = "باقة الأخصائي المستقل: حساب أخصائي واحد، وأولياء الأمور بلا حد."
+    if request.method == "POST" and form.is_valid():
+        lim = P.limit_staff(request.center)
+        becomes_staff = form.cleaned_data.get("role") != "parent" and form.cleaned_data.get("is_active")
+        was_staff = u is not None and u.role != "parent" and u.is_active
+        if becomes_staff and not was_staff and lim is not None and _staff_count(request.center) >= lim:
+            messages.error(request, f"وصلت لحد الحسابات في باقتك ({lim}). أولياء الأمور لا يُحسبون.")
+            return redirect("staff")
+        nu = form.save(commit=False)
+        nu.center = request.center
+        nu.save()
+        audit(request, "staff_save", nu.username)
+        messages.success(request, "تم حفظ المستخدم")
+        return redirect("staff")
+    return render(request, "core/form_page.html", {"form": form, "title": "تعديل مستخدم" if u else "إضافة مستخدم", "nav": "staff", "back": "staff"})
+
+
+@requires("skills_manage")
+def skills_bank(request):
+    form = DomainForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        d = form.save(commit=False)
+        d.center = request.center
+        d.save()
+        for i, s in enumerate([x.strip() for x in form.cleaned_data["skills_text"].splitlines() if x.strip()]):
+            Skill.objects.create(domain=d, name=s, order=i)
+        messages.success(request, "تمت إضافة المجال")
+        return redirect("skills_bank")
+    if request.method == "POST" and request.POST.get("add_skill"):
+        d = get_object_or_404(SkillDomain, pk=request.POST.get("domain"), center=request.center)
+        Skill.objects.create(domain=d, name=request.POST["add_skill"].strip()[:300], order=d.skills.count())
+        return redirect("skills_bank")
+    return render(request, "core/skills_bank.html", {"domains": _domains(request.center), "form": DomainForm(), "nav": "skills"})
+
+
+@requires("audit_view", feature="audit")
+def audit_log(request):
+    logs = AuditLog.objects.filter(center=request.center).select_related("user")[:300]
+    return render(request, "core/audit.html", {"logs": logs, "nav": "audit"})
+
+
+# ================================================================ ولي الأمر
+@login_required
+def parent_home(request):
+    if not request.user.is_parent:
+        return redirect("home")
+    kids = request.user.parent_children.filter(is_active=True)
+    return render(request, "core/parent.html", {"kids": kids})
+
+
+@login_required
+def parent_child(request, pk):
+    child = get_object_or_404(request.user.parent_children, pk=pk)
+    if not P.has_feature(child.center, "parent_portal"):
+        return render(request, "core/upgrade.html", {"feature": P.FEATURES["parent_portal"], "parent": True}, status=402)
+    goals = [{"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g)} for g in child.goals.exclude(status="paused")]
+    reports = child.monthly_reports.filter(status="approved")
+    notes = child.child_notes.filter(visible_to_parent=True)
+    return render(request, "core/parent_child.html", {"child": child, "goals": goals, "reports": reports, "notes": notes})
+
+
+@login_required
+def parent_report(request, pk, rid):
+    child = get_object_or_404(request.user.parent_children, pk=pk)
+    if not P.has_feature(child.center, "parent_portal"):
+        raise PermissionDenied
+    rep = get_object_or_404(child.monthly_reports, pk=rid, status="approved")
+    return render(request, "core/report_print.html", {"child": child, "rep": rep, "today": timezone.localdate()})
+
+
+# ================================================================ مدير المنصة
+@platform_required
+def platform_home(request):
+    centers = Center.objects.annotate(
+        n_children=Count("children", filter=Q(children__is_active=True), distinct=True),
+        n_users=Count("users", distinct=True)).order_by("name")
+    month_start = timezone.localdate().replace(day=1)
+    stats = {
+        "centers": centers.count(), "active": centers.filter(is_active=True).count(),
+        "children": Child.objects.filter(is_active=True).count(),
+        "sessions_month": Session.objects.filter(started_at__date__gte=month_start).count(),
+        "expiring": [c for c in centers if c.subscription_ends and (c.subscription_ends - timezone.localdate()).days <= 14],
+    }
+    usage = {c["child__center"]: c["n"] for c in Session.objects.filter(started_at__date__gte=month_start).values("child__center").annotate(n=Count("id"))}
+    for c in centers:
+        c.sessions_month = usage.get(c.pk, 0)
+        c.lim_children = P.limit_children(c)
+        c.plan_name = P.plan_of(c)["name"]
+    return render(request, "core/platform.html", {"centers": centers, "s": stats, "nav": "platform"})
+
+
+@platform_required
+def platform_center(request, cid=None):
+    c = get_object_or_404(Center, pk=cid) if cid else None
+    form = CenterAdminForm(request.POST or None, instance=c)
+    admin_form = StaffForm(request.POST or None, prefix="adm") if not c else None
+    if admin_form:
+        admin_form.fields.pop("role")
+    if request.method == "POST" and form.is_valid() and (admin_form is None or admin_form.is_valid()):
+        center = form.save(commit=False)
+        ov = {}
+        for k in P.FEATURES:
+            v = request.POST.get(f"feat_{k}")
+            if v in ("on", "off"):
+                ov[k] = v == "on"
+        center.features_override = ov
+        if not cid and center.plan == "trial" and not center.subscription_ends:
+            center.subscription_ends = timezone.localdate() + timezone.timedelta(days=14)
+        center.save()
+        if admin_form:
+            u = admin_form.save(commit=False)
+            u.center, u.role = center, "center_admin"
+            u.save()
+        audit(request, "center_save", center, json.dumps({"plan": center.plan, "override": ov}, ensure_ascii=False))
+        messages.success(request, "تم حفظ المركز")
+        return redirect("platform_home")
+    plan_feats = P.plan_of(c)["features"] if c else set()
+    ov = (c.features_override or {}) if c else {}
+    feats = [{"key": k, "label": l, "in_plan": k in plan_feats, "val": ("on" if ov.get(k) else "off") if k in ov else ""} for k, l in P.FEATURES.items()]
+    plans = [dict(v, key=k) for k, v in P.PLANS.items()]
+    return render(request, "core/platform_center.html", {"form": form, "admin_form": admin_form, "c": c, "feats": feats, "plans": plans, "nav": "platform"})
+
+
+@platform_required
+def platform_enter(request, cid):
+    request.session["center_id"] = get_object_or_404(Center, pk=cid).pk
+    return redirect("dashboard")
+
+
+@platform_required
+def platform_exit(request):
+    request.session.pop("center_id", None)
+    return redirect("platform_home")
+
+
+# ================================================================ الصلاحيات والباقة
+@requires("settings_manage")
+def permissions_page(request):
+    c = request.center
+    editable = P.has_feature(c, "custom_roles")
+    if request.method == "POST":
+        if not editable:
+            return upgrade_page(request, "custom_roles")
+        if request.POST.get("action") == "reset":
+            c.role_perms = {}
+            messages.success(request, "أُعيدت الصلاحيات للوضع الافتراضي")
+        else:
+            c.role_perms = {r: [p for p in P.PERMS if p not in P.ADMIN_ONLY and request.POST.get(f"{r}:{p}")] for r in P.EDITABLE_ROLES}
+            messages.success(request, "تم حفظ الصلاحيات")
+        c.save(update_fields=["role_perms"])
+        audit(request, "permissions_save", c, json.dumps(c.role_perms, ensure_ascii=False))
+        return redirect("permissions")
+    roles = [("center_admin", "مدير المركز"), ("supervisor", "مشرف"), ("therapist", "أخصائي")]
+    eff = {r: P.role_perms(c, r) for r, _ in roles}
+    rows = []
+    for key, (label, group) in P.PERMS.items():
+        rows.append({"key": key, "label": label, "group": group,
+                     "cells": [{"role": r, "on": key in eff[r],
+                                "locked": r == "center_admin" or key in P.ADMIN_ONLY or not editable} for r, _ in roles]})
+    feats = P.center_features(c)
+    features = [{"label": l, "on": k in feats, "plan": P.required_plan_for(k)} for k, l in P.FEATURES.items()]
+    staff_n = User.objects.filter(center=c, is_active=True).exclude(role="parent").count()
+    kids_n = Child.objects.filter(center=c, is_active=True).count()
+    return render(request, "core/permissions.html", {
+        "roles": roles, "rows": rows, "editable": editable, "features": features, "nav": "permissions",
+        "lim_children": P.limit_children(c), "lim_staff": P.limit_staff(c), "staff_n": staff_n, "kids_n": kids_n,
+        "plans": [dict(v, key=k, feats=[P.FEATURES[f] for f in P.FEATURES if f in v["features"]]) for k, v in P.PLANS.items() if k != "trial"],
+    })

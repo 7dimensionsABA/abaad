@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}{% block title %}التقرير الشهري{% endblock %}
+{% block content %}
+<div class="row sb"><h1>التقرير الشهري — {{ child.name }} — {{ month|date:"Y-m" }}</h1><a class="btn" href="{% url 'child' child.pk %}?tab=reports">رجوع</a></div>
+<div class="card">
+{% if rep %}<p>{% if rep.status == 'approved' %}<span class="tag ok">معتمد من {{ rep.approved_by.name }} — {{ rep.approved_at|date:"Y-m-d H:i" }}</span>{% else %}<span class="tag warn">مسودة محفوظة</span>{% endif %}</p>
+{% else %}<p class="help">هذه مسودة مولّدة آلياً من بيانات الشهر ولم تُحفظ بعد. راجعها وعدّلها ثم احفظ.</p>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+<textarea name="content" style="min-height:420px;line-height:1.9" {% if rep.status == 'approved' and not can_approve %}readonly{% endif %}>{{ content }}</textarea>
+<div class="row" style="margin-top:10px">
+{% if not rep or rep.status != 'approved' or can_approve %}
+<button class="btn pri" name="action" value="save">حفظ المسودة</button>
+{% if can_approve %}<button class="btn" name="action" value="approve">{% if feat.approvals %}اعتماد المشرف{% else %}اعتماد ونشر لولي الأمر{% endif %}</button>{% endif %}
+<button class="btn" name="action" value="regenerate" onclick="return confirm('استبدال النص بمسودة جديدة من البيانات؟')">إعادة التوليد من البيانات</button>{% endif %}
+{% if rep.status == 'approved' %}<a class="btn" target="_blank" href="{% url 'report_print' child.pk %}?month={{ month|date:'Y-m' }}">طباعة</a>{% endif %}
+</div></form></div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}{% block title %}لوحة المركز{% endblock %}
+{% block content %}
+<div class="row sb"><h1>لوحة المركز</h1><a class="btn pri" href="{% url 'children' %}">الأطفال</a></div>
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="kpi"><b>{{ k.children }}</b><span>طفل نشط</span></div>
+  <div class="kpi"><b>{{ k.active_week }}</b><span>طفل له بيانات هذا الأسبوع</span></div>
+  <div class="kpi"><b>{{ k.sessions_month }}</b><span>جلسة هذا الشهر</span></div>
+  <div class="kpi"><b>{{ k.mastered_month }}</b><span>هدف أُتقن هذا الشهر</span></div>
+  <div class="kpi"><b>{{ k.active_goals }}</b><span>هدف نشط</span></div>
+  <div class="kpi"><b>{{ k.behavior_month }}</b><span>تسجيل سلوك هذا الشهر</span></div>
+  <div class="kpi"><b>{{ k.plans_pending }}</b><span>خطة سلوكية بانتظار الاعتماد</span></div>
+  <div class="kpi"><b>{{ k.inactive|length }}</b><span>طفل بلا جلسات منذ أسبوع</span></div>
+</div>
+<div class="grid g2">
+  <div class="card"><h3>تنبيهات المتابعة الذكية</h3>
+    <p class="help">تظهر الأهداف التي حققت معيار الإتقان (تُنقل للمحافظة) والأهداف الراكدة (تحتاج مراجعة الطريقة).</p>
+    {% for kind,g,txt in k.alerts %}
+      <div class="row sb" style="border-bottom:1px solid #eef2f5;padding:6px 0"><div><a href="{% url 'child' g.child_id %}?tab=skills#g{{ g.pk }}">{{ g.child.name }}</a> — {{ g.title|truncatechars:70 }}</div><span class="tag {% if kind == 'ok' %}ok{% else %}warn{% endif %}">{{ txt }}</span></div>
+    {% empty %}<p class="mut">لا توجد تنبيهات الآن.</p>{% endfor %}
+  </div>
+  <div class="card"><h3>نشاط الفريق هذا الشهر</h3>
+    <table class="t"><tr><th>الأخصائي</th><th>الدور</th><th>الجلسات</th></tr>
+    {% for t in k.therapists %}<tr><td>{{ t.name }}</td><td>{{ t.get_role_display }}</td><td>{{ t.n }}</td></tr>{% empty %}<tr><td colspan="3" class="mut">لا يوجد فريق بعد</td></tr>{% endfor %}</table>
+    {% if k.inactive %}<h3 style="margin-top:16px">أطفال بلا جلسات منذ أسبوع</h3>
+    <div class="chips">{% for c in k.inactive %}<a class="chip" href="{% url 'child' c.pk %}">{{ c.name }}</a>{% endfor %}</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "core/base.html" %}{% block title %}الجلسة الحية — {{ child.name }}{% endblock %}
+{% block content %}
+<div class="live">
+<div class="row sb"><div><h1 style="margin:0">الجلسة الحية</h1><div class="mut">{{ child.name }} · المدة <b id="clock">0:00</b> · <span id="net"></span></div></div><a class="btn" href="{% url 'child' child.pk %}?tab=skills" onclick="return LV.leave()">إنهاء بدون حفظ</a></div>
+{% if not goals %}<div class="card">لا توجد أهداف نشطة لهذا الطفل. أضف أهدافاً من «خطة اكتساب المهارات».</div>{% else %}
+<div class="card">
+  <label>البرنامج / الهدف</label>
+  <select id="goal"></select>
+  <div id="tgt-wrap" style="margin-top:8px;display:none"><label>الهدف الفرعي</label><select id="tgt"></select></div>
+  <div class="phase" id="ph" style="margin-top:12px">{% for k,l in phases %}<button type="button" data-p="{{ k }}">{{ l }}</button>{% endfor %}</div>
+  <div class="dots" id="dots"></div>
+  <div class="mut" style="text-align:center" id="stat"></div>
+  <div class="bigbtns" id="btns"></div>
+  <div class="row" style="justify-content:center"><button type="button" class="btn" onclick="LV.undo()">↶ تراجع</button><button type="button" class="btn" onclick="LV.next()">البرنامج التالي ←</button></div>
+  <p class="help" id="phint" style="text-align:center;margin-top:10px"></p>
+</div>
+<div class="card"><h3>ملخص الجلسة</h3><table class="t" id="sum"></table>
+<div class="grid g2" style="margin-top:10px"><p><label>المكان</label><select id="loc"><option value="center">المركز</option><option value="home">المنزل</option><option value="school">المدرسة</option><option value="online">عن بعد</option></select></p></div>
+<p><label>ملاحظات الجلسة</label><textarea id="notes"></textarea></p>
+<button type="button" class="btn pri" style="width:100%;justify-content:center;padding:14px" onclick="LV.save()">حفظ الجلسة</button>
+<p class="help" style="margin-top:8px">إذا انقطع الإنترنت تُحفظ الجلسة على الجهاز وتُرسل تلقائياً عند عودة الاتصال.</p></div>
+{% endif %}
+</div>
+{{ goals|json_script:"goals-data" }}
+{% endblock %}
+{% block js %}<script>
+var LV=(function(){
+  var G=JSON.parse(document.getElementById('goals-data').textContent);if(!G.length)return{};
+  var KEY='abaad_live_{{ child.pk }}',QKEY='abaad_queue',URL='{% url "live_save" child.pk %}';
+  var S=JSON.parse(localStorage.getItem(KEY)||'null')||{start:Date.now(),blocks:{},cur:0};
+  var PH={baseline:'خط الأساس',training:'التدريب',maintenance:'المحافظة'};
+  var gs=document.getElementById('goal'),ts=document.getElementById('tgt');
+  G.forEach(function(g,i){var o=document.createElement('option');o.value=i;o.textContent=g.title;gs.appendChild(o);});
+  function key(){var g=G[S.cur];return g.id+':'+(ts.value||'');}
+  function blk(){var k=key();if(!S.blocks[k]){var g=G[S.cur];S.blocks[k]={goal:g.id,target:ts.value||null,phase:g.phase,seq:[],title:g.title+(ts.value?' — '+ts.options[ts.selectedIndex].text:'')};}return S.blocks[k];}
+  function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+  function targets(){var g=G[S.cur];ts.innerHTML='';if(g.targets.length){document.getElementById('tgt-wrap').style.display='';g.targets.forEach(function(t){var o=document.createElement('option');o.value=t.id;o.textContent=t.title;ts.appendChild(o);});}else document.getElementById('tgt-wrap').style.display='none';}
+  function render(){
+    var b=blk();gs.value=S.cur;
+    document.querySelectorAll('#ph button').forEach(function(x){x.classList.toggle('on',x.dataset.p===b.phase);x.disabled=b.seq.length>0&&x.dataset.p!==b.phase;});
+    var tr=b.phase==='training';
+    document.getElementById('btns').innerHTML='<button type="button" class="b-yes" data-v="+"><bdi dir="ltr">+</bdi><span>صحيح (+)</span></button><button type="button" class="b-no" data-v="-"><bdi dir="ltr">−</bdi><span>خطأ (−)</span></button>'+(tr?'<button type="button" class="b-py" data-v="P+"><bdi dir="ltr">P+</bdi><span>تلقين صحيح</span></button><button type="button" class="b-pn" data-v="P-"><bdi dir="ltr">P−</bdi><span>تلقين خاطئ</span></button>':'');
+    document.querySelectorAll('#btns button').forEach(function(x){x.onclick=function(){b.seq.push(x.dataset.v);if(navigator.vibrate)navigator.vibrate(30);persist();render();};});
+    document.getElementById('dots').innerHTML=b.seq.map(function(v){return '<i class="'+({'+':'c','-':'x','P+':'pc','P-':'px'})[v]+'"></i>';}).join('');
+    var c=b.seq.filter(function(v){return v==='+'}).length,n=b.seq.length;
+    document.getElementById('stat').textContent=n?('المحاولات '+n+' · صحيح مستقل '+c+' · النسبة '+Math.round(c*100/n)+'%'):'ابدأ التسجيل';
+    document.getElementById('phint').textContent=tr?'التدريب: صحيح مستقل، خطأ، تلقين صحيح، تلقين خاطئ.':(PH[b.phase]+': صحيح أو خطأ فقط.');
+    var rows=Object.keys(S.blocks).map(function(k){var x=S.blocks[k];if(!x.seq.length)return'';var cc=x.seq.filter(function(v){return v==='+'}).length;return '<tr><td>'+x.title.replace(/</g,'&lt;')+'</td><td>'+PH[x.phase]+'</td><td>'+x.seq.length+'</td><td>'+Math.round(cc*100/x.seq.length)+'%</td></tr>';}).join('');
+    document.getElementById('sum').innerHTML='<tr><th>البرنامج</th><th>المرحلة</th><th>المحاولات</th><th>النسبة</th></tr>'+(rows||'<tr><td colspan="4" class="mut">لا توجد محاولات بعد</td></tr>');
+  }
+  document.querySelectorAll('#ph button').forEach(function(x){x.onclick=function(){var b=blk();if(b.seq.length)return;b.phase=x.dataset.p;persist();render();};});
+  gs.onchange=function(){S.cur=+gs.value;targets();persist();render();};ts.onchange=function(){render();};
+  setInterval(function(){var s=Math.round((Date.now()-S.start)/1000);document.getElementById('clock').textContent=Math.floor(s/60)+':'+('0'+s%60).slice(-2);document.getElementById('net').textContent=navigator.onLine?'متصل':'غير متصل — يُحفظ على الجهاز';},1000);
+  targets();render();
+  return {
+    undo:function(){blk().seq.pop();persist();render();},
+    next:function(){S.cur=(S.cur+1)%G.length;targets();persist();render();},
+    leave:function(){if(Object.keys(S.blocks).some(function(k){return S.blocks[k].seq.length})&&!confirm('ستُحذف بيانات الجلسة غير المحفوظة. متابعة؟'))return false;localStorage.removeItem(KEY);return true;},
+    save:function(){
+      var blocks=Object.keys(S.blocks).map(function(k){return S.blocks[k]}).filter(function(b){return b.seq.length});
+      if(!blocks.length){toast('لا توجد محاولات للحفظ',false);return;}
+      var data={started_at:S.start,location:document.getElementById('loc').value,notes:document.getElementById('notes').value,blocks:blocks};
+      function done(msg){localStorage.removeItem(KEY);toast(msg);setTimeout(function(){location='{% url "child" child.pk %}?tab=skills';},900);}
+      postJSON(URL,data).then(function(j){if(j.ok)done('✓ حُفظت الجلسة');else toast('تعذر الحفظ',false);}).catch(function(){var q=JSON.parse(localStorage.getItem(QKEY)||'[]');q.push({url:URL,data:data});localStorage.setItem(QKEY,JSON.stringify(q));done('لا يوجد اتصال — حُفظت على الجهاز وستُرسل تلقائياً');});
+    }
+  };
+})();
+</script>{% endblock %}

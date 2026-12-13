@@ -1,0 +1,244 @@
+import json
+from datetime import timedelta
+
+from django.test import TestCase
+from django.utils import timezone
+
+from . import services as S
+from .models import BehaviorPlan, BehaviorRecord, Center, Child, Goal, MonthlyReport, Skill, SkillDomain, TrialRecord, User
+
+PW = "Test-Pass-12345"
+
+
+class Base(TestCase):
+    def setUp(self):
+        self.c1 = Center.objects.create(name="مركز 1")
+        self.c2 = Center.objects.create(name="مركز 2")
+        mk = lambda u, r, c: User.objects.create_user(u, password=PW, role=r, center=c)
+        self.th = mk("th", "therapist", self.c1)
+        self.th2 = mk("th2", "therapist", self.c1)
+        self.sup = mk("sup", "supervisor", self.c1)
+        self.other = mk("other", "center_admin", self.c2)
+        self.parent = mk("par", "parent", self.c1)
+        self.owner = User.objects.create_superuser("owner", password=PW, role="platform")
+        self.kid = Child.objects.create(center=self.c1, name="طفل")
+        self.kid.therapists.add(self.th)
+        self.kid.parents.add(self.parent)
+        self.kid2 = Child.objects.create(center=self.c2, name="طفل آخر")
+        self.goal = Goal.objects.create(child=self.kid, title="هدف", phase="training")
+
+    def login(self, u):
+        self.client.login(username=u, password=PW)
+
+
+class IsolationTests(Base):
+    def test_other_center_cannot_see_child(self):
+        self.login("other")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 404)
+
+    def test_unassigned_therapist_cannot_see_child(self):
+        self.login("th2")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 404)
+
+    def test_parent_sees_only_own_child_and_not_staff_pages(self):
+        self.login("par")
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid.pk}/").status_code, 200)
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid2.pk}/").status_code, 404)
+        self.assertRedirects(self.client.get(f"/children/{self.kid.pk}/"), "/parent/", fetch_redirect_response=False)
+
+    def test_therapist_cannot_open_manager_pages(self):
+        self.login("th")
+        self.assertEqual(self.client.get("/staff/").status_code, 403)
+
+    def test_suspended_center_blocked(self):
+        self.c1.is_active = False
+        self.c1.save()
+        self.login("th")
+        self.assertEqual(self.client.get("/dashboard/").status_code, 403)
+
+
+class LiveSessionTests(Base):
+    def test_save_session_and_phase_rules(self):
+        self.login("th")
+        r = self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps({"blocks": [
+            {"goal": self.goal.pk, "phase": "training", "seq": ["+", "+", "-", "P+", "P-"]},
+            {"goal": self.goal.pk, "phase": "baseline", "seq": ["+", "P+", "-"]}]}), content_type="application/json")
+        self.assertTrue(r.json()["ok"])
+        t = TrialRecord.objects.filter(phase="training").get()
+        self.assertEqual((t.correct, t.incorrect, t.prompted_correct, t.prompted_incorrect), (2, 1, 1, 1))
+        b = TrialRecord.objects.filter(phase="baseline").get()
+        self.assertEqual(b.prompted_correct, 0)  # لا تلقين في خط الأساس
+
+    def test_cannot_save_for_other_center(self):
+        self.login("other")
+        r = self.client.post(f"/api/children/{self.kid.pk}/session/", "{}", content_type="application/json")
+        self.assertEqual(r.status_code, 404)
+
+
+class AnalyticsTests(Base):
+    def add(self, pct, phase="training", days=0):
+        TrialRecord.objects.create(goal=self.goal, phase=phase, correct=pct // 10, incorrect=10 - pct // 10,
+                                   recorded_at=timezone.now() - timedelta(days=days))
+
+    def test_mastery_detected(self):
+        for i, p in enumerate([50, 80, 90, 90]):
+            self.add(p, days=10 - i)
+        self.assertTrue(S.goal_status(self.goal)["mastery"])
+
+    def test_stagnation_detected(self):
+        for i, p in enumerate([30, 30, 30, 20, 30]):
+            self.add(p, days=10 - i)
+        st = S.goal_status(self.goal)
+        self.assertTrue(st["stagnant"])
+        self.assertFalse(st["mastery"])
+
+    def test_baseline_split_and_fba(self):
+        start = timezone.localdate() - timedelta(days=2)
+        for d in range(8):
+            BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", value=5 if d < 5 else 1,
+                                          recorded_at=timezone.now() - timedelta(days=7 - d))
+        BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="abc", antecedent=list(S.ANTECEDENTS)[0],
+                                      consequence=list(S.CONSEQUENCES)[2])
+        p = BehaviorPlan.objects.create(child=self.kid, behavior="ضرب", measure="freq", intervention_start=start)
+        ch = S.plan_chart(p)
+        self.assertEqual(ch["base_mean"], 5)
+        self.assertEqual(ch["int_mean"], 1)
+        self.assertIn("المتوسط 5", S.baseline_summary(self.kid, "ضرب", "freq", start))
+        _, top = S.fba_text(self.kid.behavior_records.all())
+        self.assertEqual(top[0], "esc")
+
+
+class WorkflowTests(Base):
+    def test_behavior_record_and_plan_approval_lock(self):
+        self.login("th")
+        r = self.client.post(f"/api/children/{self.kid.pk}/behavior/", json.dumps({"behavior": "ضرب", "measure": "int", "int_total": 10, "int_yes": 4}), content_type="application/json")
+        self.assertTrue(r.json()["ok"])
+        self.assertEqual(BehaviorRecord.objects.get().value, 40)
+        r = self.client.post(f"/children/{self.kid.pk}/bip/new/", {"behavior": "ضرب", "measure": "int", "action": "pull_baseline"})
+        plan = BehaviorPlan.objects.get()
+        self.assertIn("خط الأساس", plan.baseline_summary)
+        self.client.post(f"/children/{self.kid.pk}/bip/{plan.pk}/", {"behavior": "ضرب", "measure": "int", "action": "approve"})
+        plan.refresh_from_db()
+        self.assertEqual(plan.status, "draft")  # الأخصائي لا يعتمد
+        self.client.logout()
+        self.login("sup")
+        self.client.post(f"/children/{self.kid.pk}/bip/{plan.pk}/", {"behavior": "ضرب", "measure": "int", "action": "approve"})
+        plan.refresh_from_db()
+        self.assertEqual(plan.status, "approved")
+        self.client.logout()
+        self.login("th")
+        self.client.post(f"/children/{self.kid.pk}/bip/{plan.pk}/", {"behavior": "تغيير", "measure": "int", "action": "save"})
+        plan.refresh_from_db()
+        self.assertEqual(plan.behavior, "ضرب")  # مقفلة بعد الاعتماد
+
+    def test_monthly_report_and_parent_visibility(self):
+        self.login("th")
+        m = timezone.localdate().strftime("%Y-%m")
+        self.client.post(f"/children/{self.kid.pk}/report/", {"month": m, "content": "نص", "action": "save"})
+        rep = MonthlyReport.objects.get()
+        self.client.logout()
+        self.login("par")
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid.pk}/report/{rep.pk}/").status_code, 404)
+        self.client.logout()
+        self.login("sup")
+        self.client.post(f"/children/{self.kid.pk}/report/", {"month": m, "content": "نص معتمد", "action": "approve"})
+        self.client.logout()
+        self.login("par")
+        self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/report/{rep.pk}/"), "نص معتمد")
+
+    def test_assessment_partial_and_goal_from_unknown(self):
+        d = SkillDomain.objects.create(name="تواصل")
+        s1 = Skill.objects.create(domain=d, name="يطلب")
+        s2 = Skill.objects.create(domain=d, name="يسمي")
+        self.login("th")
+        self.client.post(f"/children/{self.kid.pk}/assessment/new/", {f"s{s1.pk}": "unknown"})
+        a = self.kid.assessments.get()
+        self.assertEqual(a.items.count(), 1)  # غير مجبر على إكمال الكل
+        self.client.post(f"/children/{self.kid.pk}/goals/new/", {"skill": s1.pk, "targets": "أ\nب"})
+        g = Goal.objects.get(skill=s1)
+        self.assertEqual(g.title, "يطلب")
+        self.assertEqual(g.targets.count(), 2)
+
+    def test_open_iep(self):
+        self.login("th")
+        self.client.post(f"/children/{self.kid.pk}/iep/", {"mode": "open", "start_date": "2026-01-01", "end_date": "2026-06-01"})
+        self.assertIsNone(self.kid.ieps.get().end_date)
+
+    def test_platform_creates_center_with_admin(self):
+        self.login("owner")
+        r = self.client.post("/platform/centers/new/", {"name": "مركز جديد", "plan": "center", "max_children": 20, "is_active": "on",
+                                                       "adm-username": "newadmin", "adm-password": "Strong-Pass-998877", "adm-is_active": "on"})
+        self.assertEqual(r.status_code, 302)
+        u = User.objects.get(username="newadmin")
+        self.assertEqual((u.role, u.center.name), ("center_admin", "مركز جديد"))
+
+
+class PlanAndRoleTests(Base):
+    def post_session(self):
+        return self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps({"blocks": [{"goal": self.goal.pk, "phase": "training", "seq": ["+"]}]}), content_type="application/json")
+
+    def test_individual_plan_limits_and_self_approval(self):
+        self.c1.plan = "individual"
+        self.c1.save()
+        admin = User.objects.create_user("solo", password=PW, role="center_admin", center=self.c1)
+        self.kid.therapists.add(admin)
+        self.login("solo")
+        # لا لوحة مركز ولا سجل عمليات في هذه الباقة
+        self.assertRedirects(self.client.get("/dashboard/"), "/children/", fetch_redirect_response=False)
+        self.assertEqual(self.client.get("/audit/").status_code, 402)
+        # حساب فريق إضافي ممنوع (يوجد حسابات أكثر من الحد أصلاً)
+        r = self.client.post("/staff/new/", {"username": "x2", "role": "therapist", "password": "Strong-Pass-998877", "is_active": "on"})
+        self.assertFalse(User.objects.filter(username="x2").exists())
+        # ولي أمر مسموح دائماً
+        self.client.post("/staff/new/", {"username": "par2", "role": "parent", "password": "Strong-Pass-998877", "is_active": "on"})
+        self.assertTrue(User.objects.filter(username="par2").exists())
+        # بدون ميزة الاعتماد: من يعد التقرير يعتمده
+        m = timezone.localdate().strftime("%Y-%m")
+        self.client.post(f"/children/{self.kid.pk}/report/", {"month": m, "content": "نص", "action": "approve"})
+        self.assertEqual(MonthlyReport.objects.get().status, "approved")
+
+    def test_children_limit_from_plan(self):
+        self.c1.plan = "individual"
+        self.c1.save()
+        for i in range(11):
+            Child.objects.create(center=self.c1, name=f"ط{i}")
+        self.login("sup")
+        self.client.post("/children/new/", {"name": "زائد"})
+        self.assertFalse(Child.objects.filter(name="زائد").exists())
+        self.c1.max_children = 20  # استثناء من مدير المنصة
+        self.c1.save()
+        self.client.post("/children/new/", {"name": "زائد", "is_active": "on"})
+        self.assertTrue(Child.objects.filter(name="زائد").exists())
+
+    def test_feature_override_blocks_behavior(self):
+        self.c1.plan = "center"
+        self.c1.features_override = {"behavior": False}
+        self.c1.save()
+        self.login("th")
+        r = self.client.post(f"/api/children/{self.kid.pk}/behavior/", json.dumps({"behavior": "ضرب", "measure": "freq", "value": 1}), content_type="application/json")
+        self.assertEqual(r.status_code, 402)
+        self.assertNotContains(self.client.get(f"/children/{self.kid.pk}/"), "تسجيل وتقييم المشاكل السلوكية")
+
+    def test_custom_roles_only_in_pro(self):
+        admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+        self.c1.plan = "center"
+        self.c1.save()
+        self.login("adm")
+        self.assertEqual(self.client.post("/permissions/", {"therapist:export": "on"}).status_code, 402)
+        self.c1.plan = "pro"
+        self.c1.save()
+        # إزالة صلاحية التسجيل من الأخصائي ومنحه رؤية كل الأطفال
+        self.client.post("/permissions/", {"therapist:children_view_all": "on", "therapist:assessment_edit": "on", "therapist:settings_manage": "on"})
+        self.c1.refresh_from_db()
+        self.assertNotIn("settings_manage", self.c1.role_perms["therapist"])  # لا تُمنح لغير المدير
+        self.client.logout()
+        self.login("th2")  # غير مسند للطفل لكنه الآن يرى الكل
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)
+        self.assertEqual(self.post_session().status_code, 403)
+
+    def test_supervisor_cannot_manage_settings_or_admin(self):
+        admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+        self.login("sup")
+        self.assertEqual(self.client.get("/permissions/").status_code, 403)
+        self.assertEqual(self.client.get(f"/staff/{admin.pk}/").status_code, 403)
+        self.assertEqual(self.client.get("/staff/").status_code, 200)

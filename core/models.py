@@ -1,0 +1,350 @@
+"""نماذج بيانات منصة أبعاد.
+
+كل سجل يتبع مركزاً (Center) حتى تبقى بيانات كل مركز منفصلة عن غيره.
+"""
+from datetime import date
+
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+from django.utils import timezone
+
+from .permissions import PLAN_CHOICES
+
+PHASES = [("baseline", "خط الأساس"), ("training", "التدريب"), ("maintenance", "المحافظة")]
+MEASURES = [("freq", "التكرار"), ("dur", "المدة"), ("int", "الفواصل الزمنية"), ("abc", "ABC")]
+FUNCTIONS = [("att", "الانتباه"), ("esc", "الهروب/التجنب"), ("tan", "الحصول على شيء ملموس"), ("sen", "حسي/آلي")]
+
+
+class Center(models.Model):
+    name = models.CharField("اسم المركز", max_length=200)
+    city = models.CharField("المدينة", max_length=100, blank=True)
+    phones = models.CharField("أرقام التواصل", max_length=200, blank=True)
+    rights_text = models.CharField("حقوق المنشأة", max_length=300, blank=True)
+    plan = models.CharField("الباقة", max_length=12, choices=PLAN_CHOICES, default="trial")
+    max_children = models.PositiveIntegerField("حد الأطفال (استثناء)", null=True, blank=True, help_text="فارغ = حد الباقة")
+    max_staff = models.PositiveIntegerField("حد الحسابات (استثناء)", null=True, blank=True, help_text="فارغ = حد الباقة. أولياء الأمور لا يُحسبون")
+    features_override = models.JSONField("استثناءات الميزات", default=dict, blank=True, help_text='مثال: {"migration": true, "audit": false}')
+    role_perms = models.JSONField("تخصيص صلاحيات الأدوار", default=dict, blank=True)
+    subscription_ends = models.DateField("نهاية الاشتراك", null=True, blank=True)
+    is_active = models.BooleanField("مفعّل", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "مركز"
+        verbose_name_plural = "المراكز"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def subscription_ok(self):
+        return self.is_active and (self.subscription_ends is None or self.subscription_ends >= date.today())
+
+
+class User(AbstractUser):
+    ROLES = [
+        ("platform", "مدير المنصة"),
+        ("center_admin", "مدير المركز"),
+        ("supervisor", "مشرف"),
+        ("therapist", "أخصائي"),
+        ("parent", "ولي أمر"),
+    ]
+    center = models.ForeignKey(Center, null=True, blank=True, on_delete=models.CASCADE, related_name="users", verbose_name="المركز")
+    role = models.CharField("الدور", max_length=20, choices=ROLES, default="therapist")
+    display_name = models.CharField("الاسم الظاهر", max_length=150, blank=True)
+    phone = models.CharField("الجوال", max_length=30, blank=True)
+
+    class Meta:
+        verbose_name = "مستخدم"
+        verbose_name_plural = "المستخدمون"
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def name(self):
+        return self.display_name or self.get_full_name() or self.username
+
+    @property
+    def is_platform(self):
+        return self.is_superuser or self.role == "platform"
+
+    @property
+    def is_manager(self):
+        return self.is_platform or self.role in ("center_admin", "supervisor")
+
+    @property
+    def can_approve(self):
+        return self.is_manager
+
+    @property
+    def is_parent(self):
+        return self.role == "parent"
+
+
+class Child(models.Model):
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="children", verbose_name="المركز")
+    name = models.CharField("اسم الطفل", max_length=200)
+    code = models.CharField("رقم الطفل", max_length=50, blank=True)
+    birth_date = models.DateField("تاريخ الميلاد", null=True, blank=True)
+    gender = models.CharField("الجنس", max_length=10, choices=[("m", "ذكر"), ("f", "أنثى")], blank=True)
+    diagnosis = models.CharField("التشخيص", max_length=200, blank=True)
+    school = models.CharField("المدرسة/الجهة", max_length=200, blank=True)
+    guardian_name = models.CharField("اسم ولي الأمر", max_length=150, blank=True)
+    guardian_phone = models.CharField("جوال ولي الأمر", max_length=30, blank=True)
+    notes = models.TextField("ملاحظات", blank=True)
+    therapists = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="assigned_children", verbose_name="الأخصائيون")
+    parents = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="parent_children", verbose_name="أولياء الأمور (حسابات)")
+    is_active = models.BooleanField("نشط", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "طفل"
+        verbose_name_plural = "الأطفال"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def age(self):
+        if not self.birth_date:
+            return None
+        t = date.today()
+        return t.year - self.birth_date.year - ((t.month, t.day) < (self.birth_date.month, self.birth_date.day))
+
+
+class SkillDomain(models.Model):
+    center = models.ForeignKey(Center, null=True, blank=True, on_delete=models.CASCADE, verbose_name="المركز (فارغ = عام لكل المراكز)")
+    name = models.CharField("المجال", max_length=150)
+    order = models.PositiveIntegerField("الترتيب", default=0)
+
+    class Meta:
+        verbose_name = "مجال مهارات"
+        verbose_name_plural = "مجالات المهارات"
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Skill(models.Model):
+    domain = models.ForeignKey(SkillDomain, on_delete=models.CASCADE, related_name="skills", verbose_name="المجال")
+    name = models.CharField("المهارة", max_length=300)
+    order = models.PositiveIntegerField("الترتيب", default=0)
+
+    class Meta:
+        verbose_name = "مهارة"
+        verbose_name_plural = "المهارات"
+        ordering = ["domain__order", "order", "id"]
+
+    def __str__(self):
+        return self.name
+
+
+class Assessment(models.Model):
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="assessments")
+    date = models.DateField("تاريخ التقييم", default=date.today)
+    assessor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    notes = models.TextField("ملاحظات", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+
+class AssessmentItem(models.Model):
+    STATUSES = [("known", "يعرف"), ("unknown", "لا يعرف"), ("na", "لم يتم التقييم")]
+    assessment = models.ForeignKey(Assessment, on_delete=models.CASCADE, related_name="items")
+    skill = models.ForeignKey(Skill, on_delete=models.CASCADE)
+    status = models.CharField(max_length=10, choices=STATUSES, default="na")
+
+    class Meta:
+        unique_together = [("assessment", "skill")]
+
+
+class IEP(models.Model):
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="ieps")
+    start_date = models.DateField("تاريخ البداية", default=date.today)
+    end_date = models.DateField("تاريخ النهاية", null=True, blank=True, help_text="اتركه فارغاً للخطة المفتوحة (العيادات والجلسات المنزلية)")
+    notes = models.TextField("ملاحظات", blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-start_date"]
+
+    @property
+    def mode_label(self):
+        return "بتاريخ بداية ونهاية — مناسب للمدارس ومراكز الرعاية النهارية" if self.end_date else "مفتوحة بدون تاريخ نهاية — مناسبة للعيادات والجلسات المنزلية"
+
+
+class Goal(models.Model):
+    STATUSES = [("active", "نشط"), ("mastered", "متقن"), ("paused", "متوقف")]
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="goals")
+    iep = models.ForeignKey(IEP, null=True, blank=True, on_delete=models.SET_NULL, related_name="goals")
+    skill = models.ForeignKey(Skill, null=True, blank=True, on_delete=models.SET_NULL)
+    title = models.CharField("نص الهدف", max_length=500)
+    mastery_pct = models.PositiveIntegerField("نسبة الإتقان %", default=80)
+    mastery_sessions = models.PositiveIntegerField("عدد الجلسات المتتالية", default=3)
+    phase = models.CharField("المرحلة الحالية", max_length=12, choices=PHASES, default="baseline")
+    status = models.CharField("الحالة", max_length=10, choices=STATUSES, default="active")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    mastered_at = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["status", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class Target(models.Model):
+    goal = models.ForeignKey(Goal, on_delete=models.CASCADE, related_name="targets")
+    title = models.CharField("الهدف الفرعي/الخطوة", max_length=300)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class Session(models.Model):
+    LOCATIONS = [("center", "المركز"), ("home", "المنزل"), ("school", "المدرسة"), ("online", "عن بعد")]
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="sessions")
+    therapist = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    started_at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    location = models.CharField(max_length=10, choices=LOCATIONS, default="center")
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-started_at"]
+
+
+class TrialRecord(models.Model):
+    session = models.ForeignKey(Session, null=True, blank=True, on_delete=models.SET_NULL, related_name="trials")
+    goal = models.ForeignKey(Goal, on_delete=models.CASCADE, related_name="trials")
+    target = models.ForeignKey(Target, null=True, blank=True, on_delete=models.SET_NULL)
+    phase = models.CharField(max_length=12, choices=PHASES)
+    correct = models.PositiveIntegerField(default=0)
+    incorrect = models.PositiveIntegerField(default=0)
+    prompted_correct = models.PositiveIntegerField(default=0)
+    prompted_incorrect = models.PositiveIntegerField(default=0)
+    sequence = models.CharField(max_length=500, blank=True, help_text="تسلسل المحاولات مثل + - P+ P-")
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at"]
+
+    @property
+    def total(self):
+        return self.correct + self.incorrect + self.prompted_correct + self.prompted_incorrect
+
+    @property
+    def pct(self):
+        """نسبة الاستجابة المستقلة الصحيحة."""
+        return round(self.correct * 100 / self.total, 1) if self.total else 0
+
+
+class BehaviorRecord(models.Model):
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="behavior_records")
+    behavior = models.CharField("السلوك", max_length=200)
+    measure = models.CharField("نوع التسجيل", max_length=5, choices=MEASURES)
+    value = models.FloatField("القيمة", default=0, help_text="التكرار: عدد المرات / المدة: دقائق / الفواصل: نسبة % / ABC: 1")
+    observation_minutes = models.FloatField("زمن الملاحظة (دقيقة)", default=0)
+    intervals_total = models.PositiveIntegerField(default=0)
+    intervals_yes = models.PositiveIntegerField(default=0)
+    antecedent = models.CharField("ما قبل السلوك", max_length=300, blank=True)
+    consequence = models.CharField("ما بعد السلوك", max_length=300, blank=True)
+    setting = models.CharField("الموقف/المكان", max_length=200, blank=True)
+    notes = models.TextField("ملاحظات", blank=True)
+    session = models.ForeignKey(Session, null=True, blank=True, on_delete=models.SET_NULL)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-recorded_at"]
+
+
+class BehaviorPlan(models.Model):
+    STATUSES = [("draft", "مسودة"), ("approved", "معتمدة")]
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="behavior_plans")
+    behavior = models.CharField("السلوك المستهدف", max_length=200)
+    definition = models.TextField("التعريف الإجرائي", blank=True)
+    examples = models.TextField("أمثلة / ليست أمثلة", blank=True)
+    measure = models.CharField("طريقة القياس", max_length=5, choices=MEASURES, default="freq")
+    intervention_start = models.DateField("تاريخ بدء التدخل", null=True, blank=True)
+    baseline_summary = models.TextField("ملخص خط الأساس", blank=True)
+    functions = models.CharField("الوظيفة", max_length=50, blank=True, help_text="قائمة مفصولة بفواصل")
+    fba_summary = models.TextField("ملخص التقييم الوظيفي", blank=True)
+    goal_text = models.TextField("الهدف السلوكي", blank=True)
+    goal_value = models.FloatField("القيمة المستهدفة", null=True, blank=True)
+    goal_date = models.DateField("بحلول تاريخ", null=True, blank=True)
+    antecedent_strategies = models.TextField("الاستراتيجيات الوقائية", blank=True)
+    replacement_behavior = models.TextField("السلوك البديل وطريقة تعليمه", blank=True)
+    consequence_strategies = models.TextField("استراتيجيات العواقب", blank=True)
+    reinforcers = models.TextField("المعززات وجدول التعزيز", blank=True)
+    crisis_plan = models.TextField("خطة الأزمات والسلامة", blank=True)
+    team = models.TextField("فريق التنفيذ والمسؤوليات", blank=True)
+    review_date = models.DateField("تاريخ المراجعة", null=True, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="draft")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    @property
+    def function_list(self):
+        return [f for f in self.functions.split(",") if f]
+
+
+class MonthlyReport(models.Model):
+    STATUSES = [("draft", "مسودة"), ("approved", "معتمد")]
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="monthly_reports")
+    month = models.DateField("الشهر")
+    content = models.TextField("نص التقرير")
+    status = models.CharField(max_length=10, choices=STATUSES, default="draft")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("child", "month")]
+        ordering = ["-month"]
+
+
+class ChildNote(models.Model):
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="child_notes")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    text = models.TextField("التوصية / الملاحظة")
+    visible_to_parent = models.BooleanField("تظهر لولي الأمر", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class AuditLog(models.Model):
+    center = models.ForeignKey(Center, null=True, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    action = models.CharField(max_length=50)
+    target = models.CharField(max_length=200, blank=True)
+    detail = models.TextField(blank=True)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at"]
+        verbose_name = "سجل عملية"
+        verbose_name_plural = "سجل العمليات"

@@ -1,0 +1,20 @@
+{% extends "core/print_base.html" %}{% load abaad %}{% block title %}خطة خفض السلوك — {{ child.name }}{% endblock %}
+{% block h %}<h1>خطة خفض المشاكل السلوكية</h1><div><b>{{ child.name }}</b> — {{ p.behavior }}</div>{% endblock %}
+{% block body %}
+{% if p.definition %}<h2>التعريف الإجرائي</h2><p>{{ p.definition|linebreaksbr }}</p>{% endif %}
+{% if p.examples %}<h2>أمثلة / ليست أمثلة</h2><p>{{ p.examples|linebreaksbr }}</p>{% endif %}
+<h2>القياس</h2><p>{{ p.get_measure_display }}{% if p.intervention_start %} — بدء التدخل: {{ p.intervention_start }}{% endif %}</p>
+{% if p.baseline_summary %}<h2>خط الأساس</h2><p>{{ p.baseline_summary|linebreaksbr }}</p>{% endif %}
+{% if fns %}<h2>الوظيفة</h2><p>{{ fns }}</p>{% endif %}
+{% if p.fba_summary %}<h2>ملخص التقييم الوظيفي</h2><p>{{ p.fba_summary|linebreaksbr }}</p>{% endif %}
+<h2>الهدف</h2><p>{{ p.goal_text|linebreaksbr }}{% if p.goal_value is not None %} — القيمة المستهدفة: {{ p.goal_value }} {{ chart.unit }}{% endif %}{% if p.goal_date %} بحلول {{ p.goal_date }}{% endif %}</p>
+{% if p.antecedent_strategies %}<h2>الاستراتيجيات الوقائية</h2><p>{{ p.antecedent_strategies|linebreaksbr }}</p>{% endif %}
+{% if p.replacement_behavior %}<h2>السلوك البديل</h2><p>{{ p.replacement_behavior|linebreaksbr }}</p>{% endif %}
+{% if p.consequence_strategies %}<h2>استراتيجيات العواقب</h2><p>{{ p.consequence_strategies|linebreaksbr }}</p>{% endif %}
+{% if p.reinforcers %}<h2>المعززات</h2><p>{{ p.reinforcers|linebreaksbr }}</p>{% endif %}
+{% if p.crisis_plan %}<h2>خطة الأزمات والسلامة</h2><p>{{ p.crisis_plan|linebreaksbr }}</p>{% endif %}
+{% if p.team %}<h2>فريق التنفيذ</h2><p>{{ p.team|linebreaksbr }}</p>{% endif %}
+{% if p.review_date %}<h2>تاريخ المراجعة</h2><p>{{ p.review_date }}</p>{% endif %}
+{% if chart.labels %}<h2>الرسم البياني</h2><p class="mut">متوسط خط الأساس {{ chart.base_mean|default_if_none:"-" }} · متوسط التدخل {{ chart.int_mean|default_if_none:"-" }} · التغير {{ chart.change|default_if_none:"-" }}%</p><div class="cb"><canvas data-plan="{{ chart|tojson }}"></canvas></div>{% endif %}
+{% if p.status == 'approved' %}<div class="ap">معتمدة من المشرف: {{ p.approved_by.name }} — {{ p.approved_at|date:"Y-m-d" }}</div>{% else %}<div class="ap" style="border-color:#b42318;color:#b42318">مسودة غير معتمدة</div>{% endif %}
+{% endblock %}

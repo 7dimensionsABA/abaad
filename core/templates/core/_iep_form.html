@@ -1,0 +1,4 @@
+<form method="post" action="{% url 'iep_create' child.pk %}" style="margin-top:10px">{% csrf_token %}
+<p><label>نوع الخطة</label>{{ iep_form.mode }}</p>
+<div class="grid g2"><p><label>تاريخ البداية</label>{{ iep_form.start_date }}</p><p><label>تاريخ النهاية</label>{{ iep_form.end_date }}<span class="helptext">يُترك فارغاً للخطة المفتوحة</span></p></div>
+<button class="btn pri">حفظ الخطة</button></form>

@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}{% block title %}لوحة المنصة{% endblock %}
+{% block content %}
+<div class="row sb"><h1>لوحة إدارة المنصة</h1><a class="btn pri" href="{% url 'platform_center_new' %}">+ مركز جديد</a></div>
+<div class="grid g4" style="margin-bottom:16px">
+<div class="kpi"><b>{{ s.centers }}</b><span>مركز مسجل</span></div><div class="kpi"><b>{{ s.active }}</b><span>مركز مفعّل</span></div>
+<div class="kpi"><b>{{ s.children }}</b><span>طفل نشط في كل المراكز</span></div><div class="kpi"><b>{{ s.sessions_month }}</b><span>جلسة هذا الشهر</span></div></div>
+{% if s.expiring %}<div class="card" style="background:#fdf2dc"><b>اشتراكات تنتهي خلال 14 يوماً أو منتهية:</b> {% for c in s.expiring %}<span class="tag warn">{{ c.name }} — {{ c.subscription_ends }}</span> {% endfor %}</div>{% endif %}
+<div class="card"><table class="t"><tr><th>المركز</th><th>المدينة</th><th>الباقة</th><th>الأطفال</th><th>المستخدمون</th><th>جلسات الشهر</th><th>نهاية الاشتراك</th><th>الحالة</th><th></th></tr>
+{% for c in centers %}<tr><td><b>{{ c.name }}</b></td><td>{{ c.city }}</td><td>{{ c.plan_name }}</td><td>{{ c.n_children }} / {{ c.lim_children|default_if_none:"∞" }}</td><td>{{ c.n_users }}</td><td>{{ c.sessions_month }}</td><td>{{ c.subscription_ends|default:"—" }}</td>
+<td>{% if c.subscription_ok %}<span class="tag ok">فعّال</span>{% else %}<span class="tag bad">موقوف/منتهٍ</span>{% endif %}</td>
+<td class="row"><a class="btn sm" href="{% url 'platform_center' c.pk %}">تعديل</a><a class="btn sm pri" href="{% url 'platform_enter' c.pk %}">دخول المركز</a></td></tr>
+{% empty %}<tr><td colspan="9" class="mut">لا توجد مراكز.</td></tr>{% endfor %}</table></div>
+{% endblock %}

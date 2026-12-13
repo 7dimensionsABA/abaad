@@ -1,0 +1,4 @@
+{% extends "core/print_base.html" %}{% block title %}التقرير الشهري — {{ child.name }}{% endblock %}
+{% block h %}<h1>التقرير الشهري</h1><div><b>{{ child.name }}</b> — {{ rep.month|date:"Y-m" }}</div>{% endblock %}
+{% block body %}<div>{{ rep.content|linebreaksbr }}</div>
+{% if rep.status == 'approved' %}<div class="ap">معتمد من المشرف: {{ rep.approved_by.name }} — {{ rep.approved_at|date:"Y-m-d" }}</div>{% endif %}{% endblock %}

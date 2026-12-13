@@ -1,0 +1,50 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}أبعاد{% endblock %} — أبعاد</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%231f7a6d%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2220%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22Arial%22%3Eأ%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="{% static 'core/app.css' %}">
+<script src="{% static 'core/vendor/chart.umd.min.js' %}"></script>
+<script src="{% static 'core/vendor/chartjs-plugin-annotation.min.js' %}"></script>
+<script src="{% static 'core/charts.js' %}" defer></script>
+{% block head %}{% endblock %}
+</head><body>
+{% if user.is_authenticated %}
+<div class="top"><b>أبعاد</b><button type="button" onclick="document.querySelector('.side').classList.toggle('open')">القائمة</button></div>
+<div class="layout">
+<nav class="side">
+  <div class="brand">أبعاد</div>
+  <div class="cname">{% if center %}{{ center.name }}{% elif user.is_platform %}إدارة المنصة{% endif %}</div>
+  {% if center and not user.is_parent %}
+  {% if feat.center_dashboard and can.dashboard_view %}<a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}">لوحة المركز</a>{% endif %}
+  <a href="{% url 'children' %}" class="{% if nav == 'children' %}on{% endif %}">الأطفال</a>
+  {% if can.staff_manage %}<a href="{% url 'staff' %}" class="{% if nav == 'staff' %}on{% endif %}">الفريق والحسابات</a>{% endif %}
+  {% if can.skills_manage %}<a href="{% url 'skills_bank' %}" class="{% if nav == 'skills' %}on{% endif %}">بنك المهارات</a>{% endif %}
+  {% if can.settings_manage %}<a href="{% url 'permissions' %}" class="{% if nav == 'permissions' %}on{% endif %}">الصلاحيات والباقة</a>
+  <a href="{% url 'settings' %}" class="{% if nav == 'settings' %}on{% endif %}">الإعدادات</a>{% endif %}
+  {% if feat.audit and can.audit_view %}<a href="{% url 'audit' %}" class="{% if nav == 'audit' %}on{% endif %}">سجل العمليات</a>{% endif %}
+  {% endif %}
+  {% if user.is_platform %}
+  <a href="{% url 'platform_home' %}" class="{% if nav == 'platform' %}on{% endif %}">لوحة المنصة</a>
+  {% if center %}<a href="{% url 'platform_exit' %}">الخروج من المركز</a>{% endif %}
+  <a href="/admin/">الإدارة المتقدمة</a>
+  {% endif %}
+  <div class="sp"></div>
+  <div class="me">{{ user.name }} · {{ user.get_role_display }}<br>
+    <a href="{% url 'password_change' %}" style="display:inline;padding:0;color:#9cc7be">كلمة المرور</a> ·
+    <form method="post" action="{% url 'logout' %}" style="display:inline">{% csrf_token %}<button style="background:none;border:0;color:#9cc7be;font:inherit;cursor:pointer;padding:0">خروج</button></form></div>
+</nav>
+<main class="main">
+{% if messages %}<ul class="msgs">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% block content %}{% endblock %}
+</main></div>
+{% else %}{% block anon %}{% endblock %}{% endif %}
+<div class="toast" id="toast"></div>
+<script>
+function toast(t,ok){var e=document.getElementById('toast');e.textContent=t;e.style.background=ok===false?'#a32020':'#123c36';e.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(function(){e.style.display='none'},2600);}
+function csrf(){var m=document.cookie.match(/csrftoken=([^;]+)/);return m?m[1]:'';}
+function postJSON(url,data){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},credentials:'same-origin',body:JSON.stringify(data)}).then(function(r){return r.json().catch(function(){return{ok:false}})});}
+(function(){function flush(){var q;try{q=JSON.parse(localStorage.getItem('abaad_queue')||'[]')}catch(e){return}if(!q.length||!navigator.onLine)return;postJSON(q[0].url,q[0].data).then(function(j){if(j.ok){q.shift();localStorage.setItem('abaad_queue',JSON.stringify(q));toast('✓ أُرسلت جلسة كانت محفوظة على الجهاز');flush();}}).catch(function(){});}window.addEventListener('online',flush);{% if user.is_authenticated %}setTimeout(flush,1500);{% endif %}})();
+if(window.Chart){Chart.defaults.font.family=getComputedStyle(document.body).fontFamily;Chart.defaults.maintainAspectRatio=false;}
+</script>
+{% block js %}{% endblock %}
+</body></html>

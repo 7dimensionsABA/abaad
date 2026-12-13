@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}{% block title %}{{ child.name }}{% endblock %}
+{% block content %}
+<div class="picker">
+  <span class="mut">الطفل:</span>
+  <select onchange="location='/children/'+this.value+'/?tab={{ tab }}'">
+    {% for o in others %}<option value="{{ o.pk }}" {% if o.pk == child.pk %}selected{% endif %}>{{ o.name }}</option>{% endfor %}
+    {% if not child.is_active %}<option selected>{{ child.name }}</option>{% endif %}
+  </select>
+  <span class="mut">اختر الطفل مرة واحدة هنا، وكل الأقسام تعمل عليه.</span>
+  <span style="flex:1"></span>
+  {% if feat.live_session and can.sessions_record %}<a class="btn warn" href="{% url 'live' child.pk %}">▶ بدء الجلسة الحية</a>{% endif %}
+</div>
+<div class="tabs">{% for k,l in tabs %}<a href="?tab={{ k }}" class="{% if tab == k %}on{% endif %}">{{ l }}</a>{% endfor %}</div>
+{% if tab == "assessment" %}{% include "core/tab_assessment.html" %}
+{% elif tab == "skills" %}{% include "core/tab_skills.html" %}
+{% elif tab == "behavior" %}{% include "core/tab_behavior.html" %}
+{% elif tab == "bip" %}{% include "core/tab_bip.html" %}
+{% elif tab == "reports" %}{% include "core/tab_reports.html" %}
+{% elif tab == "notes" %}{% include "core/tab_notes.html" %}
+{% else %}{% include "core/tab_info.html" %}{% endif %}
+{% endblock %}

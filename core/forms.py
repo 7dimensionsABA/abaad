@@ -1,0 +1,110 @@
+from django import forms
+from django.contrib.auth.password_validation import validate_password
+
+from .models import BehaviorPlan, Center, Child, IEP, Skill, SkillDomain, User
+
+DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+
+
+class ChildForm(forms.ModelForm):
+    class Meta:
+        model = Child
+        fields = ["name", "code", "birth_date", "gender", "diagnosis", "school", "guardian_name", "guardian_phone", "therapists", "parents", "notes", "is_active"]
+        widgets = {"birth_date": DATE, "therapists": forms.CheckboxSelectMultiple, "parents": forms.CheckboxSelectMultiple, "notes": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *a, center=None, **kw):
+        super().__init__(*a, **kw)
+        self.fields["therapists"].queryset = User.objects.filter(center=center, role__in=["therapist", "supervisor", "center_admin"])
+        self.fields["parents"].queryset = User.objects.filter(center=center, role="parent")
+        self.fields["therapists"].help_text = "الأخصائي يرى فقط الأطفال المسندين له"
+        self.fields["parents"].help_text = "حسابات أولياء الأمور التي تطّلع على تقدم الطفل"
+
+
+class IEPForm(forms.ModelForm):
+    MODES = [("dated", "بتاريخ بداية ونهاية — مناسب للمدارس ومراكز الرعاية النهارية"),
+             ("open", "بدون تاريخ نهاية — مناسب للعيادات والجلسات المنزلية")]
+    mode = forms.ChoiceField(label="نوع الخطة", choices=MODES, widget=forms.RadioSelect, initial="open")
+
+    class Meta:
+        model = IEP
+        fields = ["mode", "start_date", "end_date", "notes"]
+        widgets = {"start_date": DATE, "end_date": DATE, "notes": forms.Textarea(attrs={"rows": 2})}
+
+    def clean(self):
+        c = super().clean()
+        if c.get("mode") == "open":
+            c["end_date"] = None
+        elif not c.get("end_date"):
+            self.add_error("end_date", "حدد تاريخ النهاية أو اختر الخطة المفتوحة")
+        elif c.get("start_date") and c["end_date"] < c["start_date"]:
+            self.add_error("end_date", "تاريخ النهاية قبل البداية")
+        return c
+
+
+class BehaviorPlanForm(forms.ModelForm):
+    fn = forms.MultipleChoiceField(label="الوظيفة", required=False, widget=forms.CheckboxSelectMultiple,
+                                   choices=[("att", "الانتباه"), ("esc", "الهروب/التجنب"), ("tan", "الحصول على شيء ملموس"), ("sen", "حسي/آلي")])
+
+    class Meta:
+        model = BehaviorPlan
+        exclude = ["child", "status", "approved_by", "approved_at", "updated_by", "functions"]
+        widgets = {
+            "intervention_start": DATE, "goal_date": DATE, "review_date": DATE,
+            **{f: forms.Textarea(attrs={"rows": 3}) for f in ["definition", "examples", "baseline_summary", "fba_summary", "goal_text", "antecedent_strategies", "replacement_behavior", "consequence_strategies", "reinforcers", "crisis_plan", "team"]},
+        }
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        if self.instance and self.instance.pk:
+            self.fields["fn"].initial = self.instance.function_list
+        self.fields["behavior"].widget.attrs["list"] = "behavior-names"
+
+
+class CenterSettingsForm(forms.ModelForm):
+    class Meta:
+        model = Center
+        fields = ["name", "city", "phones", "rights_text"]
+
+
+class CenterAdminForm(forms.ModelForm):
+    class Meta:
+        model = Center
+        fields = ["name", "city", "phones", "rights_text", "plan", "max_children", "max_staff", "subscription_ends", "is_active"]
+        widgets = {"subscription_ends": DATE}
+
+
+class StaffForm(forms.ModelForm):
+    password = forms.CharField(label="كلمة المرور", required=False, widget=forms.PasswordInput, help_text="اتركها فارغة لعدم التغيير. 10 أحرف على الأقل.")
+
+    class Meta:
+        model = User
+        fields = ["username", "display_name", "email", "phone", "role", "is_active"]
+
+    def __init__(self, *a, allow_platform=False, **kw):
+        super().__init__(*a, **kw)
+        if not allow_platform:
+            self.fields["role"].choices = [c for c in User.ROLES if c[0] != "platform"]
+        if not self.instance.pk:
+            self.fields["password"].required = True
+
+    def clean_password(self):
+        p = self.cleaned_data.get("password")
+        if p:
+            validate_password(p, self.instance)
+        return p
+
+    def save(self, commit=True):
+        u = super().save(commit=False)
+        if self.cleaned_data.get("password"):
+            u.set_password(self.cleaned_data["password"])
+        if commit:
+            u.save()
+        return u
+
+
+class DomainForm(forms.ModelForm):
+    skills_text = forms.CharField(label="المهارات (كل مهارة في سطر)", required=False, widget=forms.Textarea(attrs={"rows": 6}))
+
+    class Meta:
+        model = SkillDomain
+        fields = ["name", "order"]

@@ -1,0 +1,6 @@
+{% extends "core/base.html" %}{% block title %}سجل العمليات{% endblock %}
+{% block content %}
+<h1>سجل العمليات</h1><div class="card"><p class="help">كل حفظ وحذف واعتماد يُسجَّل هنا باسم المستخدم ووقته.</p>
+<table class="t"><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>على</th><th>تفاصيل</th></tr>
+{% for l in logs %}<tr><td>{{ l.at|date:"Y-m-d H:i" }}</td><td>{{ l.user.name }}</td><td>{{ l.action }}</td><td>{{ l.target }}</td><td class="mut">{{ l.detail }}</td></tr>{% endfor %}</table></div>
+{% endblock %}

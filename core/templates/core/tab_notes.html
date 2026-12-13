@@ -1,0 +1,4 @@
+<div class="card"><h2>التوصيات والملاحظات</h2>
+{% if can.notes_add %}<form method="post" action="{% url 'note_add' child.pk %}">{% csrf_token %}<textarea name="text" placeholder="اكتب توصية للأسرة أو ملاحظة للفريق"></textarea>
+<div class="row" style="margin-top:8px"><label style="font-weight:500;margin:0"><input type="checkbox" name="visible" checked>تظهر لولي الأمر</label><button class="btn pri">حفظ</button></div></form>{% endif %}
+{% for n in notes %}<div style="border-top:1px solid #eef2f5;padding:10px 0"><div class="mut">{{ n.created_at|date:"Y-m-d H:i" }} — {{ n.author.name }} {% if not n.visible_to_parent %}<span class="tag">داخلية</span>{% endif %}</div>{{ n.text|linebreaksbr }}</div>{% empty %}<p class="mut">لا توجد توصيات.</p>{% endfor %}</div>

@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}{% block title %}الإعدادات{% endblock %}
+{% block content %}
+<h1>إعدادات المركز</h1>
+<div class="card" style="max-width:760px"><form method="post">{% csrf_token %}{{ form.as_p }}
+<p class="help">«حقوق المنشأة» و«أرقام التواصل» تظهر في تذييل كل التقارير المطبوعة.</p><button class="btn pri">حفظ</button></form></div>
+<div class="card" style="max-width:760px"><h3>الاشتراك</h3><p>الباقة: <b>{{ center.get_plan_display }}</b> · نهاية الاشتراك: <b>{{ center.subscription_ends|default:"غير محدد" }}</b></p><a class="btn" href="{% url 'permissions' %}">عرض ميزات الباقة والصلاحيات</a></div>
+{% endblock %}

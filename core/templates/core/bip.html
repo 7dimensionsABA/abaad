@@ -1,0 +1,66 @@
+{% extends "core/base.html" %}{% load abaad %}{% block title %}خطة خفض السلوك — {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>خطة خفض المشاكل السلوكية — {{ child.name }}</h1><a class="btn" href="{% url 'child' child.pk %}?tab=bip">رجوع للخطط</a></div>
+{% if plan %}<p class="mut">{% if plan.status == 'approved' %}<span class="tag ok">معتمدة من {{ plan.approved_by.name }} — {{ plan.approved_at|date:"Y-m-d H:i" }}</span>{% else %}<span class="tag warn">مسودة</span>{% endif %} آخر حفظ {{ plan.updated_at|date:"Y-m-d H:i" }} ({{ plan.updated_by.name }})</p>{% endif %}
+{% if locked %}<div class="card" style="background:#fdf2dc">{% if can.bip_edit %}هذه الخطة معتمدة ومقفلة. لا يعدّلها إلا من يملك صلاحية الاعتماد.{% else %}عرض فقط: لا تملك صلاحية تعديل خطط خفض السلوك.{% endif %}</div>{% endif %}
+<form method="post" id="bipf">{% csrf_token %}
+<datalist id="behavior-names">{% for n in names %}<option value="{{ n }}">{% endfor %}</datalist>
+<div class="card">
+<div class="sec">1. تحديد السلوك</div>
+<p><label>{{ form.behavior.label }}</label>{{ form.behavior }}<span class="helptext">اختر نفس الاسم المستخدم في التسجيل حتى تُسحب البيانات تلقائياً.</span></p>
+<p><label>{{ form.definition.label }} (يمكن ملاحظته وقياسه)</label>{{ form.definition }}</p>
+<p><label>{{ form.examples.label }}</label>{{ form.examples }}</p>
+
+<div class="sec">2. القياس وخط الأساس</div>
+<div class="grid g2"><p><label>{{ form.measure.label }}</label>{{ form.measure }}</p><p><label>{{ form.intervention_start.label }}</label>{{ form.intervention_start }}<span class="helptext">البيانات قبله = خط الأساس، وبعده = التدخل.</span></p></div>
+<div class="row noprint" style="margin-bottom:10px">{% if not locked %}<button class="btn pri" name="action" value="pull_baseline">سحب خط الأساس من التسجيل</button>{% endif %}
+{% if plan %}<a class="btn" href="{% url 'child' child.pk %}?tab=behavior&b={{ plan.behavior|urlencode }}&m={{ plan.measure }}">تسجيل بيانات جديدة لهذا السلوك</a>{% endif %}</div>
+<p><label>{{ form.baseline_summary.label }}</label>{{ form.baseline_summary }}</p>
+
+<div class="sec">3. التقييم الوظيفي</div>
+<p><label>{{ form.fn.label }}</label><ul class="inl">{% for c in form.fn %}<li>{{ c.tag }} <label for="{{ c.id_for_label }}" style="display:inline;font-weight:500">{{ c.choice_label }}</label></li>{% endfor %}</ul></p>
+{% if not locked %}<p><button class="btn sm" name="action" value="suggest_fba">اقتراح الوظيفة من سجلات ABC</button></p>{% endif %}
+<p><label>{{ form.fba_summary.label }}</label>{{ form.fba_summary }}</p>
+
+<div class="sec">4. الهدف</div>
+<p><label>{{ form.goal_text.label }}</label>{{ form.goal_text }}</p>
+<div class="grid g2"><p><label>{{ form.goal_value.label }}{% if chart %} ({{ chart.unit }}){% endif %}</label>{{ form.goal_value }}</p><p><label>{{ form.goal_date.label }}</label>{{ form.goal_date }}</p></div>
+
+<div class="sec">5. استراتيجيات التدخل</div>
+{% if not plan or not plan.function_list %}<p class="help">حدد الوظيفة واحفظ لتظهر اقتراحات جاهزة تُضاف بضغطة.</p>{% endif %}
+<p><label>{{ form.antecedent_strategies.label }} (قبل السلوك)</label>{{ form.antecedent_strategies }}</p>
+{% if sugg.pre and not locked %}<div class="chips">{% for s in sugg.pre %}<button type="button" class="chip" data-to="id_antecedent_strategies">+ {{ s }}</button>{% endfor %}</div>{% endif %}
+<p><label>{{ form.replacement_behavior.label }}</label>{{ form.replacement_behavior }}</p>
+{% if sugg.alt and not locked %}<div class="chips">{% for s in sugg.alt %}<button type="button" class="chip" data-to="id_replacement_behavior">+ {{ s }}</button>{% endfor %}</div>{% endif %}
+<p><label>{{ form.consequence_strategies.label }} (بعد السلوك)</label>{{ form.consequence_strategies }}</p>
+{% if sugg.con and not locked %}<div class="chips">{% for s in sugg.con %}<button type="button" class="chip" data-to="id_consequence_strategies">+ {{ s }}</button>{% endfor %}</div>{% endif %}
+<p><label>{{ form.reinforcers.label }}</label>{{ form.reinforcers }}</p>
+
+<div class="sec">6. السلامة والمتابعة</div>
+<p><label>{{ form.crisis_plan.label }}</label>{{ form.crisis_plan }}</p>
+<p><label>{{ form.team.label }}</label>{{ form.team }}</p>
+<p style="max-width:300px"><label>{{ form.review_date.label }}</label>{{ form.review_date }}</p>
+{{ form.non_field_errors }}
+</div>
+
+{% if chart %}
+<div class="card"><h2>الرسم البياني: خط الأساس والتدخل</h2>
+<div class="grid g4" style="margin-bottom:12px">
+<div class="kpi"><b>{{ chart.base_mean|default_if_none:"-" }}</b><span>متوسط خط الأساس</span></div>
+<div class="kpi"><b>{{ chart.int_mean|default_if_none:"-" }}</b><span>متوسط بعد التدخل</span></div>
+<div class="kpi"><b>{% if chart.change is not None %}{% if chart.change > 0 %}+{% endif %}{{ chart.change }}%{% else %}-{% endif %}</b><span>نسبة التغير</span></div>
+<div class="kpi"><b>{{ chart.goal|default_if_none:"-" }}</b><span>الهدف ({{ chart.unit }})</span></div></div>
+{% if chart.labels %}<div class="chartbox lg"><canvas data-plan="{{ chart|tojson }}"></canvas></div>{% else %}<p class="mut">لا توجد بيانات تسجيل لـ«{{ plan.behavior }}» بطريقة {{ plan.get_measure_display }} بعد.</p>{% endif %}
+</div>{% endif %}
+
+<div class="card row noprint">
+{% if not locked %}<button class="btn pri" name="action" value="save">حفظ الخطة</button>
+{% if can_approve %}<button class="btn" name="action" value="approve">{% if feat.approvals %}حفظ واعتماد المشرف{% else %}حفظ واعتماد{% endif %}</button>{% endif %}{% endif %}
+{% if plan %}<a class="btn" target="_blank" href="{% url 'bip_print' child.pk plan.pk %}">طباعة الخطة</a>
+{% if can.bip_edit and can_approve or can.bip_edit and plan.status == 'draft' %}<button class="btn danger" name="action" value="delete" formnovalidate onclick="return confirm('حذف هذه الخطة؟')">حذف الخطة</button>{% endif %}{% endif %}
+</div>
+</form>
+{% endblock %}
+{% block js %}<script>
+document.querySelectorAll('.chip[data-to]').forEach(function(c){c.onclick=function(){var t=document.getElementById(c.dataset.to);var s=c.textContent.replace(/^\+\s*/,'');t.value=(t.value?t.value.replace(/\s+$/,'')+'\n':'')+'- '+s;c.disabled=true;c.style.opacity=.5;};});
+</script>{% endblock %}

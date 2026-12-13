@@ -1,0 +1,12 @@
+<div class="card">
+<div class="row sb"><h2>تقييم الطفل</h2>
+{% if can.assessment_edit %}<div class="row">{% if latest %}<a class="btn" href="{% url 'assessment_edit' child.pk latest.pk %}">إكمال/تعديل آخر تقييم</a>{% endif %}<a class="btn pri" href="{% url 'assessment_new' child.pk %}">+ تقييم جديد</a></div>{% endif %}</div>
+<p class="help">لكل مهارة ثلاثة خيارات: يعرف / لا يعرف / لم يتم التقييم. لست مجبراً على إكمال كل الفئات؛ كل فئة تُقيَّم تظهر هنا، والمهارات التي لا يعرفها الطفل تُعرض كأهداف مقترحة في «خطة اكتساب المهارات».</p>
+{% if latest %}
+<p class="mut">آخر تقييم: {{ latest.date }} — {{ latest.assessor.name }}</p>
+<table class="t"><tr><th>المجال</th><th>المهارة التي لا يعرفها</th></tr>
+{% for i in unknown %}<tr><td>{{ i.skill.domain.name }}</td><td>{{ i.skill.name }}</td></tr>{% empty %}<tr><td colspan="2" class="mut">لا توجد مهارات «لا يعرف» في آخر تقييم.</td></tr>{% endfor %}</table>
+{% else %}<p class="mut">لا يوجد تقييم بعد.</p>{% endif %}
+</div>
+{% if assessments %}<div class="card"><h3>التقييمات السابقة</h3><table class="t"><tr><th>التاريخ</th><th>المقيّم</th><th></th></tr>
+{% for a in assessments %}<tr><td>{{ a.date }}</td><td>{{ a.assessor.name }}</td><td>{% if can.assessment_edit %}<a class="btn sm" href="{% url 'assessment_edit' child.pk a.pk %}">فتح</a>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}

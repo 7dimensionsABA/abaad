@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}{% block title %}مركز{% endblock %}
+{% block content %}
+<h1>{% if c %}تعديل {{ c.name }}{% else %}مركز جديد{% endif %}</h1>
+<form method="post">{% csrf_token %}<div class="grid g2">
+<div class="card"><h3>بيانات المركز والاشتراك</h3>{{ form.as_p }}
+<p class="help">الحدود الفارغة تعني حد الباقة. المركز الجديد بباقة «تجريبي» يُضبط له 14 يوماً تلقائياً.</p></div>
+<div>
+<div class="card"><h3>استثناءات الميزات</h3>
+<p class="help">«حسب الباقة» هو الوضع الطبيعي. استخدم «مفعّل» أو «محجوب» لعرض خاص لمركز بعينه.</p>
+<table class="t">{% for f in feats %}<tr><td>{{ f.label }}{% if c %} <span class="mut">({% if f.in_plan %}ضمن الباقة{% else %}خارج الباقة{% endif %})</span>{% endif %}</td>
+<td><select name="feat_{{ f.key }}" style="min-width:130px"><option value="">حسب الباقة</option><option value="on" {% if f.val == 'on' %}selected{% endif %}>مفعّل</option><option value="off" {% if f.val == 'off' %}selected{% endif %}>محجوب</option></select></td></tr>{% endfor %}</table></div>
+{% if admin_form %}<div class="card"><h3>حساب مدير المركز</h3>{{ admin_form.as_p }}</div>{% endif %}
+</div>
+</div><div class="row"><button class="btn pri">حفظ</button><a class="btn" href="{% url 'platform_home' %}">رجوع</a></div></form>
+<div class="card" style="margin-top:16px"><h3>مرجع الباقات</h3><table class="t"><tr><th>الباقة</th><th>الأطفال</th><th>الحسابات</th><th>السعر الشهري</th></tr>
+{% for p in plans %}<tr><td>{{ p.name }}</td><td>{{ p.children|default_if_none:"بلا حد" }}</td><td>{{ p.staff|default_if_none:"بلا حد" }}</td><td>{% if p.price is None %}خاص{% else %}{{ p.price }} ر.س{% endif %}</td></tr>{% endfor %}</table></div>
+{% endblock %}

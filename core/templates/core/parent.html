@@ -1,0 +1,5 @@
+{% extends "core/base.html" %}{% block title %}أطفالي{% endblock %}
+{% block content %}
+<h1>مرحباً {{ user.name }}</h1>
+<div class="grid g3">{% for c in kids %}<a class="card" href="{% url 'parent_child' c.pk %}"><h2>{{ c.name }}</h2><span class="mut">{{ c.center.name }}</span></a>{% empty %}<div class="card mut">لم يُربط حسابك بأي طفل بعد. تواصل مع المركز.</div>{% endfor %}</div>
+{% endblock %}

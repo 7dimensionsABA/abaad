@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}{% block title %}بنك المهارات{% endblock %}
+{% block content %}
+<h1>بنك المهارات</h1>
+<p class="help">المجالات العامة يضيفها مدير المنصة لكل المراكز، ويمكن لكل مركز إضافة مجالاته الخاصة.</p>
+<div class="grid g2">
+<div>{% for d in domains %}<details class="assess-d"><summary><span>{{ d.name }} {% if not d.center_id %}<span class="tag">عام</span>{% endif %}</span><span class="tag">{{ d.skills.all|length }}</span></summary>
+{% for s in d.skills.all %}<div class="sk"><div>{{ s.name }}</div></div>{% endfor %}
+{% if d.center_id %}<form method="post" class="row" style="padding:8px 14px">{% csrf_token %}<input type="hidden" name="domain" value="{{ d.pk }}"><input name="add_skill" placeholder="مهارة جديدة" style="flex:1"><button class="btn sm">إضافة</button></form>{% endif %}
+</details>{% empty %}<p class="mut">لا توجد مجالات.</p>{% endfor %}</div>
+<div class="card"><h3>إضافة مجال خاص بالمركز</h3><form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn pri">إضافة</button></form></div>
+</div>
+{% endblock %}

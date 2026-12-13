@@ -1,0 +1,37 @@
+{% extends "core/base.html" %}{% block title %}الصلاحيات والباقة{% endblock %}
+{% block content %}
+<h1>الصلاحيات والباقة</h1>
+<div class="grid g3" style="margin-bottom:16px">
+<div class="kpi"><b style="font-size:20px">{{ center.get_plan_display }}</b><span>الباقة الحالية{% if center.subscription_ends %} · حتى {{ center.subscription_ends }}{% endif %}</span></div>
+<div class="kpi"><b>{{ kids_n }} / {{ lim_children|default_if_none:"∞" }}</b><span>الأطفال النشطون</span></div>
+<div class="kpi"><b>{{ staff_n }} / {{ lim_staff|default_if_none:"∞" }}</b><span>حسابات الفريق (بدون أولياء الأمور)</span></div>
+</div>
+
+<div class="card">
+<div class="row sb"><h2>صلاحيات الأدوار</h2>{% if editable %}<span class="tag ok">قابلة للتخصيص في باقتك</span>{% else %}<span class="tag">الافتراضية — التخصيص متاح في باقة «المركز الاحترافي»</span>{% endif %}</div>
+<p class="help">مدير المركز يملك كل الصلاحيات دائماً. «إعدادات المركز والصلاحيات» لمدير المركز وحده. ولي الأمر يطّلع فقط على تقدم طفله والتقارير المعتمدة والتوصيات.</p>
+<form method="post">{% csrf_token %}
+<div style="overflow-x:auto"><table class="t" style="min-width:620px">
+<tr><th>الصلاحية</th>{% for r,l in roles %}<th style="text-align:center">{{ l }}</th>{% endfor %}</tr>
+{% for row in rows %}{% ifchanged row.group %}<tr><td colspan="4" style="background:#eef7f5;font-weight:800">{{ row.group }}</td></tr>{% endifchanged %}
+<tr><td>{{ row.label }}</td>{% for c in row.cells %}<td style="text-align:center"><input type="checkbox" name="{{ c.role }}:{{ row.key }}" {% if c.on %}checked{% endif %} {% if c.locked %}disabled{% endif %} aria-label="{{ row.label }}"></td>{% endfor %}</tr>
+{% endfor %}</table></div>
+{% if editable %}<div class="row" style="margin-top:12px"><button class="btn pri" name="action" value="save">حفظ الصلاحيات</button><button class="btn" name="action" value="reset" onclick="return confirm('إعادة الصلاحيات الافتراضية؟')">إعادة الافتراضي</button></div>{% endif %}
+</form>
+</div>
+
+<div class="grid g2">
+<div class="card"><h2>ميزات باقتك</h2>
+<table class="t">{% for f in features %}<tr><td>{{ f.label }}</td><td>{% if f.on %}<span class="tag ok">متاحة</span>{% else %}<span class="tag">من باقة {{ f.plan|default:"خاصة" }}</span>{% endif %}</td></tr>{% endfor %}</table>
+</div>
+<div class="card"><h2>الباقات</h2>
+{% for p in plans %}<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px{% if p.key == center.plan %};border-color:var(--p);background:var(--p2){% endif %}">
+<div class="row sb"><b>{{ p.name }}</b><span>{% if p.price %}{{ p.price }} ر.س / شهرياً{% else %}سعر خاص{% endif %}</span></div>
+<div class="mut">الأطفال: {{ p.children|default_if_none:"بلا حد" }} · الحسابات: {{ p.staff|default_if_none:"بلا حد" }}</div>
+<div class="chips">{% for f in p.feats %}<span class="tag">{{ f }}</span>{% endfor %}</div>
+{% if p.key == center.plan %}<span class="tag ok">باقتك الحالية</span>{% endif %}
+</div>{% endfor %}
+<p class="mut">للترقية تواصل مع إدارة المنصة. الدفع الإلكتروني يُضاف لاحقاً.</p>
+</div>
+</div>
+{% endblock %}

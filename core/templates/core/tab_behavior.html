@@ -1,0 +1,80 @@
+{% load abaad %}
+<div class="grid g2">
+{% if can.sessions_record %}<div class="card" id="rec">
+  <h2>تسجيل السلوك</h2>
+  <p><label>السلوك المستهدف</label><input id="r-beh" list="beh-names" value="{{ sel }}" placeholder="مثال: نوبة غضب، ضرب، رمي الأشياء"></p>
+  <datalist id="beh-names">{% for n in names %}<option value="{{ n }}">{% endfor %}</datalist>
+  <div class="phase" id="r-m">{% for k,l in measures %}<button type="button" data-m="{{ k }}" class="{% if k == preset_measure %}on{% endif %}">{{ l }}</button>{% endfor %}</div>
+
+  <div data-pane="freq" style="margin-top:12px">
+    <div class="counter" id="f-n">0</div><div class="mut" style="text-align:center">زمن الملاحظة: <b id="f-t">0:00</b></div>
+    <div class="bigbtns"><button type="button" class="b-yes" onclick="R.f(1)"><bdi dir="ltr">+1</bdi><span>حدث السلوك</span></button><button type="button" class="b-no" onclick="R.f(-1)"><bdi dir="ltr">−1</bdi><span>تصحيح</span></button></div>
+  </div>
+  <div data-pane="dur" style="margin-top:12px;display:none">
+    <div class="counter" id="d-t">0:00</div><div class="mut" style="text-align:center">مجموع مدة السلوك · عدد النوبات: <b id="d-n">0</b></div>
+    <div class="bigbtns" style="grid-template-columns:1fr"><button type="button" class="b-yes" id="d-btn" onclick="R.d()">▶<span>بدأ السلوك</span></button></div>
+  </div>
+  <div data-pane="int" style="margin-top:12px;display:none">
+    <div class="row"><label style="margin:0">عدد الفواصل</label><input type="number" id="i-n" value="10" min="1" max="120" style="max-width:90px"><label style="margin:0">مدة الفاصل (ث)</label><input type="number" id="i-s" value="30" min="5" style="max-width:90px"><button type="button" class="btn sm" onclick="R.iStart()">تشغيل المؤقت</button></div>
+    <p class="help" style="margin-top:6px">اضغط على الفاصل الذي حدث فيه السلوك (أو اضغط «حدث» أثناء تشغيل المؤقت).</p>
+    <div class="dots" id="i-g"></div>
+    <div class="bigbtns" style="grid-template-columns:1fr"><button type="button" class="b-no" onclick="R.iMark()">حدث<span>في الفاصل الحالي</span></button></div>
+  </div>
+  <div data-pane="abc" style="margin-top:12px;display:none">
+    <label>قبل السلوك (A)</label><div class="chips" id="a-ch">{% for a in antecedents %}<button type="button" class="chip">{{ a }}</button>{% endfor %}</div><input id="a-a" placeholder="أو اكتب ما حدث قبل السلوك">
+    <label style="margin-top:8px">بعد السلوك (C)</label><div class="chips" id="c-ch">{% for c in consequences %}<button type="button" class="chip">{{ c }}</button>{% endfor %}</div><input id="a-c" placeholder="أو اكتب ما حدث بعد السلوك">
+    <p style="margin-top:8px"><label>الموقف/المكان</label><input id="a-s" placeholder="مثال: الحصة، وقت الأكل، الانتقال للسيارة"></p>
+  </div>
+  <p><label>ملاحظة</label><input id="r-note"></p>
+  <div class="row"><button type="button" class="btn pri" onclick="R.save()">حفظ التسجيل</button><button type="button" class="btn" onclick="R.reset()">مسح</button></div>
+</div>{% else %}<div class="card mut">لا تملك صلاحية تسجيل السلوك.</div>{% endif %}
+
+<div>
+  {% if fba %}<div class="card"><h3>ملخص التقييم الوظيفي — {{ sel }}</h3><p>{{ fba }}</p>{% if can.bip_edit %}<a class="btn sm" href="{% url 'bip_new' child.pk %}?b={{ sel|urlencode }}">إنشاء خطة خفض لهذا السلوك</a>{% endif %}</div>
+  {% elif sel %}<div class="card mut">سجّل بيانات ABC لـ«{{ sel }}» ليظهر ملخص الوظيفة المرجّحة.</div>{% endif %}
+  {% for c in charts %}<div class="card"><h3>{{ c.name }} <span class="mut">({{ c.mlabel }})</span></h3><div class="chartbox"><canvas data-beh="{{ c|tojson }}"></canvas></div></div>
+  {% empty %}<div class="card mut">لا توجد بيانات سلوك بعد. الرسم البياني يظهر بعد أول تسجيل.</div>{% endfor %}
+</div>
+</div>
+
+<div class="card">
+  <div class="row sb"><h2>سجل السلوكيات</h2>
+  <form method="get" class="row"><input type="hidden" name="tab" value="behavior"><select name="f" onchange="this.form.submit()"><option value="">كل السلوكيات</option>{% for n in names %}<option {% if n == flt %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></form></div>
+  <table class="t"><tr><th>التاريخ</th><th>السلوك</th><th>النوع</th><th>القيمة</th><th>تفاصيل</th><th>بواسطة</th><th></th></tr>
+  {% for r in log %}<tr><td>{{ r.recorded_at|date:"Y-m-d H:i" }}</td><td>{{ r.behavior }}</td><td>{{ r.get_measure_display }}</td>
+  <td>{% if r.measure == 'freq' %}{{ r.value|floatformat }} مرة{% if r.observation_minutes %} خلال {{ r.observation_minutes|floatformat }} د{% endif %}{% elif r.measure == 'dur' %}{{ r.value|floatformat:1 }} دقيقة{% elif r.measure == 'int' %}{{ r.value|floatformat }}% ({{ r.intervals_yes }}/{{ r.intervals_total }}){% else %}حادثة{% endif %}</td>
+  <td class="mut">{% if r.antecedent %}A: {{ r.antecedent }}<br>{% endif %}{% if r.consequence %}C: {{ r.consequence }}<br>{% endif %}{{ r.setting }} {{ r.notes }}</td>
+  <td>{{ r.recorded_by.name }}</td>
+  <td>{% if can.records_delete_any or r.recorded_by_id == user.id %}<form method="post" action="{% url 'behavior_delete' r.pk %}" onsubmit="return confirm('حذف هذا التسجيل؟')">{% csrf_token %}<button class="btn sm danger">✕</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7" class="mut">لا توجد تسجيلات.</td></tr>{% endfor %}</table>
+</div>
+
+{% if can.sessions_record %}<script>
+var R=(function(){
+  var m='{{ preset_measure|escapejs }}',t0=Date.now(),f=0,dOn=null,dSum=0,dN=0,I=[],cur=-1,iT=null;
+  function mmss(s){s=Math.round(s);return Math.floor(s/60)+':'+('0'+s%60).slice(-2);}
+  function show(){document.querySelectorAll('#r-m button').forEach(function(b){b.classList.toggle('on',b.dataset.m===m)});document.querySelectorAll('#rec [data-pane]').forEach(function(p){p.style.display=p.dataset.pane===m?'':'none'});}
+  function grid(){var n=+document.getElementById('i-n').value||10;if(I.length!==n){I=new Array(n).fill(false);}var g=document.getElementById('i-g');g.innerHTML='';I.forEach(function(v,i){var e=document.createElement('i');e.className=v?'x':'';e.style.background=v?'':'#e7edf1';if(i===cur)e.style.outline='3px solid #1f7a6d';e.title='الفاصل '+(i+1);e.onclick=function(){I[i]=!I[i];grid();};g.appendChild(e);});}
+  setInterval(function(){document.getElementById('f-t').textContent=mmss((Date.now()-t0)/1000);var s=dSum+(dOn?(Date.now()-dOn)/1000:0);document.getElementById('d-t').textContent=mmss(s);},500);
+  document.querySelectorAll('#r-m button').forEach(function(b){b.onclick=function(){m=b.dataset.m;show();if(m==='int')grid();};});
+  [['a-ch','a-a'],['c-ch','a-c']].forEach(function(p){document.querySelectorAll('#'+p[0]+' .chip').forEach(function(c){c.onclick=function(){document.querySelectorAll('#'+p[0]+' .chip').forEach(function(x){x.classList.remove('on')});c.classList.add('on');document.getElementById(p[1]).value=c.textContent;};});});
+  document.getElementById('i-n').onchange=grid;
+  show();if(m==='int')grid();
+  return {
+    f:function(k){f=Math.max(0,f+k);document.getElementById('f-n').textContent=f;},
+    d:function(){var b=document.getElementById('d-btn');if(dOn){dSum+=(Date.now()-dOn)/1000;dOn=null;b.innerHTML='▶<span>بدأ السلوك</span>';b.className='b-yes';}else{dOn=Date.now();dN++;document.getElementById('d-n').textContent=dN;b.innerHTML='■<span>انتهى السلوك</span>';b.className='b-no';}},
+    iStart:function(){grid();cur=0;clearInterval(iT);var s=(+document.getElementById('i-s').value||30)*1000;grid();iT=setInterval(function(){cur++;if(cur>=I.length){clearInterval(iT);cur=-1;toast('انتهت الفواصل — احفظ التسجيل');}grid();},s);},
+    iMark:function(){if(cur<0){toast('شغّل المؤقت أو اضغط على الفاصل مباشرة',false);return;}I[cur]=true;grid();},
+    reset:function(){f=0;dOn=null;dSum=0;dN=0;I=[];cur=-1;clearInterval(iT);t0=Date.now();document.getElementById('f-n').textContent=0;document.getElementById('d-n').textContent=0;['a-a','a-c','a-s','r-note'].forEach(function(i){document.getElementById(i).value='';});document.querySelectorAll('#rec .chip').forEach(function(x){x.classList.remove('on')});if(m==='int')grid();},
+    save:function(){
+      var b=document.getElementById('r-beh').value.trim();if(!b){toast('اكتب السلوك المستهدف',false);return;}
+      var d={behavior:b,measure:m,notes:document.getElementById('r-note').value,minutes:Math.round((Date.now()-t0)/600)/100};
+      if(m==='freq')d.value=f;
+      if(m==='dur'){if(dOn)R.d();d.value=Math.round(dSum/6)/10;}
+      if(m==='int'){d.int_total=I.length;d.int_yes=I.filter(Boolean).length;if(!I.length){toast('حدد الفواصل',false);return;}}
+      if(m==='abc'){d.antecedent=document.getElementById('a-a').value;d.consequence=document.getElementById('a-c').value;d.setting=document.getElementById('a-s').value;if(!d.antecedent&&!d.consequence){toast('حدد ما قبل السلوك أو ما بعده',false);return;}}
+      postJSON('{% url "behavior_save" child.pk %}',d).then(function(j){if(j.ok){toast('✓ حُفظ التسجيل');setTimeout(function(){location='?tab=behavior&b='+encodeURIComponent(b)+'&m='+m;},500);}else toast(j.error||'تعذر الحفظ',false);});
+    }
+  };
+})();
+</script>{% endif %}
