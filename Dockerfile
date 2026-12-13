@@ -6,4 +6,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 RUN DEBUG=0 SECRET_KEY=build-only python manage.py collectstatic --noinput
 EXPOSE 8000
-CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3 --timeout 60"]
+# عند كل تشغيل: تحديث قاعدة البيانات، بنك المهارات (لا يكرر)، مدير المنصة (مرة واحدة)، ثم الخادم
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed_skills && python manage.py ensure_platform_admin && gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3 --timeout 60 --access-logfile -"]

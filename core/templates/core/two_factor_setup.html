@@ -1,0 +1,15 @@
+{% extends "core/bare.html" %}{% block title %}تفعيل التحقق الثنائي{% endblock %}
+{% block body %}
+<h2 style="margin-top:14px">تفعيل التحقق الثنائي</h2>
+{% if required %}<p class="help">دورك يتطلب التحقق الثنائي لحماية بيانات الأطفال. فعّله مرة واحدة ثم تابع.</p>{% endif %}
+<ol style="padding-inline-start:20px;font-size:14px">
+<li>ثبّت تطبيق مصادقة على جوالك، مثل Google Authenticator أو Microsoft Authenticator.</li>
+<li>امسح الرمز التالي من التطبيق.</li>
+<li>اكتب الرمز المكوّن من 6 أرقام الذي يظهر في التطبيق.</li>
+</ol>
+<div style="text-align:center;margin:10px 0">{{ qr }}</div>
+<details class="mut" style="margin-bottom:12px"><summary>لا تستطيع المسح؟ أدخل المفتاح يدوياً</summary><code dir="ltr" style="display:block;margin-top:6px;font-size:15px;letter-spacing:1px">{{ secret }}</code></details>
+<form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+<p><label for="code">الرمز من التطبيق</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" dir="ltr" style="text-align:center;font-size:22px;letter-spacing:6px" required autofocus></p>
+<button class="btn pri" style="width:100%;justify-content:center">تفعيل</button></form>
+{% endblock %}

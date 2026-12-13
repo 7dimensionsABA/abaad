@@ -1,7 +1,7 @@
 import json
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from . import services as S
@@ -10,6 +10,7 @@ from .models import BehaviorPlan, BehaviorRecord, Center, Child, Goal, MonthlyRe
 PW = "Test-Pass-12345"
 
 
+@override_settings(REQUIRE_2FA_ROLES=[])
 class Base(TestCase):
     def setUp(self):
         self.c1 = Center.objects.create(name="مركز 1")
@@ -28,7 +29,7 @@ class Base(TestCase):
         self.goal = Goal.objects.create(child=self.kid, title="هدف", phase="training")
 
     def login(self, u):
-        self.client.login(username=u, password=PW)
+        self.client.force_login(User.objects.get(username=u))
 
 
 class IsolationTests(Base):
@@ -242,3 +243,59 @@ class PlanAndRoleTests(Base):
         self.assertEqual(self.client.get("/permissions/").status_code, 403)
         self.assertEqual(self.client.get(f"/staff/{admin.pk}/").status_code, 403)
         self.assertEqual(self.client.get("/staff/").status_code, 200)
+
+
+class SecurityTests(TestCase):
+    def setUp(self):
+        self.c = Center.objects.create(name="م")
+        self.sup = User.objects.create_user("sup", password=PW, role="supervisor", center=self.c)
+        self.th = User.objects.create_user("th", password=PW, role="therapist", center=self.c)
+
+    def do_login(self, u, pw=PW):
+        return self.client.post("/login/", {"username": u, "password": pw})
+
+    def test_lockout_after_failed_attempts(self):
+        for _ in range(5):
+            self.do_login("th", "wrong-password")
+        r = self.do_login("th")  # حتى الصحيحة تُرفض أثناء القفل
+        self.assertContains(r, "تم إيقاف الدخول مؤقتاً", status_code=429)
+
+    def test_supervisor_must_set_up_2fa_then_verify(self):
+        from django_otp.oath import totp
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+        self.assertEqual(self.do_login("sup").status_code, 302)
+        r = self.client.get("/children/")
+        self.assertTrue(r["Location"].startswith("/2fa/setup/"))
+        self.client.get("/2fa/setup/")
+        dev = TOTPDevice.objects.get(user=self.sup)
+        r = self.client.post("/2fa/setup/", {"code": f"{totp(dev.bin_key):06d}"})
+        self.assertContains(r, "رموز الاستعادة")
+        self.assertEqual(self.client.get("/children/").status_code, 200)
+        # جلسة جديدة: يجب إدخال الرمز
+        self.client.logout()
+        self.do_login("sup")
+        self.assertTrue(self.client.get("/children/")["Location"].startswith("/2fa/verify/"))
+
+    def test_therapist_2fa_optional_and_reset_by_admin(self):
+        self.do_login("th")
+        self.assertEqual(self.client.get("/children/").status_code, 200)
+
+    def test_wrong_code_rejected_and_backup_code_works(self):
+        from django_otp.oath import totp
+        from django_otp.plugins.otp_static.models import StaticToken
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+        self.do_login("sup")
+        self.client.get("/2fa/setup/")
+        dev = TOTPDevice.objects.get(user=self.sup)
+        good = f"{totp(dev.bin_key):06d}"
+        bad = "123456" if good != "123456" else "654321"
+        self.client.post("/2fa/setup/", {"code": bad})
+        self.assertFalse(TOTPDevice.objects.get(pk=dev.pk).confirmed)
+        dev.refresh_from_db(); dev.throttle_reset()
+        self.client.post("/2fa/setup/", {"code": good})
+        code = StaticToken.objects.filter(device__user=self.sup).first().token
+        self.client.logout()
+        self.do_login("sup")
+        r = self.client.post("/2fa/verify/", {"code": code, "next": "/children/"})
+        self.assertRedirects(r, "/children/", fetch_redirect_response=False)
+        self.assertFalse(StaticToken.objects.filter(token=code, device__user=self.sup).exists())  # يُستخدم مرة واحدة

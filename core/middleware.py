@@ -1,5 +1,9 @@
 """يحدد المركز الحالي لكل طلب حتى تبقى بيانات كل مركز معزولة."""
-from django.shortcuts import render
+from urllib.parse import quote
+
+from django.conf import settings
+from django.shortcuts import redirect, render
+from django_otp import user_has_device
 
 from .models import Center
 
@@ -22,4 +26,30 @@ class CenterMiddleware:
                 request.center = u.center
                 if request.center and not request.center.subscription_ok and not request.path.startswith(OPEN_PATHS):
                     return render(request, "core/suspended.html", {"center": request.center}, status=403)
+        return self.get_response(request)
+
+
+TWO_FACTOR_EXEMPT = ("/login", "/logout", "/2fa/", "/static/", "/favicon")
+
+
+def two_factor_required(user):
+    roles = getattr(settings, "REQUIRE_2FA_ROLES", [])
+    return user.role in roles or (user.is_platform and "platform" in roles)
+
+
+class TwoFactorMiddleware:
+    """من فعّل التحقق الثنائي يُطلب منه الرمز بعد الدخول، ومن دوره يُلزمه به يُحوَّل لتفعيله أولاً."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        u = getattr(request, "user", None)
+        if u and u.is_authenticated and not request.path.startswith(TWO_FACTOR_EXEMPT):
+            nxt = quote(request.get_full_path())
+            if user_has_device(u, confirmed=True):
+                if not u.is_verified():
+                    return redirect(f"/2fa/verify/?next={nxt}")
+            elif two_factor_required(u):
+                return redirect(f"/2fa/setup/?next={nxt}")
         return self.get_response(request)

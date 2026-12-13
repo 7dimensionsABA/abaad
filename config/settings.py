@@ -24,6 +24,10 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
+    "django_otp",
+    "django_otp.plugins.otp_totp",
+    "django_otp.plugins.otp_static",
+    "axes",
     "core",
 ]
 
@@ -34,9 +38,12 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django_otp.middleware.OTPMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.TwoFactorMiddleware",
     "core.middleware.CenterMiddleware",
+    "axes.middleware.AxesMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -104,3 +111,23 @@ if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
 FORMAT_MODULE_PATH = ["config.formats"]
+
+
+# ---------------------------------------------------------------- الحماية
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",  # يجب أن يكون الأول
+    "django.contrib.auth.backends.ModelBackend",
+]
+# قفل الدخول بعد 5 محاولات خاطئة لنفس اسم المستخدم من نفس العنوان لمدة ساعة
+from datetime import timedelta  # noqa: E402
+AXES_FAILURE_LIMIT = int(os.environ.get("AXES_FAILURE_LIMIT", "5"))
+AXES_COOLOFF_TIME = timedelta(hours=1)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_RESET_ON_SUCCESS = True
+AXES_LOCKOUT_TEMPLATE = "core/locked.html"
+AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
+
+# التحقق الثنائي: إلزامي لهذه الأدوار، واختياري لغيرها
+REQUIRE_2FA_ROLES = [r.strip() for r in os.environ.get("REQUIRE_2FA_ROLES", "platform,center_admin,supervisor").split(",") if r.strip()]
+OTP_TOTP_ISSUER = "أبعاد"
+SESSION_COOKIE_HTTPONLY = True

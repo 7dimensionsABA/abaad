@@ -1,0 +1,9 @@
+{% extends "core/bare.html" %}{% block title %}رمز التحقق{% endblock %}
+{% block body %}
+<h2 style="margin-top:14px">أدخل رمز التحقق</h2>
+<p class="help">افتح تطبيق المصادقة في جوالك واكتب الرمز الحالي، أو استخدم أحد رموز الاستعادة.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+<p><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" dir="ltr" aria-label="رمز التحقق" style="text-align:center;font-size:22px;letter-spacing:6px" required autofocus></p>
+<button class="btn pri" style="width:100%;justify-content:center">دخول</button></form>
+<p class="mut" style="margin-top:12px">فقدت جوالك ورموز الاستعادة؟ اطلب من مدير المركز إعادة ضبط التحقق الثنائي لحسابك.</p>
+{% endblock %}

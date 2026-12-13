@@ -30,7 +30,7 @@
   {% endif %}
   <div class="sp"></div>
   <div class="me">{{ user.name }} · {{ user.get_role_display }}<br>
-    <a href="{% url 'password_change' %}" style="display:inline;padding:0;color:#9cc7be">كلمة المرور</a> ·
+    <a href="{% url 'security' %}" style="display:inline;padding:0;color:#9cc7be">الأمان</a> ·
     <form method="post" action="{% url 'logout' %}" style="display:inline">{% csrf_token %}<button style="background:none;border:0;color:#9cc7be;font:inherit;cursor:pointer;padding:0">خروج</button></form></div>
 </nav>
 <main class="main">

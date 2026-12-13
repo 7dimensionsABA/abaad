@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}{% block title %}الأمان{% endblock %}
+{% block content %}
+<h1>أمان الحساب</h1>
+<div class="card" style="max-width:640px">
+<h2>التحقق الثنائي {% if enabled %}<span class="tag ok">مفعّل</span>{% else %}<span class="tag warn">غير مفعّل</span>{% endif %}</h2>
+<p class="help">يطلب رمزاً من تطبيق في جوالك بعد كلمة المرور، فلا يستطيع أحد الدخول بكلمة المرور وحدها.{% if required %} إلزامي لدورك.{% endif %}</p>
+{% if enabled %}
+<p>رموز الاستعادة المتبقية: <b>{{ backup_left }}</b></p>
+<div class="row">
+<form method="post" action="{% url 'two_factor_codes' %}">{% csrf_token %}<button class="btn">إنشاء رموز استعادة جديدة</button></form>
+<a class="btn" href="{% url 'two_factor_setup' %}?again=1">نقل إلى جوال جديد</a>
+</div>
+{% if not required %}<form method="post" action="{% url 'two_factor_disable' %}" class="row" style="margin-top:14px">{% csrf_token %}<input name="code" dir="ltr" inputmode="numeric" placeholder="الرمز الحالي" aria-label="الرمز الحالي" style="max-width:160px"><button class="btn danger">إيقاف التحقق الثنائي</button></form>{% endif %}
+{% else %}<a class="btn pri" href="{% url 'two_factor_setup' %}">تفعيل الآن</a>{% endif %}
+</div>
+<div class="card" style="max-width:640px"><h2>كلمة المرور</h2><a class="btn" href="{% url 'password_change' %}">تغيير كلمة المرور</a>
+<p class="help" style="margin-top:10px">بعد 5 محاولات دخول خاطئة يُقفل الحساب ساعة من نفس الجهاز.</p></div>
+{% endblock %}

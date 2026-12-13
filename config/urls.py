@@ -3,6 +3,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from core import views as v
+from core import views_security as sec
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -13,6 +14,12 @@ urlpatterns = [
     path("login/", auth_views.LoginView.as_view(template_name="core/login.html", redirect_authenticated_user=True), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("password/", auth_views.PasswordChangeView.as_view(template_name="core/form_page.html", success_url="/", extra_context={"title": "تغيير كلمة المرور"}), name="password_change"),
+    path("2fa/", sec.security, name="security"),
+    path("2fa/setup/", sec.setup, name="two_factor_setup"),
+    path("2fa/verify/", sec.verify, name="two_factor_verify"),
+    path("2fa/codes/", sec.regenerate_codes, name="two_factor_codes"),
+    path("2fa/disable/", sec.disable, name="two_factor_disable"),
+    path("staff/<int:uid>/reset-2fa/", sec.reset_user, name="staff_reset_2fa"),
     path("", v.home, name="home"),
     path("dashboard/", v.dashboard, name="dashboard"),
     path("children/", v.children_list, name="children"),
