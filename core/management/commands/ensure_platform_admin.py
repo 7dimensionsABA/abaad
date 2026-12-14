@@ -1,5 +1,7 @@
 """ينشئ حساب مدير المنصة من متغيرات البيئة عند أول تشغيل، ولا يغيّر كلمة المرور إذا كان الحساب موجوداً.
-PLATFORM_ADMIN_USERNAME و PLATFORM_ADMIN_PASSWORD و PLATFORM_ADMIN_EMAIL (اختياري)."""
+PLATFORM_ADMIN_USERNAME و PLATFORM_ADMIN_PASSWORD و PLATFORM_ADMIN_EMAIL (اختياري).
+PLATFORM_ADMIN_RENAME_FROM (اختياري): اسم حساب مدير منصة موجود يُعاد تسميته إلى PLATFORM_ADMIN_USERNAME
+مع تحديث البريد، دون تغيير كلمة المرور. احذف المتغير بعد نجاح التغيير."""
 import os
 
 from django.contrib.auth.password_validation import validate_password
@@ -17,6 +19,17 @@ class Command(BaseCommand):
         if not username or not password:
             self.stdout.write("PLATFORM_ADMIN_USERNAME/PASSWORD غير مضبوطة؛ تم التخطي.")
             return
+        rename_from = os.environ.get("PLATFORM_ADMIN_RENAME_FROM", "").strip()
+        if rename_from and rename_from != username and not User.objects.filter(username=username).exists():
+            old = User.objects.filter(username=rename_from, role="platform").first()
+            if old:
+                old.username = username
+                email = os.environ.get("PLATFORM_ADMIN_EMAIL", "").strip()
+                if email:
+                    old.email = email
+                old.save(update_fields=["username", "email"])
+                self.stdout.write(self.style.SUCCESS(f"أُعيدت تسمية مدير المنصة إلى {username}. احذف PLATFORM_ADMIN_RENAME_FROM."))
+                return
         if User.objects.filter(username=username).exists():
             self.stdout.write(f"الحساب {username} موجود؛ لم يتغير شيء.")
             return
