@@ -1,10 +1,13 @@
 """ينشئ حساب مدير المنصة من متغيرات البيئة عند أول تشغيل، ولا يغيّر كلمة المرور إذا كان الحساب موجوداً.
 PLATFORM_ADMIN_USERNAME و PLATFORM_ADMIN_PASSWORD و PLATFORM_ADMIN_EMAIL (اختياري).
 PLATFORM_ADMIN_RENAME_FROM (اختياري): اسم حساب مدير منصة موجود يُعاد تسميته إلى PLATFORM_ADMIN_USERNAME
-مع تحديث البريد، دون تغيير كلمة المرور. احذف المتغير بعد نجاح التغيير."""
+مع تحديث البريد، دون تغيير كلمة المرور. احذف المتغير بعد نجاح التغيير.
+PLATFORM_ADMIN_RESET_PASSWORD=1 (اختياري): يعيد ضبط كلمة مرور مدير المنصة من PLATFORM_ADMIN_PASSWORD
+ويلغي قفل الدخول. احذف المتغير بعد نجاح الدخول."""
 import os
 
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand
 
 from core.models import User
@@ -29,8 +32,24 @@ class Command(BaseCommand):
                     old.email = email
                 old.save(update_fields=["username", "email"])
                 self.stdout.write(self.style.SUCCESS(f"أُعيدت تسمية مدير المنصة إلى {username}. احذف PLATFORM_ADMIN_RENAME_FROM."))
-                return
         if User.objects.filter(username=username).exists():
+            if os.environ.get("PLATFORM_ADMIN_RESET_PASSWORD", "") == "1":
+                u = User.objects.get(username=username)
+                try:
+                    validate_password(password, u)
+                except ValidationError as e:
+                    self.stderr.write("كلمة المرور الجديدة مرفوضة: " + " ".join(e.messages))
+                    return
+                u.set_password(password)
+                u.is_active = True
+                u.save(update_fields=["password", "is_active"])
+                try:
+                    from axes.utils import reset
+                    reset(username=username)
+                except Exception:  # noqa: BLE001
+                    pass
+                self.stdout.write(self.style.SUCCESS(f"أُعيد ضبط كلمة مرور {username} وأُلغي قفل الدخول. احذف PLATFORM_ADMIN_RESET_PASSWORD."))
+                return
             self.stdout.write(f"الحساب {username} موجود؛ لم يتغير شيء.")
             return
         u = User(username=username, email=os.environ.get("PLATFORM_ADMIN_EMAIL", ""), role="platform",
