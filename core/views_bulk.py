@@ -62,11 +62,11 @@ def staff_import(request):
         results = []
         for r, f in zip(rows, fresh):
             if f["err"]:
-                results.append({"name": r["name"], "error": "، ".join(f["err"])})
+                results.append({"name": r["name"], "role": "", "error": "، ".join(f["err"]), "link": ""})
                 continue
             inv = StaffInvite.objects.create(center=request.center, name=r["name"], email=r["email"], phone=r["phone"],
                                              role=r["role"], branch_id=r["branch"], created_by=request.user)
-            results.append(issue(request, inv, "email" if r["email"] else "whatsapp"))
+            results.append(dict(issue(request, inv, "email" if r["email"] else "whatsapp"), name=inv.name, role=inv.get_role_display(), error=""))
         audit(request, "staff_import", f"{sum(1 for x in results if 'inv' in x)} دعوة")
         return render(request, "core/bulk_staff_done.html", {"results": results, "nav": "staff",
                                                              "sent": sum(1 for x in results if x.get("sent_now"))})
