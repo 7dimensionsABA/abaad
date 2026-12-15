@@ -126,10 +126,20 @@ class StaffForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["username", "display_name", "email", "phone", "role", "discipline", "branch", "is_active"]
+        fields = ["username", "display_name", "email", "phone", "role", "discipline", "branch", "all_children", "is_active"]
+
+    children = forms.ModelMultipleChoiceField(label="الأطفال المسندون إليه", queryset=Child.objects.none(), required=False,
+                                              widget=forms.CheckboxSelectMultiple,
+                                              help_text="للأخصائي الذي لا يرى كل الأطفال. يمكن أيضاً الإسناد من ملف كل طفل.")
 
     def __init__(self, *a, allow_platform=False, center=None, **kw):
         super().__init__(*a, **kw)
+        if center is not None:
+            self.fields["children"].queryset = Child.objects.filter(center=center, is_active=True).order_by("name")
+            if self.instance.pk:
+                self.fields["children"].initial = list(self.instance.assigned_children.filter(center=center).values_list("pk", flat=True))
+        else:
+            self.fields.pop("children")
         if center is not None and P.has_feature(center, "multi_branch"):
             self.fields["branch"].queryset = Branch.objects.filter(center=center)
             self.fields["branch"].help_text = "المشرف والأخصائي المرتبطان بفرع يريان أطفال فرعهما فقط. فارغ = كل الفروع"

@@ -172,7 +172,10 @@ def user_perms(user, center):
         return set()
     if user.is_platform:
         return set(ALL)
-    return role_perms(center, user.role)
+    perms = role_perms(center, user.role)
+    if getattr(user, "all_children", False) and user.role != "parent":
+        perms = perms | {"children_view_all"}  # منحت عند الدعوة أو من تعديل المستخدم
+    return perms
 
 
 def can(request, perm):

@@ -1035,7 +1035,8 @@ def staff_list(request):
         "users": users, "nav": "staff", "staff_count": _staff_count(request.center), "staff_limit": P.limit_staff(request.center),
         "invites": invites, "can_invite": P.has_feature(request.center, "team"), "seats_left": seats_left(request.center),
         "branches": Branch.objects.filter(center=request.center) if P.has_feature(request.center, "multi_branch") else [],
-        "smtp_on": bool(settings.EMAIL_HOST), "invite_roles": StaffInvite.ROLES})
+        "smtp_on": bool(settings.EMAIL_HOST), "invite_roles": StaffInvite.ROLES,
+        "invite_children": Child.objects.filter(center=request.center, is_active=True).only("id", "name", "code").order_by("name")})
 
 
 @requires("staff_manage")
@@ -1060,6 +1061,10 @@ def staff_edit(request, uid=None):
         nu = form.save(commit=False)
         nu.center = request.center
         nu.save()
+        if "children" in form.cleaned_data:  # الإسناد ضمن أطفال هذا المركز فقط
+            chosen = set(form.cleaned_data["children"])
+            for ch in Child.objects.filter(center=request.center, is_active=True):
+                (ch.therapists.add if ch in chosen else ch.therapists.remove)(nu)
         audit(request, "staff_save", nu.username)
         messages.success(request, "تم حفظ المستخدم")
         return redirect("staff")

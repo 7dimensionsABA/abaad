@@ -21,9 +21,26 @@
 <p><label>البريد الإلكتروني</label><input type="email" name="email" dir="ltr" placeholder="name@example.com"></p>
 <p><label>الجوال (اختياري)</label><input name="phone" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX"><span class="helptext">إذا كتبته يُطلب من الأخصائي آخر 4 أرقام منه للتحقق، ويمكن إرسال الدعوة بالواتساب.</span></p>
 {% if branches %}<p><label>الفرع</label><select name="branch"><option value="">كل الفروع</option>{% for b in branches %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select></p>{% endif %}</div>
+<div id="inv-scope" style="margin:6px 0 12px">
+  <label>الأطفال الذين يراهم الأخصائي</label>
+  <span class="seg"><label><input type="radio" name="scope" value="some" checked><span>أطفال محددون</span></label><label><input type="radio" name="scope" value="all"><span>كل أطفال المركز</span></label></span>
+  <div id="inv-kids" style="margin-top:8px">{% if invite_children %}
+    <input type="search" id="inv-q" placeholder="بحث بالاسم أو الرقم" style="max-width:320px;margin-bottom:6px">
+    <ul class="inl" id="inv-list" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px">{% for c in invite_children %}
+      <li data-n="{{ c.name }} {{ c.code }}"><label><input type="checkbox" name="children" value="{{ c.pk }}">{{ c.name }}{% if c.code %} <span class="mut">({{ c.code }})</span>{% endif %}</label></li>{% endfor %}</ul>
+    {% else %}<p class="mut">لا يوجد أطفال نشطون بعد. يمكنك الإسناد لاحقاً من ملف الطفل.</p>{% endif %}
+    <span class="helptext">يُسند الأخصائي لهؤلاء الأطفال تلقائياً عند قبول الدعوة، ويمكن التعديل لاحقاً من «تعديل» في قائمة الفريق أو من ملف الطفل.</span></div>
+  <span class="helptext" id="inv-all-note" hidden>يرى الأخصائي ملفات كل أطفال المركز الحاليين والجدد.</span>
+</div>
+<p class="help" id="inv-sup-note" hidden>المشرف يرى كل أطفال المركز تلقائياً.</p>
 <div class="row"><button class="btn pri" name="via" value="email">{% if smtp_on %}إرسال الدعوة بالبريد{% else %}دعوة بالبريد{% endif %}</button>
 <button class="btn" name="via" value="whatsapp">دعوة بالواتساب</button>
 <button class="btn" name="via" value="link">إنشاء رابط فقط</button></div>
 <p class="help">يلزم البريد أو الجوال. للإرسال بالبريد اكتب البريد، وللواتساب اكتب الجوال.</p>
-</form></div>{% endif %}
+</form></div>
+<script>(function(){var f=document.querySelector('#invite form');if(!f)return;var role=f.querySelector('[name=role]'),sc=document.getElementById('inv-scope'),kids=document.getElementById('inv-kids'),an=document.getElementById('inv-all-note'),sn=document.getElementById('inv-sup-note'),q=document.getElementById('inv-q');
+function upd(){var th=role.value==='therapist';sc.hidden=!th;sn.hidden=th;var all=(f.querySelector('[name=scope]:checked')||{}).value==='all';kids.hidden=all;an.hidden=!all;}
+f.addEventListener('change',upd);upd();
+if(q)q.addEventListener('input',function(){var v=q.value.trim();document.querySelectorAll('#inv-list li').forEach(function(li){li.hidden=v&&li.dataset.n.indexOf(v)<0;});});})();</script>
+{% endif %}
 {% endblock %}
