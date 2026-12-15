@@ -230,6 +230,56 @@ def ioa_summary(records):
     return {"n": len(vals), "mean": mean(vals), "below": sum(1 for v in vals if v < 80)}
 
 
+IOA_MIN_AGREEMENT = 80   # الحد الأدنى المقبول لنسبة الاتفاق
+IOA_MIN_COVERAGE = 20    # نسبة الجلسات التي يُوصى بقياس الاتفاق فيها (20–33%)
+
+
+def ioa_overview(children, days=30):
+    """لوحة المشرف لاتفاق الملاحظين: لكل طفل عدد الجلسات وعدد قياسات الاتفاق ونسبة التغطية ومتوسط الاتفاق،
+    ولكل ملاحظ عدد مشاركاته ومتوسط اتفاقه، وآخر القياسات المنخفضة."""
+    from .models import IOARecord, Session
+    since = timezone.localdate() - timedelta(days=days - 1)
+    children = list(children)
+    ids = [c.pk for c in children]
+    recs = list(IOARecord.objects.filter(child_id__in=ids, date__gte=since)
+                .select_related("child", "goal", "primary_observer", "secondary_observer"))
+    sess = dict(Session.objects.filter(child_id__in=ids, started_at__date__gte=since)
+                .values_list("child_id").annotate(n=Count("id")).values_list("child_id", "n"))
+    by_child = defaultdict(list)
+    for r in recs:
+        by_child[r.child_id].append(r)
+    rows = []
+    for c in children:
+        rs, n_s = by_child.get(c.pk, []), sess.get(c.pk, 0)
+        avg = mean([r.agreement for r in rs])
+        cov = round(len(rs) * 100 / n_s) if n_s else None
+        if n_s == 0 and not rs:
+            status, tag, rank = "لا جلسات في الفترة", "", 5
+        elif not rs:
+            status, tag, rank = "لا يوجد قياس اتفاق", "bad", 0
+        elif avg is not None and avg < IOA_MIN_AGREEMENT:
+            status, tag, rank = "اتفاق منخفض", "bad", 1
+        elif cov is not None and cov < IOA_MIN_COVERAGE:
+            status, tag, rank = "تغطية أقل من المطلوب", "warn", 2
+        else:
+            status, tag, rank = "جيد", "ok", 3
+        rows.append({"child": c, "sessions": n_s, "n": len(rs), "coverage": cov, "mean": avg,
+                     "last": max((r.date for r in rs), default=None), "status": status, "tag": tag, "rank": rank})
+    rows.sort(key=lambda x: (x["rank"], -(x["sessions"])))
+    obs = defaultdict(list)
+    for r in recs:
+        for u in {r.primary_observer, r.secondary_observer} - {None}:
+            obs[u].append(r.agreement)
+    observers = sorted([{"user": u, "n": len(v), "mean": mean(v), "below": sum(1 for x in v if x < IOA_MIN_AGREEMENT)}
+                        for u, v in obs.items()], key=lambda x: (x["mean"] or 0))
+    total_s = sum(sess.values())
+    return {"rows": rows, "observers": observers, "n": len(recs), "mean": mean([r.agreement for r in recs]),
+            "below": [r for r in recs if r.agreement < IOA_MIN_AGREEMENT][:20],
+            "below_n": sum(1 for r in recs if r.agreement < IOA_MIN_AGREEMENT),
+            "coverage": round(len(recs) * 100 / total_s) if total_s else None, "sessions": total_s,
+            "missing": sum(1 for x in rows if x["rank"] == 0), "min_agree": IOA_MIN_AGREEMENT, "min_cov": IOA_MIN_COVERAGE}
+
+
 # ---------------------------------------------------------------- تقييم التفضيلات (العرض الزوجي)
 def preference_results(items, trials):
     """نسبة الاختيار لكل عنصر = مرات اختياره ÷ مرات عرضه × 100، مرتبة تنازلياً مع مستوى التفضيل."""

@@ -25,6 +25,7 @@ urlpatterns = [
     path("", v.home, name="home"),
     path("dashboard/", v.dashboard, name="dashboard"),
     path("progress-watch/", v.progress_watch, name="progress_watch"),
+    path("supervision/ioa/", v.supervision_ioa, name="supervision_ioa"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
     path("children/<int:pk>/", v.child_detail, name="child"),

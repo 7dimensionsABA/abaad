@@ -1,0 +1,33 @@
+{% extends "core/base.html" %}{% block title %}اتفاق الملاحظين{% endblock %}
+{% block content %}
+<div class="row sb"><h1>اتفاق الملاحظين</h1>
+<div class="row"><a class="btn sm {% if days == 30 %}pri{% endif %}" href="?days=30">30 يوماً</a> <a class="btn sm {% if days == 90 %}pri{% endif %}" href="?days=90">90 يوماً</a> <a class="btn sm {% if days == 180 %}pri{% endif %}" href="?days=180">180 يوماً</a></div></div>
+<p class="help">يقيس موثوقية بيانات الجلسات: مراقب ثانٍ يسجل نفس الجلسة وتُقارن النتيجتان. المعيار المعتمد: اتفاق {{ o.min_agree }}% فأكثر، وقياس الاتفاق في {{ o.min_cov }}% من الجلسات على الأقل لكل طفل. يُسجَّل القياس من تبويب «اتفاق المراقبين» في ملف الطفل.</p>
+
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="kpi"><b>{% if o.mean is not None %}{{ o.mean }}%{% else %}-{% endif %}</b><span>متوسط الاتفاق في المركز</span></div>
+  <div class="kpi"><b>{% if o.coverage is not None %}{{ o.coverage }}%{% else %}-{% endif %}</b><span>التغطية: {{ o.n }} قياس من {{ o.sessions }} جلسة</span></div>
+  <div class="kpi"><b>{{ o.below_n }}</b><span>قياسات أقل من {{ o.min_agree }}%</span></div>
+  <div class="kpi"><b>{{ o.missing }}</b><span>أطفال لديهم جلسات بلا أي قياس اتفاق</span></div>
+</div>
+
+<div class="card"><h2>الأطفال</h2>
+<table class="t"><tr><th>الطفل</th><th>الجلسات</th><th>قياسات الاتفاق</th><th>التغطية</th><th>متوسط الاتفاق</th><th>آخر قياس</th><th>الحالة</th></tr>
+{% for x in o.rows %}<tr><td><a href="{% url 'child' x.child.pk %}?tab=ioa"><b>{{ x.child.name }}</b></a></td><td>{{ x.sessions }}</td><td>{{ x.n }}</td>
+<td>{% if x.coverage is not None %}{{ x.coverage }}%{% else %}-{% endif %}</td><td>{% if x.mean is not None %}{{ x.mean }}%{% else %}-{% endif %}</td>
+<td>{{ x.last|date:"Y-m-d"|default:"-" }}</td><td>{% if x.tag %}<span class="tag {{ x.tag }}">{{ x.status }}</span>{% else %}<span class="mut">{{ x.status }}</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="mut">لا يوجد أطفال.</td></tr>{% endfor %}</table></div>
+
+<div class="grid g2">
+<div class="card"><h2>الملاحظون</h2><p class="help">متوسط اتفاق كل عضو في القياسات التي شارك فيها مراقباً أولاً أو ثانياً. انخفاضه المتكرر يشير إلى حاجة لإعادة التدريب على تعريف السلوك أو طريقة التسجيل.</p>
+<table class="t"><tr><th>العضو</th><th>المشاركات</th><th>المتوسط</th><th>أقل من {{ o.min_agree }}%</th></tr>
+{% for x in o.observers %}<tr><td>{{ x.user.name }}</td><td>{{ x.n }}</td><td><span class="tag {% if x.mean >= o.min_agree %}ok{% else %}bad{% endif %}">{{ x.mean }}%</span></td><td>{{ x.below }}</td></tr>
+{% empty %}<tr><td colspan="4" class="mut">لا توجد قياسات في الفترة.</td></tr>{% endfor %}</table></div>
+
+<div class="card"><h2>قياسات منخفضة تحتاج مراجعة</h2>
+<table class="t"><tr><th>التاريخ</th><th>الطفل</th><th>الهدف / السلوك</th><th>الاتفاق</th><th>الملاحظان</th></tr>
+{% for r in o.below %}<tr><td>{{ r.date|date:"m-d" }}</td><td><a href="{% url 'child' r.child.pk %}?tab=ioa">{{ r.child.name }}</a></td><td>{{ r.subject|truncatechars:40 }}</td>
+<td><span class="tag bad">{{ r.agreement }}%</span></td><td class="mut">{{ r.primary_observer.name|default:"-" }} / {% if r.secondary_observer %}{{ r.secondary_observer.name }}{% else %}{{ r.secondary_name|default:"-" }}{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا توجد قياسات منخفضة 👍</td></tr>{% endfor %}</table></div>
+</div>
+{% endblock %}

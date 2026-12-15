@@ -852,3 +852,23 @@ class FamilyTrainingTests(Base):
             "blocks": [], "family": {"rated": True, "participation": 4}}), content_type="application/json")
         from .models import FamilyEngagement
         self.assertFalse(FamilyEngagement.objects.exists())
+
+
+class SupervisorToolsTests(Base):
+    def test_ioa_overview_page_and_menu(self):
+        from .models import IOARecord, Session
+        for _ in range(4):
+            Session.objects.create(child=self.kid, therapist=self.th)
+        IOARecord.objects.create(child=self.kid, kind="total", behavior="صراخ", primary_observer=self.th, secondary_observer=self.sup, agreement=70)
+        o = S.ioa_overview([self.kid], 30)
+        row = o["rows"][0]
+        self.assertEqual((row["sessions"], row["n"], row["coverage"], row["status"]), (4, 1, 25, "اتفاق منخفض"))
+        self.assertEqual(o["below_n"], 1)
+        self.login("sup")
+        page = self.client.get("/supervision/ioa/?days=90")
+        self.assertContains(page, "أدوات المشرف")
+        self.assertContains(page, "اتفاق منخفض")
+        # الأخصائي لا يرى أدوات المشرف
+        self.login("th")
+        self.assertEqual(self.client.get("/supervision/ioa/").status_code, 403)
+        self.assertNotContains(self.client.get("/children/"), "أدوات المشرف")
