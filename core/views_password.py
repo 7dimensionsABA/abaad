@@ -14,12 +14,12 @@ from django.conf import settings
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
-from django.core.mail import send_mail
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from . import mailer
 from .invites import normalize_phone
 from .models import AuditLog, User
 
@@ -82,7 +82,7 @@ def _send_link(request, u):
             f"لتعيين كلمة مرور جديدة افتح الرابط التالي خلال ساعة:\n{link}\n\n"
             "إن لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.\n\n"
             "أبعاد")
-    send_mail("استعادة كلمة المرور — أبعاد", text, settings.DEFAULT_FROM_EMAIL, [u.email])
+    mailer.send("استعادة كلمة المرور — أبعاد", text, u.email, button="تعيين كلمة مرور جديدة")
 
 
 def reset_request(request):

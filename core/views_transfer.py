@@ -4,13 +4,13 @@ from datetime import date
 
 from django.conf import settings
 from django.contrib import messages
-from django.core.mail import send_mail
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from . import mailer
 from . import invites as I
 from . import permissions as P
 from . import transfer as T
@@ -132,7 +132,7 @@ def transfer_send(request, tid):
         ctx.update(link=link, wa=I.whatsapp_url(tr.phone, text), via=via)
         if via == "email" and tr.email and settings.EMAIL_HOST:
             try:
-                send_mail("طلب نقل ملف طفلك على منصة أبعاد", text, settings.DEFAULT_FROM_EMAIL, [tr.email])
+                mailer.send(f"طلب {tr.get_mode_display()} ملف طفلك على منصة أبعاد", text, tr.email, button="مراجعة الطلب", center=tr.to_center.name)
                 ctx["sent_now"] = True
             except Exception:  # noqa: BLE001
                 logging.getLogger("core").exception("email send failed")
