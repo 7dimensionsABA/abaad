@@ -713,6 +713,7 @@ class Diagnosis(models.Model):
     other_name = models.CharField("التشخيص (إن كان «أخرى»)", max_length=150, blank=True)
     date = models.DateField("تاريخ التشخيص", null=True, blank=True)
     level = models.CharField("المستوى/الشدة", max_length=60, blank=True, help_text="مثال: المستوى 2 حسب DSM-5")
+    source = models.CharField("المصدر", max_length=10, blank=True, choices=[("", "المركز"), ("family", "الأسرة")])
     diagnosed_by = models.CharField("المشخِّص (التخصص)", max_length=120, blank=True,
                                     help_text="طبيب أطفال نمائي، طبيب نفسي، أخصائي نفسي، طبيب أعصاب…")
     facility = models.CharField("الجهة", max_length=150, blank=True)
@@ -746,6 +747,7 @@ class ServiceRecord(models.Model):
                                          help_text="تُحسب تلقائياً من عدد الجلسات ومدتها إذا تُركت فارغة")
     end_reason = models.CharField("سبب التوقف", max_length=150, blank=True)
     outcome = models.TextField("النتائج والملاحظات", blank=True)
+    source = models.CharField("المصدر", max_length=10, blank=True, choices=[("", "المركز"), ("family", "الأسرة")])
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
@@ -939,3 +941,17 @@ class InitialReport(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class FamilyIntake(models.Model):
+    """استمارة الأسرة: تعبئها الأسرة من بوابتها، ويراجعها المركز قبل أن يدخل شيء في ملف الطفل."""
+    STATUSES = [("draft", "ناقصة"), ("submitted", "بانتظار المراجعة"), ("reviewed", "روجعت")]
+    child = models.OneToOneField(Child, on_delete=models.CASCADE, related_name="intake")
+    data = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="draft")
+    filled_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)

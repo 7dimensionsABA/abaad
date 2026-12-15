@@ -26,19 +26,19 @@
 
 <div class="card"><div class="row sb"><h2 style="margin:0">التشخيصات</h2>{% if can.children_manage %}<a class="btn sm pri" href="{% url 'diagnosis_new' child.pk %}">+ تشخيص</a>{% endif %}</div>
 <table class="t"><tr><th>التشخيص</th><th>التاريخ</th><th>المستوى</th><th>المشخِّص والجهة</th><th>الأدوات</th><th></th></tr>
-{% for d in diagnoses %}<tr><td><b>{{ d.label }}</b></td><td>{{ d.date|default:"—" }}</td><td>{{ d.level|default:"—" }}</td><td>{{ d.diagnosed_by }}{% if d.facility %} · {{ d.facility }}{% endif %}</td><td>{{ d.tools|default:"—" }}</td>
+{% for d in diagnoses %}<tr><td><b>{{ d.label }}</b>{% if d.source == "family" %} <span class="tag">من الأسرة</span>{% endif %}</td><td>{{ d.date|default:"—" }}</td><td>{{ d.level|default:"—" }}</td><td>{{ d.diagnosed_by }}{% if d.facility %} · {{ d.facility }}{% endif %}</td><td>{{ d.tools|default:"—" }}</td>
 <td>{% if can.children_manage %}<a class="btn sm" href="{% url 'diagnosis_edit' child.pk d.pk %}">تعديل</a>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="6" class="mut">لا توجد تشخيصات مسجلة.</td></tr>{% endfor %}</table></div>
 
 <div class="card"><div class="row sb"><h2 style="margin:0">الخدمات التأهيلية والتعليمية</h2>{% if can.children_manage %}<a class="btn sm pri" href="{% url 'service_new' child.pk %}">+ خدمة</a>{% endif %}</div>
 <h3>الحالية</h3>
 <table class="t"><tr><th>الخدمة</th><th>الجهة</th><th>المكان</th><th>منذ</th><th>ساعات/أسبوع</th><th></th></tr>
-{% for s in services_now %}<tr><td><b>{{ s.get_kind_display }}</b></td><td>{{ s.provider|default:"—" }}</td><td>{{ s.get_setting_display|default:"—" }}</td><td>{{ s.start_date|default:"—" }}</td><td>{{ s.hours_per_week|default:"—" }}</td>
+{% for s in services_now %}<tr><td><b>{{ s.get_kind_display }}</b>{% if s.source == "family" %} <span class="tag">من الأسرة</span>{% endif %}</td><td>{{ s.provider|default:"—" }}</td><td>{{ s.get_setting_display|default:"—" }}</td><td>{{ s.start_date|default:"—" }}</td><td>{{ s.weekly_hours|default:"—" }}</td>
 <td>{% if can.children_manage %}<a class="btn sm" href="{% url 'service_edit' child.pk s.pk %}">تعديل</a>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="6" class="mut">لا توجد خدمات حالية مسجلة.</td></tr>{% endfor %}</table>
 <h3 style="margin-top:14px">السابقة</h3>
 <table class="t"><tr><th>الخدمة</th><th>الجهة</th><th>من</th><th>إلى</th><th>سبب التوقف</th><th>النتائج</th><th></th></tr>
-{% for s in services_past %}<tr><td><b>{{ s.get_kind_display }}</b></td><td>{{ s.provider|default:"—" }}</td><td>{{ s.start_date|default:"—" }}</td><td>{{ s.end_date }}</td><td>{{ s.end_reason|default:"—" }}</td><td class="mut">{{ s.outcome|truncatechars:80 }}</td>
+{% for s in services_past %}<tr><td><b>{{ s.get_kind_display }}</b>{% if s.source == "family" %} <span class="tag">من الأسرة</span>{% endif %}</td><td>{{ s.provider|default:"—" }}</td><td>{{ s.start_date|default:"—" }}</td><td>{{ s.end_date }}</td><td>{{ s.end_reason|default:"—" }}</td><td class="mut">{{ s.outcome|truncatechars:80 }}</td>
 <td>{% if can.children_manage %}<a class="btn sm" href="{% url 'service_edit' child.pk s.pk %}">تعديل</a>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="7" class="mut">لا توجد خدمات سابقة مسجلة.</td></tr>{% endfor %}</table></div>
 

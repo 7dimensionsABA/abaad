@@ -19,7 +19,7 @@ from .access import active_children_count, audit, get_child, platform_required, 
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (ASSIST_LEVELS, CHAINING, DIRECTIONS, DISCIPLINES, SPEECH_LEVELS, UNITS, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
-                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite)
+                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite, ParentInvite, FamilyIntake)
 
 TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
@@ -52,7 +52,7 @@ def dashboard(request):
 @staff_required
 def children_list(request):
     q = request.GET.get("q", "").strip()
-    qs = visible_children(request).select_related("center")
+    qs = visible_children(request).select_related("center", "intake")
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q))
     if request.GET.get("all") != "1":
@@ -82,6 +82,9 @@ def child_edit(request, pk=None):
         messages.error(request, f"وصلت لحد باقتك ({lim} طفل نشط). رقِّ الباقة أو عطّل ملف طفل غير نشط.")
         return redirect("children")
     form = ChildForm(request.POST or None, instance=child, center=request.center)
+    quick = child is None and request.GET.get("full") != "1" and request.POST.get("full") != "1"
+    if quick:
+        return _child_quick(request, form)
     if request.method == "POST" and form.is_valid():
         c = form.save(commit=False)
         c.center = request.center
@@ -96,6 +99,52 @@ def child_edit(request, pk=None):
     return render(request, "core/form_page.html", {"form": form, "title": "تعديل بيانات الطفل" if child else "إضافة طفل", "nav": "children", "back": "children"})
 
 
+def _child_quick(request, form):
+    """إضافة طفل بثلاث خانات، مع إرسال دعوة الأسرة لتكمل بقية البيانات في استمارتها."""
+    from . import invites as I
+    from .views_parents import find_parent, issue
+    portal = P.has_feature(request.center, "parent_portal") and P.can(request, "parents_invite")
+    ctx = {"form": form, "nav": "children", "portal": portal, "smtp_on": bool(settings.EMAIL_HOST),
+           "relations": ParentInvite.RELATIONS}
+    if request.method != "POST":
+        return render(request, "core/child_quick.html", ctx)
+    name = request.POST.get("guardian_name", "").strip()[:150]
+    raw_phone = request.POST.get("guardian_phone", "").strip()
+    phone, email = I.normalize_phone(raw_phone), request.POST.get("email", "").strip()[:254]
+    via = request.POST.get("via") if request.POST.get("via") in ("whatsapp", "email", "link") else ""
+    errors = []
+    if raw_phone and not phone:
+        errors.append("رقم الجوال غير صحيح. اكتبه مثل 05XXXXXXXX")
+    if email and ("@" not in email or "." not in email.split("@")[-1]):
+        errors.append("البريد الإلكتروني غير صحيح")
+    if via and not (phone or email):
+        errors.append("لإرسال الدعوة اكتب جوال ولي الأمر أو بريده")
+    if via == "whatsapp" and not phone or via == "email" and not email:
+        errors.append("لا يوجد رقم جوال أو بريد لطريقة الإرسال المختارة")
+    if not form.is_valid() or errors:
+        ctx["errors"] = errors
+        return render(request, "core/child_quick.html", ctx, status=400)
+    c = form.save(commit=False)
+    c.center, c.is_active = request.center, True
+    c.guardian_name, c.guardian_phone = name or c.guardian_name, raw_phone or c.guardian_phone
+    c.save()
+    form.save_m2m()
+    audit(request, "child_save", c)
+    if not (via and portal):
+        messages.success(request, "تمت إضافة الطفل")
+        return redirect("child", pk=c.pk)
+    existing = find_parent(request.center, phone, email)
+    if existing:
+        c.parents.add(existing)
+        messages.success(request, f"تمت إضافة الطفل. لولي الأمر {existing.name} حساب في المركز، فرُبط بالطفل مباشرة.")
+        return redirect("child", pk=c.pk)
+    inv = ParentInvite.objects.create(center=request.center, child=c, name=name or "ولي الأمر", phone=phone, email=email,
+                                      relation=request.POST.get("relation") if request.POST.get("relation") in dict(ParentInvite.RELATIONS) else "guardian",
+                                      created_by=request.user)
+    audit(request, "parent_invite_create", c, inv.name)
+    return render(request, "core/invite_send.html", issue(request, inv, via))
+
+
 @staff_required
 def child_detail(request, pk):
     child = get_child(request, pk)
@@ -107,7 +156,8 @@ def child_detail(request, pk):
            "pref_due": S.preference_due(child) if P.has_feature(request.center, "assessment") else None,
            "others": visible_children(request).filter(is_active=True).only("id", "name"),
            "shares": child.shares.filter(is_active=True).select_related("center"),
-           "partner": child.center_id != request.center.id}
+           "partner": child.center_id != request.center.id,
+           "intake": FamilyIntake.objects.filter(child=child).first()}
     if ctx["partner"]:
         ctx["my_staff"] = User.objects.filter(center=request.center, role__in=["therapist", "supervisor", "center_admin"], is_active=True)
         ctx["my_assigned"] = set(child.therapists.filter(center=request.center).values_list("pk", flat=True))
@@ -1130,6 +1180,7 @@ def parent_child(request, pk):
                  for fg in child.family_goals.filter(is_active=True)] if P.has_feature(child.center, "parent_portal") else []
     return render(request, "core/parent_child.html", {"child": child, "goals": goals, "reports": reports, "notes": notes,
                                                       "initial_reports": initial_reports,
+                                                      "intake": FamilyIntake.objects.filter(child=child).first(),
                                                       "fam_goals": fam_goals,
                                                       "charts_on": P.has_feature(child.center, "charts"),
                                                       "family_on": P.has_feature(child.center, "family_report")})

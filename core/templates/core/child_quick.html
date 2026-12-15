@@ -1,0 +1,32 @@
+{% extends "core/base.html" %}{% block title %}إضافة طفل{% endblock %}
+{% block content %}
+<div class="row sb"><h1>إضافة طفل</h1><a class="btn" href="{% url 'children' %}">رجوع</a></div>
+<form method="post" class="card" style="max-width:720px">{% csrf_token %}
+  {% if errors or form.errors %}<ul class="msgs">{% for e in errors %}<li class="error">{{ e }}</li>{% endfor %}{% for f in form %}{% for e in f.errors %}<li class="error">{{ f.label }}: {{ e }}</li>{% endfor %}{% endfor %}</ul>{% endif %}
+  <div class="grid g2">
+    <p><label for="id_name">اسم الطفل</label>{{ form.name }}</p>
+    <p><label for="id_birth_date">تاريخ الميلاد</label>{{ form.birth_date }}</p>
+    <p><label for="gname">اسم ولي الأمر</label><input id="gname" name="guardian_name" maxlength="150" value="{{ request.POST.guardian_name }}"></p>
+    <p><label for="gphone">جوال ولي الأمر</label><input id="gphone" name="guardian_phone" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX" value="{{ request.POST.guardian_phone }}"></p>
+    {% if portal %}<p><label for="gmail">بريد ولي الأمر (اختياري)</label><input id="gmail" type="email" name="email" dir="ltr" placeholder="name@example.com" value="{{ request.POST.email }}"></p>
+    <p><label>الصفة</label><select name="relation">{% for k,l in relations %}<option value="{{ k }}"{% if k == 'guardian' %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></p>{% endif %}
+  </div>
+  <details style="margin:4px 0 14px"><summary>خيارات إضافية: رقم الطفل{% if form.branch %}، الفرع{% endif %}، الأخصائيون</summary>
+    <div class="grid g2" style="margin-top:10px">
+      <p><label for="id_code">رقم الطفل</label>{{ form.code }}</p>
+      {% if form.branch %}<p><label for="id_branch">الفرع</label>{{ form.branch }}</p>{% endif %}
+    </div>
+    <p><label>الأخصائيون المسؤولون</label>{{ form.therapists }}<span class="helptext">{{ form.therapists.help_text }}</span></p>
+  </details>
+  {% if portal %}
+  <p class="help">بقية البيانات (الجنس، المدرسة، التشخيصات، الخدمات السابقة، ما يقلق الأسرة) تعبئها الأسرة في استمارة طفلها بعد تفعيل حسابها، ثم يراجعها الفريق قبل إضافتها للملف.</p>
+  <div class="row">
+    <button class="btn pri" name="via" value="whatsapp">إضافة وإرسال الدعوة بالواتساب</button>
+    <button class="btn" name="via" value="email">إضافة وإرسال الدعوة بالبريد</button>
+    <button class="btn" name="via" value="link">إضافة وإنشاء رابط الدعوة</button>
+    <button class="btn" name="via" value="">إضافة فقط</button>
+  </div>
+  {% else %}<button class="btn pri">إضافة الطفل</button>{% endif %}
+  <p class="help" style="margin-top:12px"><a href="{% url 'child_new' %}?full=1">أفضّل تعبئة كل البيانات بنفسي</a></p>
+</form>
+{% endblock %}

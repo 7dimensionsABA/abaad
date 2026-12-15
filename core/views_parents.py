@@ -106,6 +106,11 @@ def invite_send(request, iid):
     if via == "whatsapp" and not inv.phone or via == "email" and not inv.email:
         messages.error(request, "لا يوجد رقم جوال أو بريد لهذه الطريقة")
         return _back(inv.child)
+    return render(request, "core/invite_send.html", issue(request, inv, via))
+
+
+def issue(request, inv, via):
+    """رابط جديد في كل إرسال (ويبطل السابق)، ويرسله بالبريد إن أمكن. يعيد سياق صفحة الإرسال."""
     raw, h = I.new_token()  # رابط جديد في كل إرسال، ويبطل الرابط السابق
     inv.token_hash, inv.attempts = h, 0
     inv.expires_at = timezone.now() + timedelta(hours=I.INVITE_HOURS)
@@ -123,10 +128,9 @@ def invite_send(request, iid):
             logging.getLogger("core").exception("email send failed")
             messages.error(request, "تعذر الإرسال من بريد المنصة. استخدم «فتح البريد» أو انسخ الرابط.")
     audit(request, "parent_invite_send", inv.child, f"{inv.name} via {via}")
-    return render(request, "core/invite_send.html", {
-        "inv": inv, "via": via, "link": link, "sent_now": sent_now, "child": inv.child, "nav": "children",
-        "wa": I.whatsapp_url(inv.phone, text) if inv.phone else "",
-        "mail": I.mailto_url(inv.email, subject, text) if inv.email else ""})
+    return {"inv": inv, "via": via, "link": link, "sent_now": sent_now, "child": inv.child, "nav": "children",
+            "wa": I.whatsapp_url(inv.phone, text) if inv.phone else "",
+            "mail": I.mailto_url(inv.email, subject, text) if inv.email else ""}
 
 
 @require_POST
@@ -222,5 +226,8 @@ def invite_accept(request, token):
             messages.success(request, "لديك حساب سابق، ورُبط طفلك به. ادخل بكلمة مرورك الحالية.")
             return redirect("login")
         login(request, u, backend="django.contrib.auth.backends.ModelBackend")
+        intake = getattr(inv.child, "intake", None) if hasattr(inv.child, "intake") else None
+        if not intake or intake.status == "draft":  # الخطوة التالية: استمارة الطفل
+            return redirect(f"/parent/child/{inv.child_id}/intake/?welcome=1")
         return redirect("parent_home")
     return render(request, "core/invite_accept.html", ctx)

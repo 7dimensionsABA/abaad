@@ -14,6 +14,7 @@ from core import views_bulk as vbulk
 from core import views_password as vpw
 from core import views_transfer as vt
 from core import views_initial as vir
+from core import views_intake as vin
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -50,6 +51,9 @@ urlpatterns = [
     path("notifications/", vs.notifications, name="notifications"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
+    path("children/<int:pk>/intake/", vin.intake_review, name="intake_review"),
+    path("children/<int:pk>/intake/remind/", vin.intake_remind, name="intake_remind"),
+    path("parent/child/<int:pk>/intake/", vin.parent_intake, name="parent_intake"),
     path("children/import/", vbulk.children_import, name="children_import"),
     path("children/import/template/", vbulk.children_template, name="children_template"),
     path("children/transfers/", vt.transfer_list, name="transfers"),
