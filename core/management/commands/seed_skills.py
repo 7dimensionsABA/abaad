@@ -3,6 +3,7 @@ from django.core.management.base import BaseCommand
 
 from core.models import Skill, SkillDomain
 from core.skill_ages import SKILL_AGES
+from core.skill_bank_extra import DISCIPLINE_BANK, HINTS
 
 BANK = {
     'التواصل الاستقبالي': [
@@ -311,4 +312,17 @@ class Command(BaseCommand):
                 if age and sk.age_min_months is None and sk.age_max_months is None:
                     sk.age_min_months, sk.age_max_months = age
                     sk.save(update_fields=["age_min_months", "age_max_months"])
+        # أهداف فرعية مقترحة لمهارات تحليل السلوك (لا تُستبدل إذا عُدّلت)
+        for sk in Skill.objects.filter(domain__center=None, name__in=list(HINTS), targets_hint=""):
+            sk.targets_hint = "\n".join(HINTS[sk.name])
+            sk.save(update_fields=["targets_hint"])
+        # بنوك الخدمات المساندة
+        base = len(BANK)
+        for disc, domains in DISCIPLINE_BANK.items():
+            for i, (dom, skills) in enumerate(domains.items()):
+                d, _ = SkillDomain.objects.get_or_create(center=None, name=dom, discipline=disc, defaults={"order": base + i})
+                for j, (name, kind, unit, direction, targets) in enumerate(skills):
+                    Skill.objects.get_or_create(domain=d, name=name, defaults={
+                        "order": j, "kind": kind, "unit": unit, "direction": direction, "targets_hint": "\n".join(targets)})
+            base += len(domains)
         self.stdout.write(self.style.SUCCESS("تم تحديث بنك المهارات والفئات العمرية"))

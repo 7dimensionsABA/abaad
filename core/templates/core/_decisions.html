@@ -3,7 +3,7 @@
 <div class="dw">{{ d.why }}</div>
 {% if d.steps %}<ul>{% for s in d.steps %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
 {% if d.action and can.goals_manage or d.link %}<div class="da noprint">
-{% if d.action and can.goals_manage %}<form method="post" action="{% url 'goal_update' goal.pk %}">{% csrf_token %}<input type="hidden" name="action" value="{{ d.action.action }}">{% if d.action.phase %}<input type="hidden" name="phase" value="{{ d.action.phase }}">{% endif %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}<button class="btn sm pri">{{ d.action.label }}</button></form>{% endif %}
+{% if d.action and can.goals_manage %}<form method="post" action="{% url 'goal_update' goal.pk %}">{% csrf_token %}<input type="hidden" name="action" value="{{ d.action.action }}">{% if d.action.phase %}<input type="hidden" name="phase" value="{{ d.action.phase }}">{% endif %}{% if d.action.target %}<input type="hidden" name="target" value="{{ d.action.target }}">{% endif %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}<button class="btn sm pri">{{ d.action.label }}</button></form>{% endif %}
 {% if d.link %}<a class="btn sm" href="{% url 'child' goal.child_id %}?tab={{ d.link.tab }}">{{ d.link.label }}</a>{% endif %}
 </div>{% endif %}
 </div>{% endfor %}

@@ -15,13 +15,22 @@
 {% if feat.charts %}<button type="button" class="btn sm noprint" id="charts-all" onclick="AbaadCharts.toggleAll(this)">إظهار كل الرسوم البيانية</button>{% endif %}</div>
 {% if not feat.charts %}<p class="help noprint">🔒 الرسوم البيانية ومتابعة الإتقان بصرياً متاحة في باقة «المحترف». بياناتك محفوظة وتظهر رسومها فور الترقية.</p>{% endif %}
 <p class="help">سجّل البيانات من «بدء الجلسة الحية». المرحلة تحدد أزرار التسجيل: خط الأساس والمحافظة (صحيح/خطأ)، والتدريب يضيف التلقين الصحيح والخاطئ.</p>
+{% if disc_used|length > 1 %}<div class="row noprint" id="disc-filter" style="margin-bottom:10px"><button type="button" class="btn sm pri" data-d="">كل التخصصات</button>{% for k,l in disc_used %}<button type="button" class="btn sm" data-d="{{ k }}">{{ l }}</button>{% endfor %}</div>
+<script>document.querySelectorAll('#disc-filter button').forEach(function(b){b.onclick=function(){document.querySelectorAll('#disc-filter button').forEach(function(x){x.classList.toggle('pri',x===b)});document.querySelectorAll('.goal[data-d]').forEach(function(g){g.style.display=!b.dataset.d||g.dataset.d===b.dataset.d?'':'none'});};});</script>{% endif %}
 {% for x in goals %}{% with g=x.g st=x.st %}
-<div class="goal" id="g{{ g.pk }}">
-  <div class="row sb"><div class="gt">{{ g.title }}{% if g.kind == 'ta' %} <span class="tag p">تحليل مهمة · {{ g.get_chaining_display }}</span>{% endif %}</div>
+<div class="goal" id="g{{ g.pk }}" data-d="{{ g.discipline }}">
+  <div class="row sb"><div class="gt">{{ g.title }} {% if g.discipline != 'aba' %}<span class="tag">{{ g.get_discipline_display }}</span>{% endif %}{% if g.kind == 'ta' %} <span class="tag p">تحليل مهمة · {{ g.get_chaining_display }}</span>{% elif g.kind == 'assist' %} <span class="tag p">مستوى المساعدة</span>{% elif g.kind == 'num' %} <span class="tag p">قياس رقمي</span>{% endif %}{% if g.speech_level %} <span class="tag p">المستوى: {{ g.get_speech_level_display }}</span>{% endif %}</div>
     <div class="row"><span class="tag {% if g.status == 'mastered' or st.mastery %}ok{% elif st.stagnant %}warn{% elif g.status == 'paused' %}bad{% endif %}">{{ st.label }}</span>
     {% if st.last is not None %}<span class="tag p">آخر أداء {{ st.last }}%</span>{% endif %}</div></div>
-  <div class="mut">معيار الإتقان: {{ g.mastery_pct }}% في {{ g.mastery_sessions }} جلسات متتالية · المرحلة: {{ g.get_phase_display }} · الحالة: {{ g.get_status_display }}</div>
-  {% if g.targets.all %}<div class="chips">{% for t in g.targets.all %}<span class="tag">{% if g.kind == 'ta' %}{{ forloop.counter }}. {% endif %}{{ t.title }}</span>{% endfor %}</div>{% endif %}
+  <div class="mut">معيار الإتقان: {% if g.kind == 'num' %}الوصول إلى {{ g.target_value|floatformat:"-2" }} {{ g.get_unit_display }} ({{ g.get_direction_display }}){% elif g.kind == 'assist' %}{{ g.mastery_pct }}% من المحاولات بمستوى «{% for v,l in assist_levels %}{% if v == g.assist_target %}{{ l }}{% endif %}{% endfor %}» أو أعلى{% else %}{{ g.mastery_pct }}%{% endif %} في {{ g.mastery_sessions }} جلسات متتالية · المرحلة: {{ g.get_phase_display }} · الحالة: {{ g.get_status_display }}</div>
+  {% if g.kind == 'ta' and g.targets.all %}<div class="chips">{% for t in g.targets.all %}<span class="tag">{{ forloop.counter }}. {{ t.title }}</span>{% endfor %}</div>{% endif %}
+  {% if x.trows %}<details class="tdet" {% if x.trows|length <= 12 %}open{% endif %}><summary class="mut">🎯 الأهداف الفرعية ({{ x.trows|length }}) — كل هدف فرعي يُقيَّم ويُتقن مستقلاً</summary>
+  <table class="t" style="margin-top:6px"><tr><th>الهدف الفرعي</th><th>الجلسات</th><th>آخر أداء</th><th>الحالة</th><th class="noprint"></th></tr>
+  {% for r in x.trows %}<tr><td>{{ r.t.title }}</td><td>{{ r.n }}</td><td>{% if r.last is not None %}{% if g.kind == 'num' %}{{ r.last_value|floatformat:"-2" }} {{ g.get_unit_display }}{% else %}{{ r.last }}%{% endif %}{% else %}—{% endif %}</td>
+  <td>{% if r.t.status == 'mastered' %}<span class="tag ok">متقن {{ r.t.mastered_at|date:"m-d" }}</span>{% elif r.met %}<span class="tag ok">حقق المعيار</span>{% elif r.n %}<span class="tag warn">قيد التدريب</span>{% else %}<span class="tag">لم يبدأ</span>{% endif %}</td>
+  <td class="noprint">{% if can.goals_manage %}<form method="post" action="{% url 'goal_update' g.pk %}">{% csrf_token %}<input type="hidden" name="target" value="{{ r.t.pk }}">{% if r.t.status == 'mastered' %}<button class="btn sm" name="action" value="target_activate">إعادة تدريب</button>{% else %}<button class="btn sm{% if r.met %} pri{% endif %}" name="action" value="target_master">تعليم كمتقن</button>{% endif %}</form>{% endif %}
+  {% if r.chart and feat.charts %}<details class="chartdet" data-key="t{{ r.t.pk }}"><summary>📈</summary><div class="chartbox"><canvas data-goal="{{ r.chart|tojson }}" data-lazy="1"></canvas></div></details>{% endif %}</td></tr>{% endfor %}</table></details>{% endif %}
+  {% if can.goals_manage and g.kind != 'ta' %}<details class="noprint"><summary class="mut">+ إضافة أهداف فرعية</summary><form method="post" action="{% url 'goal_update' g.pk %}" style="margin-top:6px">{% csrf_token %}<textarea name="targets" rows="3" placeholder="كل هدف فرعي في سطر، مثل: كرة، سيارة، تفاحة"></textarea><button class="btn sm" name="action" value="add_targets">إضافة</button></form></details>{% endif %}
   {% if g.kind == 'ta' %}<div class="mut">النسبة = الخطوات التي نفّذها مستقلاً من مجموع الخطوات.</div>{% endif %}
   {% if feat.decision_rules and x.decs %}<details class="noprint" {% if x.decs.0.level == 'bad' or x.decs.0.level == 'warn' or x.decs.0.action %}open{% endif %}><summary class="mut">🧭 القرار المقترح من البيانات ({{ x.decs|length }})</summary>
   {% include "core/_decisions.html" with decs=x.decs goal=g %}</details>{% endif %}
@@ -30,6 +39,7 @@
   {% if can.goals_manage %}<form method="post" action="{% url 'goal_update' g.pk %}" class="row noprint" style="margin-top:8px">{% csrf_token %}
     <select name="phase" style="max-width:150px">{% for k,l in phases %}<option value="{{ k }}" {% if g.phase == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     <button class="btn sm" name="action" value="phase">تغيير المرحلة</button>
+    {% if g.discipline == 'slp' or g.speech_level %}<select name="speech_level" style="max-width:150px">{% for k,l in speech_levels %}<option value="{{ k }}" {% if g.speech_level == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select><button class="btn sm" name="action" value="level">تغيير المستوى</button>{% endif %}
     {% if g.status != 'mastered' %}<button class="btn sm" name="action" value="master">تعليم كمتقن</button>{% else %}<button class="btn sm" name="action" value="activate">إعادة تفعيل</button>{% endif %}
     {% if g.status == 'active' %}<button class="btn sm" name="action" value="pause">إيقاف مؤقت</button>{% elif g.status == 'paused' %}<button class="btn sm" name="action" value="activate">تفعيل</button>{% endif %}
     {% if can.goals_delete %}<button class="btn sm danger" name="action" value="delete" onclick="return confirm('حذف الهدف وكل بياناته؟')">حذف</button>{% endif %}
@@ -49,10 +59,27 @@
 {% if can.goals_manage %}<div class="card noprint"><h2>إضافة هدف</h2>
 <form method="post" action="{% url 'goal_create' child.pk %}">{% csrf_token %}
 {% if unknown_skills %}<p><label>من المهارات التي لا يعرفها (آخر تقييم)</label><select name="skill" onchange="if(this.value)this.form.title.placeholder=this.options[this.selectedIndex].text"><option value="">— اختياري —</option>{% for s in unknown_skills %}<option value="{{ s.pk }}">{{ s.name }}{% if s.age_label %} ({{ s.age_label }}){% endif %}{% if s.below %} — أقل من عمره{% endif %}</option>{% endfor %}</select><span class="helptext">مرتبة من الفئة العمرية الأصغر: ابدأ بالفجوات في المهارات الأقل من عمر الطفل.</span></p>{% endif %}
-<p><label>نص الهدف</label><input name="title" placeholder="مثال: أن يسمي الطفل 20 عنصراً من بيئته بنسبة 80% في 3 جلسات متتالية"></p>
-{% if feat.task_analysis %}<div class="grid g2"><p><label>نوع الهدف</label><select name="kind" onchange="document.getElementById('ta-opts').style.display=this.value==='ta'?'':'none';document.getElementById('steps-lbl').textContent=this.value==='ta'?'خطوات المهمة بالترتيب (كل خطوة في سطر — خطوتان على الأقل)':'الأهداف الفرعية / الخطوات (اختياري، كل خطوة في سطر)'">{% for k,l in goal_kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
-<p id="ta-opts" style="display:none"><label>طريقة التسلسل</label><select name="chaining">{% for k,l in chaining %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p></div>
-<p class="help">تحليل المهمة: مهارة متسلسلة (غسل اليدين، لبس الملابس). في الجلسة الحية تُسجَّل كل خطوة: مستقل، بتلقين، أو لم ينفذ.</p>{% endif %}
+<div class="grid g2"><p><label>التخصص</label><select name="discipline" id="ng-disc">{% for k,l in disciplines %}<option value="{{ k }}" {% if request.user.discipline == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></p>
+<p><label>من بنك المهارات (اختياري)</label><select name="bank_skill" id="ng-bank"><option value="">— اختر مهارة —</option>{% for b in bank %}<optgroup label="{{ b.d.get_discipline_display }} · {{ b.d.name }}" data-d="{{ b.d.discipline }}">{% for sk in b.skills %}<option value="{{ sk.id }}" data-kind="{{ sk.kind }}" data-unit="{{ sk.unit }}" data-dir="{{ sk.direction }}" data-t="{{ sk.targets }}">{{ sk.name }}</option>{% endfor %}</optgroup>{% endfor %}</select><span class="helptext">تملأ نص الهدف وطريقة القياس والأهداف الفرعية المقترحة، ويمكنك تعديلها.</span></p></div>
+<p><label>نص الهدف</label><input name="title" id="ng-title" placeholder="مثال: أن يسمي الطفل 20 عنصراً من بيئته بنسبة 80% في 3 جلسات متتالية"></p>
+<div class="grid g2"><p><label>طريقة القياس</label><select name="kind" id="ng-kind">{% for k,l in goal_kinds %}{% if k != 'ta' or feat.task_analysis %}<option value="{{ k }}">{{ l }}</option>{% endif %}{% endfor %}</select></p>
+<p id="ta-opts" style="display:none"><label>طريقة التسلسل</label><select name="chaining">{% for k,l in chaining %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p id="as-opts" style="display:none"><label>المستوى المستهدف</label><select name="assist_target">{% for v,l in assist_levels %}{% if v > 0 %}<option value="{{ v }}">{{ l }}</option>{% endif %}{% endfor %}</select></p>
+<p id="sl-opts" style="display:none"><label>مستوى التدريب (التخاطب)</label><select name="speech_level"><option value="">—</option>{% for k,l in speech_levels %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p></div>
+<div class="grid g3" id="num-opts" style="display:none"><p><label>القيمة المستهدفة</label><input type="number" step="any" name="target_value" placeholder="مثال: 30"></p>
+<p><label>الوحدة</label><select name="unit">{% for k,l in units %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>الاتجاه</label><select name="direction">{% for k,l in directions %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p></div>
+<p class="help" id="kind-help"></p>
 <div class="grid g2"><p><label>نسبة الإتقان %</label><input type="number" name="mastery_pct" value="80" min="1" max="100"></p><p><label>عدد الجلسات المتتالية</label><input type="number" name="mastery_sessions" value="3" min="1" max="10"></p></div>
-<p><label id="steps-lbl">الأهداف الفرعية / الخطوات (اختياري، كل خطوة في سطر)</label><textarea name="targets"></textarea></p>
+<p><label id="steps-lbl">الأهداف الفرعية (اختياري، كل هدف في سطر — يُقيَّم ويُتقن كل واحد مستقلاً)</label><textarea name="targets" id="ng-targets"></textarea></p>
+<script>(function(){var k=document.getElementById('ng-kind'),b=document.getElementById('ng-bank'),d=document.getElementById('ng-disc');
+var H={dtt:'نسبة الدقة: صحيح، خطأ، وتلقين في التدريب. مناسب لأغلب أهداف تحليل السلوك والتخاطب.',ta:'تحليل المهمة: مهارة متسلسلة (غسل اليدين، لبس الملابس). تُسجَّل كل خطوة: مستقل، بتلقين، أو لم ينفذ.',assist:'مستوى المساعدة: لكل محاولة من «مستقل» إلى «مساعدة كاملة». مناسب للعلاج الوظيفي والطبيعي والاستقلالية.',num:'قياس رقمي: زمن أو مسافة أو تكرارات أو درجات مدى الحركة. الإتقان = الوصول للقيمة المستهدفة.'};
+function sync(){var v=k.value;document.getElementById('ta-opts').style.display=v==='ta'?'':'none';document.getElementById('as-opts').style.display=v==='assist'?'':'none';document.getElementById('num-opts').style.display=v==='num'?'':'none';
+document.getElementById('sl-opts').style.display=d.value==='slp'?'':'none';document.getElementById('kind-help').textContent=H[v]||'';
+document.getElementById('steps-lbl').textContent=v==='ta'?'خطوات المهمة بالترتيب (كل خطوة في سطر — خطوتان على الأقل)':'الأهداف الفرعية (اختياري، كل هدف في سطر — يُقيَّم ويُتقن كل واحد مستقلاً)';}
+k.onchange=sync;d.onchange=sync;
+b.onchange=function(){var o=b.options[b.selectedIndex];if(!o.value)return;document.getElementById('ng-title').value=o.text;var g=o.parentNode.dataset.d;if(g)d.value=g;
+if(o.dataset.kind&&[].some.call(k.options,function(x){return x.value===o.dataset.kind}))k.value=o.dataset.kind;else k.value='dtt';
+if(o.dataset.unit)document.querySelector('[name=unit]').value=o.dataset.unit;if(o.dataset.dir)document.querySelector('[name=direction]').value=o.dataset.dir;
+document.getElementById('ng-targets').value=o.dataset.t||'';sync();};sync();})();</script>
 <button class="btn pri">إضافة الهدف</button></form></div>{% endif %}

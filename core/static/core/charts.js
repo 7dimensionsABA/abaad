@@ -3,11 +3,12 @@
 var PH={baseline:'#64748b',training:'#1f7a6d',maintenance:'#b7791f'};
 var PHL={baseline:'خط الأساس',training:'التدريب',maintenance:'المحافظة'};
 function goal(cv){
-  var d=JSON.parse(cv.getAttribute('data-goal'));var ann={crit:{type:'line',scaleID:'y',value:d.criterion,borderColor:'#d97706',borderDash:[6,4],borderWidth:2,label:{display:true,content:'معيار الإتقان '+d.criterion+'%',position:'start',font:{size:11}}}};
+  var d=JSON.parse(cv.getAttribute('data-goal'));var num=d.unit!==undefined;var ann={};
+  if(d.criterion!==null&&d.criterion!==undefined)ann.crit={type:'line',scaleID:'y',value:d.criterion,borderColor:'#d97706',borderDash:[6,4],borderWidth:2,label:{display:true,content:num?('الهدف '+d.criterion+' '+(d.unit||'')):('معيار الإتقان '+d.criterion+'%'),position:'start',font:{size:11}}};
   for(var i=1;i<d.phases.length;i++){if(d.phases[i]!==d.phases[i-1])ann['p'+i]={type:'line',scaleID:'x',value:i-0.5,borderColor:'#333',borderWidth:1.5,label:{display:true,content:PHL[d.phases[i]],position:'end',font:{size:10}}};}
   var ds=Object.keys(PH).map(function(p){return{label:PHL[p],data:d.values.map(function(v,i){return d.phases[i]===p?v:null}),borderColor:PH[p],backgroundColor:PH[p],spanGaps:false,pointRadius:4,tension:0}});
   ds=ds.filter(function(x){return x.data.some(function(v){return v!==null})});
-  cv._chart=new Chart(cv,{type:'line',data:{labels:d.labels,datasets:ds},options:{animation:false,plugins:{legend:{display:true,position:'bottom'},annotation:{annotations:ann}},scales:{y:{min:0,max:100,title:{display:true,text:'% استجابة مستقلة صحيحة'}}}}});
+  cv._chart=new Chart(cv,{type:'line',data:{labels:d.labels,datasets:ds},options:{animation:false,plugins:{legend:{display:true,position:'bottom'},annotation:{annotations:ann}},scales:{y:num?{beginAtZero:true,title:{display:true,text:d.ylabel||''}}:{min:0,max:100,title:{display:true,text:d.ylabel||'% استجابة مستقلة صحيحة'}}}}});
 }
 function beh(cv){
   var d=JSON.parse(cv.getAttribute('data-beh'));

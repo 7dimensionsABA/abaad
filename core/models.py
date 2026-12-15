@@ -16,7 +16,18 @@ MEASURES = [("freq", "التكرار"), ("dur", "المدة"), ("lat", "الكم
             ("mts", "العيّنة اللحظية"), ("abc", "ABC")]
 # طرق القياس المبنية على الفواصل: القيمة = نسبة الفواصل التي سُجل فيها السلوك
 INTERVAL_MEASURES = ("int", "wint", "mts")
-GOAL_KINDS = [("dtt", "محاولات منفصلة"), ("ta", "تحليل مهمة")]
+GOAL_KINDS = [("dtt", "محاولات منفصلة (نسبة الدقة)"), ("ta", "تحليل مهمة"), ("assist", "مستوى المساعدة"),
+              ("num", "قياس رقمي (زمن، مسافة، تكرار، درجات)")]
+DISCIPLINES = [("aba", "تحليل السلوك التطبيقي"), ("slp", "التخاطب والنطق"), ("ot", "العلاج الوظيفي"), ("pt", "العلاج الطبيعي"),
+               ("edu", "التربية الخاصة")]
+UNITS = [("sec", "ثانية"), ("min", "دقيقة"), ("m", "متر"), ("cm", "سم"), ("rep", "تكرار"), ("deg", "درجة"), ("count", "مرة"),
+         ("pts", "نقطة")]
+DIRECTIONS = [("up", "الأعلى أفضل"), ("down", "الأقل أفضل")]
+# سلّم مستوى المساعدة: 5 = مستقل تماماً، 0 = مساعدة كاملة أو لم ينفذ
+ASSIST_LEVELS = [(5, "مستقل"), (4, "إشراف أو تلميح لفظي"), (3, "مساعدة خفيفة (≈25%)"), (2, "مساعدة متوسطة (≈50%)"),
+                 (1, "مساعدة كبيرة (≈75%)"), (0, "مساعدة كاملة / لم ينفذ")]
+SPEECH_LEVELS = [("sound", "صوت منفرد"), ("syllable", "مقطع"), ("word", "كلمة"), ("phrase", "عبارة"), ("sentence", "جملة"),
+                 ("reading", "قراءة"), ("conv", "حديث تلقائي")]
 CHAINING = [("total", "تسلسل كلي"), ("forward", "تسلسل أمامي"), ("backward", "تسلسل خلفي")]
 IOA_KINDS = [("trial", "محاولة بمحاولة"), ("interval", "فاصل بفاصل"), ("total", "العدد الكلي"), ("duration", "المدة")]
 BEHAVIOR_PHASES = [("baseline", "قبل التدخل"), ("intervention", "بعد التدخل")]
@@ -80,6 +91,8 @@ class User(AbstractUser):
     phone = models.CharField("الجوال", max_length=30, blank=True)
     branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.SET_NULL, related_name="users", verbose_name="الفرع",
                                help_text="فارغ = كل الفروع")
+    discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, blank=True,
+                                  help_text="يحدد التخصص الافتراضي لأهدافه وبنك المهارات الذي يظهر له أولاً")
 
     class Meta:
         verbose_name = "مستخدم"
@@ -156,6 +169,7 @@ class SkillDomain(models.Model):
     center = models.ForeignKey(Center, null=True, blank=True, on_delete=models.CASCADE, verbose_name="المركز (فارغ = عام لكل المراكز)")
     name = models.CharField("المجال", max_length=150)
     order = models.PositiveIntegerField("الترتيب", default=0)
+    discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, default="aba")
 
     class Meta:
         verbose_name = "مجال مهارات"
@@ -172,6 +186,14 @@ class Skill(models.Model):
     order = models.PositiveIntegerField("الترتيب", default=0)
     age_min_months = models.PositiveSmallIntegerField("العمر النمائي من (شهر)", null=True, blank=True)
     age_max_months = models.PositiveSmallIntegerField("العمر النمائي إلى (شهر)", null=True, blank=True)
+    kind = models.CharField("طريقة القياس المقترحة", max_length=6, choices=GOAL_KINDS, blank=True)
+    unit = models.CharField("الوحدة", max_length=6, choices=UNITS, blank=True)
+    direction = models.CharField("الاتجاه", max_length=4, choices=DIRECTIONS, blank=True)
+    targets_hint = models.TextField("أهداف فرعية مقترحة", blank=True, help_text="كل هدف فرعي في سطر، مثل العناصر التي يسميها الطفل")
+
+    @property
+    def target_list(self):
+        return [x.strip() for x in self.targets_hint.splitlines() if x.strip()]
 
     @property
     def age_label(self):
@@ -240,7 +262,13 @@ class Goal(models.Model):
     iep = models.ForeignKey(IEP, null=True, blank=True, on_delete=models.SET_NULL, related_name="goals")
     skill = models.ForeignKey(Skill, null=True, blank=True, on_delete=models.SET_NULL)
     title = models.CharField("نص الهدف", max_length=500)
-    kind = models.CharField("نوع الهدف", max_length=5, choices=GOAL_KINDS, default="dtt")
+    kind = models.CharField("نوع الهدف", max_length=6, choices=GOAL_KINDS, default="dtt")
+    discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, default="aba")
+    unit = models.CharField("الوحدة", max_length=6, choices=UNITS, blank=True)
+    direction = models.CharField("الاتجاه", max_length=4, choices=DIRECTIONS, default="up")
+    target_value = models.FloatField("القيمة المستهدفة", null=True, blank=True, help_text="للقياس الرقمي")
+    assist_target = models.PositiveSmallIntegerField("المستوى المستهدف", default=5, help_text="لمستوى المساعدة: 5 = مستقل")
+    speech_level = models.CharField("مستوى التدريب (التخاطب)", max_length=10, choices=SPEECH_LEVELS, blank=True)
     chaining = models.CharField("طريقة التسلسل", max_length=10, choices=CHAINING, default="total", blank=True)
     mastery_pct = models.PositiveIntegerField("نسبة الإتقان %", default=80)
     mastery_sessions = models.PositiveIntegerField("عدد الجلسات المتتالية", default=3)
@@ -258,9 +286,12 @@ class Goal(models.Model):
 
 
 class Target(models.Model):
+    STATUSES = [("active", "قيد التدريب"), ("mastered", "متقن")]
     goal = models.ForeignKey(Goal, on_delete=models.CASCADE, related_name="targets")
     title = models.CharField("الهدف الفرعي/الخطوة", max_length=300)
     order = models.PositiveIntegerField(default=0)
+    status = models.CharField("الحالة", max_length=10, choices=STATUSES, default="active")
+    mastered_at = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["order", "id"]
@@ -305,7 +336,9 @@ class TrialRecord(models.Model):
     incorrect = models.PositiveIntegerField(default=0)
     prompted_correct = models.PositiveIntegerField(default=0)
     prompted_incorrect = models.PositiveIntegerField(default=0)
-    sequence = models.CharField(max_length=500, blank=True, help_text="تسلسل المحاولات مثل + - P+ P-")
+    sequence = models.CharField(max_length=500, blank=True, help_text="تسلسل المحاولات مثل + - P+ P- أو مستويات المساعدة A5 A3 أو القيم")
+    value = models.FloatField("القيمة", null=True, blank=True, help_text="للقياس الرقمي: أفضل قيمة في الجلسة")
+    level = models.CharField("مستوى التدريب", max_length=10, choices=SPEECH_LEVELS, blank=True)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     recorded_at = models.DateTimeField(default=timezone.now)
 
@@ -318,8 +351,19 @@ class TrialRecord(models.Model):
 
     @property
     def pct(self):
-        """نسبة الاستجابة المستقلة الصحيحة."""
+        """نسبة الاستجابة المستقلة الصحيحة. في القياس الرقمي: نسبة الوصول للقيمة المستهدفة (حتى 100%)."""
+        if self.value is not None:
+            return value_pct(self.value, self.goal.target_value, self.goal.direction)
         return round(self.correct * 100 / self.total, 1) if self.total else 0
+
+
+def value_pct(value, target, direction):
+    """نسبة تحقيق القيمة المستهدفة في القياس الرقمي، من 0 إلى 100."""
+    if value is None or not target:
+        return 0
+    if direction == "down":
+        return 100.0 if value <= target else round(max(0.0, target * 100 / value), 1) if value > 0 else 100.0
+    return round(min(100.0, max(0.0, value * 100 / target)), 1)
 
 
 class BehaviorRecord(models.Model):

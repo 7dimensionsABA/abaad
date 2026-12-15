@@ -605,8 +605,13 @@ class SkillsBankSeedTests(TestCase):
         from .management.commands.seed_skills import BANK
         call_command("seed_skills", stdout=open("/dev/null", "w"))
         call_command("seed_skills", stdout=open("/dev/null", "w"))  # لا يكرر عند كل نشر
-        self.assertEqual(SkillDomain.objects.filter(center=None).count(), len(BANK))
-        self.assertEqual(Skill.objects.filter(domain__center=None).count(), sum(len(v) for v in BANK.values()))
+        from .skill_bank_extra import DISCIPLINE_BANK
+        extra = [d for v in DISCIPLINE_BANK.values() for d in v.values()]
+        self.assertEqual(SkillDomain.objects.filter(center=None).count(), len(BANK) + len(extra))
+        self.assertEqual(Skill.objects.filter(domain__center=None).count(), sum(len(v) for v in BANK.values()) + sum(len(d) for d in extra))
+        self.assertEqual(SkillDomain.objects.filter(center=None, discipline="slp").count(), len(DISCIPLINE_BANK["slp"]))
+        naming = Skill.objects.get(domain__center=None, name="يسمي الأشياء المألوفة")
+        self.assertIn("كرة", naming.target_list)
         self.assertGreaterEqual(len(BANK), 20)
         for d, skills in BANK.items():
             self.assertEqual(len(skills), len(set(skills)), d)
@@ -1748,3 +1753,112 @@ class BulkImportTests(Base):
         self.login("th")
         self.assertEqual(self.client.get("/children/import/").status_code, 403)
         self.assertEqual(self.client.get("/staff/import/").status_code, 403)
+
+
+class DisciplineMeasureTests(Base):
+    def save(self, goal, seq, target=None, phase="training"):
+        self.login("th")
+        r = self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps({"blocks": [
+            {"goal": goal.pk, "phase": phase, "seq": seq, "target": target}]}), content_type="application/json")
+        self.assertTrue(r.json()["ok"])
+        return TrialRecord.objects.filter(goal=goal).latest("id")
+
+    def test_assist_goal_scoring(self):
+        g = Goal.objects.create(child=self.kid, title="يلبس القميص", kind="assist", assist_target=4, discipline="ot", phase="training")
+        t = self.save(g, ["A5", "A4", "A3", "A0", "A9", "+"])
+        self.assertEqual((t.correct, t.prompted_correct, t.incorrect, t.sequence), (2, 1, 1, "A5 A4 A3 A0"))
+        self.assertEqual(t.pct, 50.0)
+
+    def test_numeric_goal_lower_is_better(self):
+        g = Goal.objects.create(child=self.kid, title="زمن المشي 10 أمتار", kind="num", unit="sec", direction="down",
+                                target_value=20, mastery_pct=100, discipline="pt", phase="training")
+        t = self.save(g, ["#30", "#25.5", "#19", "x"])
+        self.assertEqual((t.value, t.correct, t.incorrect), (19.0, 1, 2))
+        self.assertEqual(t.pct, 100.0)
+        t2 = self.save(g, ["#40"])
+        self.assertEqual(t2.pct, 50.0)
+        from . import services as S
+        ch = S.goal_chart(g)
+        self.assertEqual((ch["values"], ch["criterion"], ch["unit"]), ([19.0, 40.0], 20, "ثانية"))
+
+    def test_numeric_goal_mastery_decision(self):
+        from . import decisions as D
+        from .models import Session
+        g = Goal.objects.create(child=self.kid, title="يقف على قدم واحدة", kind="num", unit="sec", direction="up",
+                                target_value=10, mastery_pct=100, mastery_sessions=2, phase="training")
+        for i, v in enumerate([6, 11, 12]):
+            at = timezone.now() - timedelta(days=3 - i)
+            s = Session.objects.create(child=self.kid, therapist=self.th, started_at=at)
+            TrialRecord.objects.create(session=s, goal=g, phase="training", value=v, correct=1 if v >= 10 else 0,
+                                       incorrect=0 if v >= 10 else 1, recorded_at=at)
+        self.assertEqual(D.goal_decisions(g)[0]["code"], "mastered")
+
+    def test_create_goals_with_new_kinds(self):
+        dom = SkillDomain.objects.create(name="المهارات الحركية الكبرى", discipline="pt")
+        sk = Skill.objects.create(domain=dom, name="زمن المشي 10 أمتار", kind="num", unit="sec", direction="down")
+        self.login("th")
+        self.client.post(f"/children/{self.kid.pk}/goals/new/", {"title": "زمن المشي 10 أمتار", "kind": "num", "bank_skill": sk.pk,
+                                                                "target_value": "15", "unit": "sec", "direction": "down", "discipline": ""})
+        g = Goal.objects.get(title="زمن المشي 10 أمتار")
+        self.assertEqual((g.kind, g.discipline, g.target_value, g.direction, g.mastery_pct, g.skill_id), ("num", "pt", 15.0, "down", 100, sk.pk))
+        r = self.client.post(f"/children/{self.kid.pk}/goals/new/", {"title": "بلا قيمة", "kind": "num"})
+        self.assertFalse(Goal.objects.filter(title="بلا قيمة").exists())
+        self.client.post(f"/children/{self.kid.pk}/goals/new/", {"title": "ينطق /ر/", "kind": "dtt", "discipline": "slp",
+                                                                "speech_level": "word", "targets": "أول الكلمة\nآخر الكلمة"})
+        g2 = Goal.objects.get(title="ينطق /ر/")
+        self.assertEqual((g2.discipline, g2.speech_level, g2.targets.count()), ("slp", "word", 2))
+        t = self.save(g2, ["+", "+"])
+        self.assertEqual(t.level, "word")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        self.assertContains(r, "التخاطب والنطق")
+        self.assertContains(r, "قياس رقمي")
+
+    def test_sub_targets_independent(self):
+        from . import services as S, decisions as D
+        from .models import Session
+        g = Goal.objects.create(child=self.kid, title="يسمي الأشياء", phase="training", mastery_sessions=2)
+        self.login("th")
+        self.client.post(f"/goals/{g.pk}/", {"action": "add_targets", "targets": "كرة\nسيارة\nكرة"})
+        ball, car = g.targets.order_by("order")
+        self.assertEqual(g.targets.count(), 2)
+        for i in range(2):
+            at = timezone.now() - timedelta(days=2 - i)
+            s = Session.objects.create(child=self.kid, therapist=self.th, started_at=at)
+            TrialRecord.objects.create(session=s, goal=g, target=ball, phase="training", correct=9, incorrect=1, recorded_at=at)
+            TrialRecord.objects.create(session=s, goal=g, target=car, phase="training", correct=3, incorrect=7, recorded_at=at)
+        rows = {r["t"].title: r for r in S.target_rows(g)}
+        self.assertTrue(rows["كرة"]["met"])
+        self.assertFalse(rows["سيارة"]["met"])
+        codes = [d for d in D.goal_decisions(g) if d["code"] == "target_mastered"]
+        self.assertEqual(len(codes), 1)
+        self.assertEqual(codes[0]["action"]["target"], ball.pk)
+        self.client.post(f"/goals/{g.pk}/", {"action": "target_master", "target": ball.pk})
+        ball.refresh_from_db()
+        self.assertEqual(ball.status, "mastered")
+        r = self.client.get(f"/children/{self.kid.pk}/live/")
+        goals = r.context["goals"]
+        tg = [x for x in goals if x["id"] == g.pk][0]["targets"]
+        self.assertEqual([t["title"] for t in tg], ["سيارة"])  # المتقن يختفي من الجلسة الحية
+        self.client.post(f"/goals/{g.pk}/", {"action": "target_activate", "target": ball.pk})
+        ball.refresh_from_db()
+        self.assertEqual(ball.status, "active")
+
+    def test_session_note_describes_new_kinds(self):
+        from . import session_notes as N
+        from .models import Session
+        g = Goal.objects.create(child=self.kid, title="يمشي مسافة", kind="num", unit="m", target_value=10, mastery_pct=100, phase="training")
+        a = Goal.objects.create(child=self.kid, title="يزرر الأزرار", kind="assist", phase="training")
+        s = Session.objects.create(child=self.kid, therapist=self.th, ended_at=timezone.now())
+        TrialRecord.objects.create(session=s, goal=g, phase="training", value=8, correct=0, incorrect=2, sequence="#6 #8")
+        TrialRecord.objects.create(session=s, goal=a, phase="training", correct=1, prompted_correct=2, sequence="A5 A3 A3")
+        txt = N.draft_note(s)
+        self.assertIn("أفضل قيمة 8 متر", txt)
+        self.assertIn("المستوى الأكثر: مساعدة خفيفة", txt)
+
+    def test_assessment_discipline_tabs(self):
+        SkillDomain.objects.create(name="النطق والأصوات", discipline="slp")
+        SkillDomain.objects.create(name="مجال سلوكي", discipline="aba")
+        self.login("th")
+        r = self.client.get(f"/children/{self.kid.pk}/assessment/new/?d=slp")
+        self.assertContains(r, "النطق والأصوات")
+        self.assertNotContains(r, "مجال سلوكي")

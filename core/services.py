@@ -95,14 +95,71 @@ def goal_status(goal):
     return out
 
 
-def goal_chart(goal):
-    recs = [r for r in goal_sessions(goal) if r.total]
-    return {
+def goal_chart(goal, target=None):
+    recs = [r for r in goal_sessions(goal) if r.total and (target is None or r.target_id == target.pk)]
+    d = {
         "labels": [timezone.localtime(r.recorded_at).strftime("%m-%d") for r in recs],
         "values": [r.pct for r in recs],
         "phases": [r.phase for r in recs],
         "criterion": goal.mastery_pct,
     }
+    if goal.kind == "num":
+        unit = goal.get_unit_display() if goal.unit else ""
+        d.update({"values": [r.value for r in recs], "criterion": goal.target_value, "unit": unit,
+                  "ylabel": (unit or "القيمة") + (" (الأقل أفضل)" if goal.direction == "down" else "")})
+    elif goal.kind == "assist":
+        d["ylabel"] = "% محاولات بالمستوى المستهدف أو أعلى"
+    return d
+
+
+def score_sequence(goal, raw, phase):
+    """يحوّل تسجيل الجلسة لهدف إلى أعداد السجل حسب طريقة القياس. يعيد None إذا لا توجد بيانات."""
+    if goal.kind == "num":
+        vals = []
+        for s in raw:
+            try:
+                v = float(str(s).lstrip("#"))
+            except ValueError:
+                continue
+            if v >= 0 and v < 1e7:
+                vals.append(round(v, 2))
+        if not vals:
+            return None
+        best = min(vals) if goal.direction == "down" else max(vals)
+        t = goal.target_value
+        ok = sum(1 for v in vals if t is not None and ((v <= t) if goal.direction == "down" else (v >= t)))
+        return {"value": best, "correct": ok, "incorrect": len(vals) - ok, "prompted_correct": 0, "prompted_incorrect": 0,
+                "sequence": " ".join("#%g" % v for v in vals)[:500]}
+    if goal.kind == "assist":
+        lv = [int(s[1]) for s in raw if len(s) == 2 and s[0] == "A" and s[1] in "012345"]
+        if not lv:
+            return None
+        tgt = goal.assist_target
+        return {"correct": sum(1 for x in lv if x >= tgt), "incorrect": sum(1 for x in lv if x == 0 and tgt > 0),
+                "prompted_correct": sum(1 for x in lv if 0 < x < tgt), "prompted_incorrect": 0,
+                "sequence": " ".join("A%d" % x for x in lv)[:500]}
+    seq = [s for s in raw if s in ("+", "-", "P+", "P-")]
+    if phase != "training":
+        seq = [s for s in seq if s in ("+", "-")]
+    if not seq:
+        return None
+    return {"correct": seq.count("+"), "incorrect": seq.count("-"), "prompted_correct": seq.count("P+"),
+            "prompted_incorrect": seq.count("P-"), "sequence": " ".join(seq)[:500]}
+
+
+def target_rows(goal, today=None):
+    """أداء كل هدف فرعي مستقلاً: عدد الجلسات، آخر نسبة، وهل حقق معيار الإتقان."""
+    if goal.kind == "ta":
+        return []
+    recs = [r for r in goal_sessions(goal) if r.total and r.target_id]
+    out = []
+    for t in goal.targets.all():
+        rs = [r for r in recs if r.target_id == t.pk]
+        tail = [r for r in rs if r.phase != "baseline"][-goal.mastery_sessions:]
+        met = len(tail) >= goal.mastery_sessions and all(r.pct >= goal.mastery_pct for r in tail)
+        out.append({"t": t, "n": len(rs), "last": rs[-1].pct if rs else None, "last_value": rs[-1].value if rs else None,
+                    "met": met and t.status == "active", "chart": goal_chart(goal, t) if rs else None})
+    return out
 
 
 # ---------------------------------------------------------------- السلوك
@@ -489,8 +546,16 @@ def draft_monthly_report(child, month):
         recs = [r for r in g.trials.filter(recorded_at__date__gte=start, recorded_at__date__lt=end) if r.total]
         if not recs:
             continue
-        avg = mean([r.pct for r in recs])
         st = goal_status(g)
+        if g.kind == "num":
+            u = g.get_unit_display() if g.unit else ""
+            vals = [r.value for r in recs if r.value is not None]
+            best = (min(vals) if g.direction == "down" else max(vals)) if vals else None
+            lines.append(f"- {g.title}: {len(recs)} قياس، أفضل قيمة {best:g} {u}، آخر قيمة {recs[-1].value:g} {u}"
+                         + (f"، والهدف {g.target_value:g} {u}" if g.target_value is not None else "") + f" — {st['label']}."
+                         if vals else f"- {g.title}: {len(recs)} سجل — {st['label']}.")
+            continue
+        avg = mean([r.pct for r in recs])
         lines.append(f"- {g.title}: {len(recs)} سجل، متوسط الأداء {avg}%، آخر أداء {recs[-1].pct}% — {st['label']}.")
     lines.append("")
     lines.append("ثانياً: السلوك")
