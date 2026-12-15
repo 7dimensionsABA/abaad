@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 
 from . import services as S
 from . import permissions as P
-from .access import audit, get_child, platform_required, require_perm, requires, staff_required, upgrade_page, visible_children
+from .access import active_children_count, audit, get_child, platform_required, require_perm, requires, staff_required, upgrade_page, visible_children
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (CHAINING, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
@@ -50,7 +50,7 @@ def dashboard(request):
 @staff_required
 def children_list(request):
     q = request.GET.get("q", "").strip()
-    qs = visible_children(request).annotate(n_goals=Count("goals", filter=Q(goals__status="active"), distinct=True))
+    qs = visible_children(request).select_related("center").annotate(n_goals=Count("goals", filter=Q(goals__status="active"), distinct=True))
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q))
     if request.GET.get("all") != "1":
@@ -66,8 +66,10 @@ def children_list(request):
 @requires("children_manage")
 def child_edit(request, pk=None):
     child = get_child(request, pk) if pk else None
+    if child and child.center_id != request.center.id:
+        raise PermissionDenied("الطفل مشترك معكم من مركز آخر: بياناته الأساسية يعدّلها مركزه الأصلي.")
     lim = P.limit_children(request.center)
-    if not child and lim is not None and Child.objects.filter(center=request.center, is_active=True).count() >= lim:
+    if not child and lim is not None and active_children_count(request.center) >= lim:
         messages.error(request, f"وصلت لحد باقتك ({lim} طفل نشط). رقِّ الباقة أو عطّل ملف طفل غير نشط.")
         return redirect("children")
     form = ChildForm(request.POST or None, instance=child, center=request.center)
@@ -75,7 +77,10 @@ def child_edit(request, pk=None):
         c = form.save(commit=False)
         c.center = request.center
         c.save()
+        partner_th = list(c.therapists.exclude(center=request.center)) if child else []
         form.save_m2m()
+        if partner_th:  # أخصائيو المراكز الشريكة يبقون مسندين
+            c.therapists.add(*partner_th)
         audit(request, "child_save", c)
         messages.success(request, "تم حفظ بيانات الطفل")
         return redirect("child", pk=c.pk)
@@ -91,7 +96,12 @@ def child_detail(request, pk):
         tab = "skills"
     ctx = {"child": child, "tab": tab, "tabs": tabs, "nav": "children",
            "pref_due": S.preference_due(child) if P.has_feature(request.center, "assessment") else None,
-           "others": visible_children(request).filter(is_active=True).only("id", "name")}
+           "others": visible_children(request).filter(is_active=True).only("id", "name"),
+           "shares": child.shares.filter(is_active=True).select_related("center"),
+           "partner": child.center_id != request.center.id}
+    if ctx["partner"]:
+        ctx["my_staff"] = User.objects.filter(center=request.center, role__in=["therapist", "supervisor", "center_admin"], is_active=True)
+        ctx["my_assigned"] = set(child.therapists.filter(center=request.center).values_list("pk", flat=True))
     if tab == "assessment":
         ctx.update(_assessment_ctx(child))
     elif tab == "skills":

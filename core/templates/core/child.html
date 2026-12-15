@@ -8,8 +8,17 @@
   </select>
   <span class="mut">اختر الطفل مرة واحدة هنا، وكل الأقسام تعمل عليه.</span>
   <span style="flex:1"></span>
-  {% if feat.live_session and can.sessions_record %}<a class="btn warn" href="{% url 'live' child.pk %}">▶ بدء الجلسة الحية</a>{% endif %}{% if feat.session_tools and can.sessions_record %} <a class="btn" href="{% url 'board_edit' child.pk %}">🗣️ لوحة التواصل</a>{% endif %}
+  {% if not child.transferred_at %}{% if feat.live_session and can.sessions_record %}<a class="btn warn" href="{% url 'live' child.pk %}">▶ بدء الجلسة الحية</a>{% endif %}{% if feat.session_tools and can.sessions_record %} <a class="btn" href="{% url 'board_edit' child.pk %}">🗣️ لوحة التواصل</a>{% endif %}{% endif %}
 </div>
+{% if partner %}<div class="card noprint" style="border-color:#bfdbfe;background:#f5f9ff">
+  <div class="row sb"><div><b>ملف مشترك</b> · المركز الأصلي: {{ child.center.name }}. يعمل الفريقان على نفس الملف بموافقة ولي الأمر، والبيانات الأساسية يعدّلها المركز الأصلي.</div>
+  {% if can.children_manage %}<form method="post" action="{% url 'share_end' child.pk %}" onsubmit="return confirm('إنهاء مشاركة الملف مع مركزكم؟ يبقى ما سجّلتموه في الملف، ولن يظهر الطفل عندكم بعد ذلك.')">{% csrf_token %}<button class="btn sm danger">إنهاء المشاركة</button></form>{% endif %}</div>
+  {% if can.children_manage and my_staff %}<details style="margin-top:8px"><summary>أخصائيو مركزكم المسندون للطفل</summary>
+  <form method="post" action="{% url 'share_therapists' child.pk %}" style="margin-top:8px">{% csrf_token %}<ul class="inl">{% for u in my_staff %}<li><label><input type="checkbox" name="therapists" value="{{ u.pk }}" {% if u.pk in my_assigned %}checked{% endif %}>{{ u.name }}</label></li>{% endfor %}</ul>
+  <button class="btn sm pri" style="margin-top:8px">حفظ</button></form></details>{% endif %}
+</div>
+{% elif shares %}<ul class="msgs noprint"><li>هذا الملف مشترك بموافقة ولي الأمر مع: {% for sh in shares %}<b>{{ sh.center.name }}</b>{% if not forloop.last %}، {% endif %}{% endfor %}. يرى فريقهم الملف ويسجّل عليه.</li></ul>{% endif %}
+{% if child.transferred_at %}<ul class="msgs"><li class="warning">نُقل هذا الملف إلى {{ child.transferred_to.name|default:"مركز آخر" }} بتاريخ {{ child.transferred_at|date:"Y-m-d" }} بموافقة ولي الأمر. السجل هنا أرشيف للقراءة فقط حتى تاريخ النقل، ولا يمكن التعديل عليه.</li></ul>{% endif %}
 {% if pref_due %}<ul class="msgs noprint"><li class="warning">⏰ {{ pref_due }}. <a href="{% url 'pref_new' child.pk %}"><b>ابدأ تقييم التفضيلات</b></a></li></ul>{% endif %}
 <div class="tabs">{% for k,l in tabs %}<a href="?tab={{ k }}" class="{% if tab == k %}on{% endif %}">{{ l }}</a>{% endfor %}</div>
 {% if tab == "assessment" %}{% include "core/tab_assessment.html" %}

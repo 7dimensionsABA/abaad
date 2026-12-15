@@ -37,6 +37,7 @@ class Center(models.Model):
     subscription_ends = models.DateField("نهاية الاشتراك", null=True, blank=True)
     is_active = models.BooleanField("مفعّل", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    share_code = models.CharField("رمز المركز لأولياء الأمور", max_length=12, null=True, blank=True, unique=True)
 
     class Meta:
         verbose_name = "مركز"
@@ -124,6 +125,9 @@ class Child(models.Model):
     parents = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="parent_children", verbose_name="أولياء الأمور (حسابات)")
     is_active = models.BooleanField("نشط", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # النقل لمركز آخر: الملف القديم يبقى أرشيفاً للقراءة فقط في مركزه
+    transferred_at = models.DateTimeField("تاريخ النقل", null=True, blank=True)
+    transferred_to = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="نُقل إلى")
 
     class Meta:
         verbose_name = "طفل"
@@ -744,3 +748,54 @@ class CompetencyFramework(models.Model):
     data = models.JSONField(default=dict)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class ChildTransfer(models.Model):
+    """طلب نقل طفل أو مشاركته مع مركز آخر: يطلبه المركز الجديد ويوافق ولي الأمر، أو يبدؤه ولي الأمر برمز المركز ويقبله المركز."""
+    STATUSES = [("pending", "بانتظار موافقة ولي الأمر"), ("awaiting", "بانتظار قبول المركز"), ("accepted", "تم"),
+                ("declined", "مرفوض"), ("cancelled", "ملغى"), ("locked", "أُغلق بعد محاولات خاطئة")]
+    MODES = [("transfer", "نقل"), ("share", "مشاركة")]
+    mode = models.CharField(max_length=10, choices=MODES, default="transfer")
+    by_parent = models.BooleanField(default=False)
+    from_child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="transfers_out")
+    from_center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="transfers_out")
+    to_center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="transfers_in")
+    new_child = models.ForeignKey(Child, null=True, blank=True, on_delete=models.SET_NULL, related_name="transfers_in")
+    phone = models.CharField("جوال ولي الأمر", max_length=20)
+    email = models.EmailField(blank=True)
+    sections = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="pending")
+    token_hash = models.CharField(max_length=64, blank=True, db_index=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_ip = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def state(self):
+        if self.status == "pending" and self.expires_at and self.expires_at <= timezone.now():
+            return "expired"
+        return self.status
+
+    @property
+    def state_label(self):
+        return dict(self.STATUSES + [("expired", "انتهت صلاحية الرابط")])[self.state]
+
+
+class ChildShare(models.Model):
+    """مركز شريك يعمل على نفس ملف الطفل بموافقة ولي الأمر. يوقفها ولي الأمر أو المركز الشريك."""
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="shares")
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="shared_children")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at"]
