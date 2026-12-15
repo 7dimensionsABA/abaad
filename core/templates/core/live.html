@@ -7,12 +7,14 @@
   <label>البرنامج / الهدف</label>
   <select id="goal"></select>
   <div id="tgt-wrap" style="margin-top:8px;display:none"><label>الهدف الفرعي</label><select id="tgt"></select></div>
-  <div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="chart-btn" onclick="LV.chart()">📈 إظهار الرسم البياني</button></div>
-  <div id="chart-wrap" style="display:none;margin-top:8px"><div class="chartbox"><canvas id="live-chart"></canvas></div><p class="help" id="chart-empty" style="display:none">لا توجد بيانات محفوظة لهذا الهدف بعد.</p></div>
+  <div class="mut" id="ta-info" style="margin-top:6px;display:none"></div>
+  {% if feat.charts %}<div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="chart-btn" onclick="LV.chart()">📈 إظهار الرسم البياني</button></div>
+  <div id="chart-wrap" style="display:none;margin-top:8px"><div class="chartbox"><canvas id="live-chart"></canvas></div><p class="help" id="chart-empty" style="display:none">لا توجد بيانات محفوظة لهذا الهدف بعد.</p></div>{% endif %}
   <div class="phase" id="ph" style="margin-top:12px">{% for k,l in phases %}<button type="button" data-p="{{ k }}">{{ l }}</button>{% endfor %}</div>
   <div class="dots" id="dots"></div>
   <div class="mut" style="text-align:center" id="stat"></div>
   <div class="bigbtns" id="btns"></div>
+  <div id="ta-steps" style="display:none"></div>
   <div class="row" style="justify-content:center"><button type="button" class="btn" onclick="LV.undo()">↶ تراجع</button><button type="button" class="btn" onclick="LV.next()">البرنامج التالي ←</button></div>
   <p class="help" id="phint" style="text-align:center;margin-top:10px"></p>
 </div>
@@ -22,6 +24,21 @@
 <button type="button" class="btn pri" style="width:100%;justify-content:center;padding:14px" onclick="LV.save()">{% if sess %}حفظ التعديلات على الجلسة{% else %}حفظ الجلسة{% endif %}</button>
 <p class="help" style="margin-top:8px">إذا انقطع الإنترنت تُحفظ الجلسة على الجهاز وتُرسل تلقائياً عند عودة الاتصال.</p></div>
 {% endif %}
+{% if feat.session_tools %}<div class="card" id="tools">
+  <div class="row sb"><h3 style="margin:0">أدوات الجلسة</h3><div class="phase" id="tool-tabs" style="margin:0"><button type="button" data-t="token" class="on">لوحة التعزيز الرمزي</button><button type="button" data-t="ft">أولاً / ثم</button></div></div>
+  <div data-tool="token" style="margin-top:10px">
+    <div class="grid g2"><p><label>أعمل من أجل (المعزز)</label><input id="tk-for" placeholder="مثال: الآيباد 3 دقائق 🎮"></p><p><label>عدد الرموز</label><select id="tk-n">{% for n in "3456789" %}<option value="{{ n }}" {% if n == "5" %}selected{% endif %}>{{ n }}</option>{% endfor %}<option value="10">10</option></select></p></div>
+    <div class="tboard" id="tk-board"><div class="tfor" id="tk-show"></div><div class="tslots" id="tk-slots"></div><div class="tdone" id="tk-done" style="display:none">🎉 أحسنت! حان وقت المعزز</div></div>
+    <div class="row" style="justify-content:center;margin-top:8px"><button type="button" class="btn pri" onclick="TOOLS.add()">⭐ أعطِ رمزاً</button><button type="button" class="btn" onclick="TOOLS.take()">↶ تراجع</button><button type="button" class="btn" onclick="TOOLS.reset()">بدء من جديد</button><button type="button" class="btn" onclick="TOOLS.full('tk-board')">⛶ ملء الشاشة</button></div>
+  </div>
+  <div data-tool="ft" style="margin-top:10px;display:none">
+    <div class="grid g2"><p><label>أولاً (المهمة)</label><input id="ft-first" placeholder="مثال: 5 بطاقات ✏️"></p><p><label>ثم (المعزز)</label><input id="ft-then" placeholder="مثال: فقاعات 🫧"></p></div>
+    <div class="chips" id="ft-emoji"><button type="button" class="chip">✏️</button><button type="button" class="chip">📚</button><button type="button" class="chip">🧩</button><button type="button" class="chip">🧱</button><button type="button" class="chip">🍽️</button><button type="button" class="chip">🚽</button><button type="button" class="chip">🧼</button><button type="button" class="chip">👕</button><button type="button" class="chip">🎮</button><button type="button" class="chip">🫧</button><button type="button" class="chip">🍪</button><button type="button" class="chip">📺</button><button type="button" class="chip">🎵</button><button type="button" class="chip">⚽</button><button type="button" class="chip">🛝</button><button type="button" class="chip">🚗</button></div>
+    <p class="help">اختر الحقل ثم اضغط رمزاً لإضافته.</p>
+    <div class="ftboard" id="ft-board"><div class="ftcol" id="ft-c1"><div class="fth">أولاً</div><div class="ftv" id="ft-v1"></div></div><div class="ftcol" id="ft-c2"><div class="fth">ثم</div><div class="ftv" id="ft-v2"></div></div></div>
+    <div class="row" style="justify-content:center;margin-top:8px"><button type="button" class="btn pri" onclick="TOOLS.ftDone()">✓ انتهى «أولاً»</button><button type="button" class="btn" onclick="TOOLS.ftReset()">إعادة</button><button type="button" class="btn" onclick="TOOLS.full('ft-board')">⛶ ملء الشاشة</button></div>
+  </div>
+</div>{% endif %}
 </div>
 {{ goals|json_script:"goals-data" }}{{ session_data|json_script:"session-data" }}
 {% endblock %}
@@ -31,41 +48,51 @@ var LV=(function(){
   var SD=JSON.parse(document.getElementById('session-data').textContent);
   var KEY='abaad_live_{{ child.pk }}'+(SD?'_s'+SD.id:''),QKEY='abaad_queue',URL='{% url "live_save" child.pk %}',CKEY='abaad_live_chart';
   var S=JSON.parse(localStorage.getItem(KEY)||'null');
-  if(!S){S={start:Date.now(),blocks:{},cur:0};if(SD){S.start=SD.started_at;SD.blocks.forEach(function(b){S.blocks[b.goal+':'+(b.target||'')]={goal:b.goal,target:b.target?String(b.target):null,phase:b.phase,seq:b.seq,title:b.title};});
+  if(!S){S={start:Date.now(),blocks:{},cur:0};if(SD){S.start=SD.started_at;SD.blocks.forEach(function(b){var gg=G.filter(function(x){return x.id===b.goal})[0],ta=!!(gg&&isTA(gg));S.blocks[b.goal+':'+(b.target||'')]={goal:b.goal,target:b.target?String(b.target):null,phase:b.phase,seq:ta?gg.targets.map(function(_,i){return b.seq[i]||null}):b.seq,ta:ta,title:b.title};});
     var first=SD.blocks[0];if(first){G.forEach(function(g,i){if(g.id===first.goal)S.cur=i;});}}}
   var PH={baseline:'خط الأساس',training:'التدريب',maintenance:'المحافظة'};
   var gs=document.getElementById('goal'),ts=document.getElementById('tgt');
   G.forEach(function(g,i){var o=document.createElement('option');o.value=i;o.textContent=g.title;gs.appendChild(o);});
   function key(){var g=G[S.cur];return g.id+':'+(ts.value||'');}
-  function blk(){var k=key();if(!S.blocks[k]){var g=G[S.cur];S.blocks[k]={goal:g.id,target:ts.value||null,phase:g.phase,seq:[],title:g.title+(ts.value?' — '+ts.options[ts.selectedIndex].text:'')};}return S.blocks[k];}
+  function isTA(g){return g.kind==='ta'&&g.targets.length>0;}
+  function cnt(b){return b.seq.filter(function(v){return v}).length;}
+  function blk(){var k=key();if(!S.blocks[k]){var g=G[S.cur];S.blocks[k]=isTA(g)?{goal:g.id,target:null,phase:g.phase,ta:true,seq:g.targets.map(function(){return null}),title:g.title}:{goal:g.id,target:ts.value||null,phase:g.phase,seq:[],title:g.title+(ts.value?' — '+ts.options[ts.selectedIndex].text:'')};}return S.blocks[k];}
   function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
-  function targets(){var g=G[S.cur];ts.innerHTML='';if(g.targets.length){document.getElementById('tgt-wrap').style.display='';g.targets.forEach(function(t){var o=document.createElement('option');o.value=t.id;o.textContent=t.title;ts.appendChild(o);});}else document.getElementById('tgt-wrap').style.display='none';}
+  function targets(){var g=G[S.cur];ts.innerHTML='';if(g.targets.length&&!isTA(g)){document.getElementById('tgt-wrap').style.display='';g.targets.forEach(function(t){var o=document.createElement('option');o.value=t.id;o.textContent=t.title;ts.appendChild(o);});}else document.getElementById('tgt-wrap').style.display='none';}
   var showChart=false;try{showChart=localStorage.getItem(CKEY)==='1';}catch(e){}
   function drawChart(){
     var w=document.getElementById('chart-wrap'),btn=document.getElementById('chart-btn');
+    if(!w)return;
     w.style.display=showChart?'':'none';btn.textContent=showChart?'📈 إخفاء الرسم البياني':'📈 إظهار الرسم البياني';
     if(!showChart||!window.AbaadCharts)return;
     var g=G[S.cur],d=JSON.parse(JSON.stringify(g.chart||{labels:[],values:[],phases:[],criterion:80}));
-    var b=blk();if(b.seq.length&&!SD){var c=b.seq.filter(function(v){return v==='+'}).length;d.labels.push('الآن');d.values.push(Math.round(c*100/b.seq.length));d.phases.push(b.phase);}
+    var b=blk();if(cnt(b)&&!SD){var c=b.seq.filter(function(v){return v==='+'}).length;d.labels.push('الآن');d.values.push(Math.round(c*100/cnt(b)));d.phases.push(b.phase);}
     document.getElementById('chart-empty').style.display=d.values.length?'none':'';
     document.querySelector('#chart-wrap .chartbox').style.display=d.values.length?'':'none';
     if(d.values.length)AbaadCharts.goal(document.getElementById('live-chart'),d);
   }
   function render(){
     var b=blk();gs.value=S.cur;
-    document.querySelectorAll('#ph button').forEach(function(x){x.classList.toggle('on',x.dataset.p===b.phase);x.disabled=b.seq.length>0&&x.dataset.p!==b.phase;});
-    var tr=b.phase==='training';
+    document.querySelectorAll('#ph button').forEach(function(x){x.classList.toggle('on',x.dataset.p===b.phase);x.disabled=cnt(b)>0&&x.dataset.p!==b.phase;});
+    var tr=b.phase==='training',g=G[S.cur],ta=!!b.ta;
+    document.getElementById('btns').style.display=ta?'none':'';document.getElementById('dots').style.display=ta?'none':'';
+    var tw=document.getElementById('ta-steps'),ti=document.getElementById('ta-info');tw.style.display=ta?'':'none';ti.style.display=ta?'':'none';
+    if(ta){ti.textContent='تحليل مهمة · '+(g.chaining||'')+' — سجّل نتيجة كل خطوة.';
+      var opts=[['+','مستقل','c']].concat(tr?[['P+','بتلقين','pc']]:[]).concat([['-','لم ينفذ','x']]);
+      tw.innerHTML=g.targets.map(function(t,i){return '<div class="tastep"><span>'+(i+1)+'. '+t.title.replace(/</g,'&lt;')+'</span><span class="row">'+opts.map(function(o){return '<button type="button" class="btn sm'+(b.seq[i]===o[0]?' on-'+o[2]:'')+'" data-i="'+i+'" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+'</span></div>';}).join('');
+      tw.querySelectorAll('button').forEach(function(x){x.onclick=function(){var i=+x.dataset.i;b.seq[i]=b.seq[i]===x.dataset.v?null:x.dataset.v;if(navigator.vibrate)navigator.vibrate(20);persist();render();};});}
     document.getElementById('btns').innerHTML='<button type="button" class="b-yes" data-v="+"><bdi dir="ltr">+</bdi><span>صحيح (+)</span></button><button type="button" class="b-no" data-v="-"><bdi dir="ltr">−</bdi><span>خطأ (−)</span></button>'+(tr?'<button type="button" class="b-py" data-v="P+"><bdi dir="ltr">P+</bdi><span>تلقين صحيح</span></button><button type="button" class="b-pn" data-v="P-"><bdi dir="ltr">P−</bdi><span>تلقين خاطئ</span></button>':'');
     document.querySelectorAll('#btns button').forEach(function(x){x.onclick=function(){b.seq.push(x.dataset.v);if(navigator.vibrate)navigator.vibrate(30);persist();render();};});
     document.getElementById('dots').innerHTML=b.seq.map(function(v){return '<i class="'+({'+':'c','-':'x','P+':'pc','P-':'px'})[v]+'"></i>';}).join('');
-    var c=b.seq.filter(function(v){return v==='+'}).length,n=b.seq.length;
-    document.getElementById('stat').textContent=n?('المحاولات '+n+' · صحيح مستقل '+c+' · النسبة '+Math.round(c*100/n)+'%'):'ابدأ التسجيل';
-    document.getElementById('phint').textContent=tr?'التدريب: صحيح مستقل، خطأ، تلقين صحيح، تلقين خاطئ.':(PH[b.phase]+': صحيح أو خطأ فقط.');
-    var rows=Object.keys(S.blocks).map(function(k){var x=S.blocks[k];if(!x.seq.length)return'';var cc=x.seq.filter(function(v){return v==='+'}).length;return '<tr><td>'+x.title.replace(/</g,'&lt;')+'</td><td>'+PH[x.phase]+'</td><td>'+x.seq.length+'</td><td>'+Math.round(cc*100/x.seq.length)+'%</td></tr>';}).join('');
+    var c=b.seq.filter(function(v){return v==='+'}).length,n=cnt(b);
+    if(ta)document.getElementById('stat').textContent='الخطوات المسجلة '+n+' من '+b.seq.length+(n?(' · مستقل '+c+' · النسبة '+Math.round(c*100/n)+'%'):'');
+    else document.getElementById('stat').textContent=n?('المحاولات '+n+' · صحيح مستقل '+c+' · النسبة '+Math.round(c*100/n)+'%'):'ابدأ التسجيل';
+    document.getElementById('phint').textContent=ta?(tr?'التدريب: لكل خطوة مستقل أو بتلقين أو لم ينفذ.':(PH[b.phase]+': لكل خطوة مستقل أو لم ينفذ.')):tr?'التدريب: صحيح مستقل، خطأ، تلقين صحيح، تلقين خاطئ.':(PH[b.phase]+': صحيح أو خطأ فقط.');
+    var rows=Object.keys(S.blocks).map(function(k){var x=S.blocks[k],nn=cnt(x);if(!nn)return'';var cc=x.seq.filter(function(v){return v==='+'}).length;return '<tr><td>'+x.title.replace(/</g,'&lt;')+'</td><td>'+PH[x.phase]+'</td><td>'+nn+(x.ta?'/'+x.seq.length+' خطوة':'')+'</td><td>'+Math.round(cc*100/nn)+'%</td></tr>';}).join('');
     document.getElementById('sum').innerHTML='<tr><th>البرنامج</th><th>المرحلة</th><th>المحاولات</th><th>النسبة</th></tr>'+(rows||'<tr><td colspan="4" class="mut">لا توجد محاولات بعد</td></tr>');
     drawChart();
   }
-  document.querySelectorAll('#ph button').forEach(function(x){x.onclick=function(){var b=blk();if(b.seq.length)return;b.phase=x.dataset.p;persist();render();};});
+  document.querySelectorAll('#ph button').forEach(function(x){x.onclick=function(){var b=blk();if(cnt(b))return;b.phase=x.dataset.p;persist();render();};});
   gs.onchange=function(){S.cur=+gs.value;targets();persist();render();};ts.onchange=function(){render();};
   var T0=SD?Date.now():S.start;
   setInterval(function(){var s=Math.round((Date.now()-T0)/1000);document.getElementById('clock').textContent=Math.floor(s/60)+':'+('0'+s%60).slice(-2);document.getElementById('net').textContent=navigator.onLine?'متصل':'غير متصل — يُحفظ على الجهاز';},1000);
@@ -76,11 +103,13 @@ var LV=(function(){
   document.addEventListener('DOMContentLoaded',drawChart);
   return {
     chart:function(){showChart=!showChart;try{localStorage.setItem(CKEY,showChart?'1':'0');}catch(e){}drawChart();},
-    undo:function(){blk().seq.pop();persist();render();},
+    undo:function(){var b=blk();if(b.ta){for(var i=b.seq.length-1;i>=0;i--){if(b.seq[i]){b.seq[i]=null;break;}}}else b.seq.pop();persist();render();},
     next:function(){S.cur=(S.cur+1)%G.length;targets();persist();render();},
-    leave:function(){if(Object.keys(S.blocks).some(function(k){return S.blocks[k].seq.length})&&!confirm('ستُحذف بيانات الجلسة غير المحفوظة. متابعة؟'))return false;localStorage.removeItem(KEY);return true;},
+    leave:function(){if(Object.keys(S.blocks).some(function(k){return cnt(S.blocks[k])})&&!confirm('ستُحذف بيانات الجلسة غير المحفوظة. متابعة؟'))return false;localStorage.removeItem(KEY);return true;},
     save:function(){
-      var blocks=Object.keys(S.blocks).map(function(k){return S.blocks[k]}).filter(function(b){return b.seq.length});
+      var blocks=Object.keys(S.blocks).map(function(k){return S.blocks[k]}).filter(function(b){return cnt(b)});
+      var part=blocks.filter(function(b){return b.ta&&cnt(b)<b.seq.length})[0];
+      if(part){toast('أكمل تسجيل كل خطوات «'+part.title+'» قبل الحفظ',false);return;}
       if(!blocks.length&&!SD){toast('لا توجد محاولات للحفظ',false);return;}
       if(SD&&!blocks.length&&!confirm('الجلسة لا تحتوي أي محاولات الآن، وسيُحذف كل ما سُجل فيها. متابعة؟'))return;
       var data={started_at:S.start,location:document.getElementById('loc').value,notes:document.getElementById('notes').value,blocks:blocks};
@@ -90,4 +119,36 @@ var LV=(function(){
     }
   };
 })();
+{% if feat.session_tools %}
+var TOOLS=(function(){
+  var K='{{ tools_key|escapejs }}',T;try{T=JSON.parse(localStorage.getItem(K)||'null')}catch(e){}
+  T=T||{n:5,got:0,forr:'',first:'',then:'',done:false,tab:'token'};
+  function save(){try{localStorage.setItem(K,JSON.stringify(T))}catch(e){}}
+  var $=function(i){return document.getElementById(i)},lastField='ft-first';
+  function draw(){
+    $('tk-n').value=String(T.n);$('tk-for').value=T.forr;$('tk-show').textContent=T.forr?('أعمل من أجل: '+T.forr):'';
+    var h='';for(var i=0;i<T.n;i++)h+='<span class="tslot'+(i<T.got?' on':'')+'">'+(i<T.got?'⭐':'')+'</span>';$('tk-slots').innerHTML=h;
+    $('tk-done').style.display=T.got>=T.n?'':'none';
+    $('ft-first').value=T.first;$('ft-then').value=T.then;$('ft-v1').textContent=T.first||'—';$('ft-v2').textContent=T.then||'—';
+    $('ft-c1').classList.toggle('done',!!T.done);$('ft-c2').classList.toggle('now',!!T.done);
+    document.querySelectorAll('#tool-tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===T.tab)});
+    document.querySelectorAll('#tools [data-tool]').forEach(function(p){p.style.display=p.dataset.tool===T.tab?'':'none'});
+  }
+  document.querySelectorAll('#tool-tabs button').forEach(function(b){b.onclick=function(){T.tab=b.dataset.t;save();draw();};});
+  $('tk-n').onchange=function(){T.n=+this.value;T.got=Math.min(T.got,T.n);save();draw();};
+  $('tk-for').oninput=function(){T.forr=this.value;save();draw();};
+  $('ft-first').onfocus=function(){lastField='ft-first'};$('ft-then').onfocus=function(){lastField='ft-then'};
+  $('ft-first').oninput=function(){T.first=this.value;save();draw();};$('ft-then').oninput=function(){T.then=this.value;save();draw();};
+  document.querySelectorAll('#ft-emoji .chip').forEach(function(c){c.onclick=function(){var f=$(lastField);f.value=(f.value+' '+c.textContent).trim();if(lastField==='ft-first')T.first=f.value;else T.then=f.value;save();draw();};});
+  draw();
+  return {
+    add:function(){if(T.got<T.n){T.got++;if(navigator.vibrate)navigator.vibrate(40);save();draw();}},
+    take:function(){if(T.got>0){T.got--;save();draw();}},
+    reset:function(){T.got=0;save();draw();},
+    ftDone:function(){T.done=true;save();draw();},
+    ftReset:function(){T.done=false;save();draw();},
+    full:function(id){var e=$(id);if(document.fullscreenElement){document.exitFullscreen();}else if(e.requestFullscreen){e.requestFullscreen();}}
+  };
+})();
+{% endif %}
 </script>{% endblock %}

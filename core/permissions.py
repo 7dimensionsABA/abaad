@@ -56,21 +56,67 @@ FEATURES = OrderedDict([
     ("migration", "نقل البيانات من النظام السابق"),
     ("priority_support", "دعم بأولوية"),
     ("multi_branch", "فروع متعددة"),
+    ("charts", "الرسوم البيانية"),
+    ("assessment", "التقييم وبنك المهارات"),
+    ("task_analysis", "تحليل المهمة (التسلسل)"),
+    ("session_tools", "أدوات الجلسة: لوحة التعزيز الرمزي وأولاً/ثم"),
+    ("ioa", "اتفاق المراقبين (IOA)"),
+    ("family_report", "تقرير الأسرة"),
 ])
 
-_BASIC = {"live_session", "behavior", "reports", "parent_portal", "export"}
-_CENTER = _BASIC | {"team", "approvals", "center_dashboard", "audit"}
-_PRO = _CENTER | {"custom_roles", "migration", "priority_support"}
+# انطلاقة (مجانية): جمع البيانات الأساسي فقط
+_FREE = {"live_session", "behavior"}
+# المحترف: كل الأدوات السريرية وفريق صغير
+_PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa", "reports", "family_report",
+                "parent_portal", "export", "team", "approvals"}
+# المؤسسات: المحترف + الإدارة والفروع
+_CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch"}
 
+# الأسعار بالريال لكل طفل نشط، غير شاملة ضريبة القيمة المضافة
 PLANS = OrderedDict([
-    # المفتاح: الاسم، الميزات، حد الأطفال، حد الحسابات (None = بلا حد)، السعر الشهري
-    ("trial", {"name": "تجريبي (14 يوماً)", "features": _PRO, "children": 10, "staff": 5, "price": 0}),
-    ("individual", {"name": "الأخصائي المستقل", "features": _BASIC, "children": 12, "staff": 1, "price": 99}),
-    ("center", {"name": "المركز", "features": _CENTER, "children": 40, "staff": None, "price": 690}),
-    ("pro", {"name": "المركز الاحترافي", "features": _PRO, "children": 100, "staff": None, "price": 1390}),
-    ("enterprise", {"name": "المؤسسات والفروع", "features": _PRO | {"multi_branch"}, "children": None, "staff": None, "price": None}),
+    # children: حد الأطفال الافتراضي (None = حسب المقاعد المدفوعة في max_children)، staff: حد الحسابات (None = بلا حد)
+    ("trial", {"name": "تجربة المحترف (30 يوماً)", "features": _PRO, "children": 10, "staff": 5,
+               "month": 0, "year": 0, "days": 30}),
+    ("free", {"name": "انطلاقة", "features": _FREE, "children": 2, "staff": 1, "month": 0, "year": 0}),
+    ("pro", {"name": "المحترف", "features": _PRO, "children": None, "staff": 5, "month": 23, "year": 199,
+             "cap": {"children": 15, "year": 1490}}),
+    ("center", {"name": "المؤسسات", "features": _CENTER, "children": None, "staff": None, "month": 20, "min_children": 15,
+                "tiers": [(15, 179), (30, 159), (60, 139)]}),
 ])
 PLAN_CHOICES = [(k, v["name"]) for k, v in PLANS.items()]
+
+
+def yearly_price_per_child(plan_key, n_children):
+    p = PLANS.get(plan_key) or {}
+    if p.get("tiers"):
+        price = p["tiers"][0][1]
+        for frm, pr in p["tiers"]:
+            if n_children >= frm:
+                price = pr
+        return price
+    return p.get("year", 0)
+
+
+def yearly_total(plan_key, n_children):
+    """إجمالي الاشتراك السنوي (بدون الضريبة) لعدد أطفال معين، مع سقف الأخصائي المستقل وحد المؤسسات الأدنى."""
+    p = PLANS.get(plan_key) or {}
+    n = max(n_children, p.get("min_children", 0))
+    total = n * yearly_price_per_child(plan_key, n)
+    cap = p.get("cap")
+    if cap and n_children <= cap["children"]:
+        total = min(total, cap["year"])
+    return total
+
+
+def price_label(plan):
+    if plan.get("tiers"):
+        return f"من {plan['tiers'][-1][1]} إلى {plan['tiers'][0][1]} ر.س للطفل سنوياً (من {plan['min_children']} أطفال)"
+    if not plan.get("year"):
+        return "مجاناً"
+    s = f"{plan['year']} ر.س للطفل سنوياً"
+    if plan.get("cap"):
+        s += f" · بحد أقصى {plan['cap']['year']} ر.س حتى {plan['cap']['children']} طفلاً"
+    return s
 
 
 # ------------------------------------------------------------------ الحساب

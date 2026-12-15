@@ -4,4 +4,11 @@
 <div class="card" style="max-width:760px"><form method="post">{% csrf_token %}{{ form.as_p }}
 <p class="help">«حقوق المنشأة» و«أرقام التواصل» تظهر في تذييل كل التقارير المطبوعة.</p><button class="btn pri">حفظ</button></form></div>
 <div class="card" style="max-width:760px"><h3>الاشتراك</h3><p>الباقة: <b>{{ center.get_plan_display }}</b> · نهاية الاشتراك: <b>{{ center.subscription_ends|default:"غير محدد" }}</b></p><a class="btn" href="{% url 'permissions' %}">عرض ميزات الباقة والصلاحيات</a></div>
+{% if branches_on %}<div class="card" style="max-width:760px"><h3>الفروع</h3>
+<p class="help">اربط الأطفال والحسابات بالفروع. المشرف والأخصائي المرتبطان بفرع يريان أطفال فرعهما فقط، ومدير المركز يرى الكل.</p>
+<table class="t"><tr><th>الفرع</th><th>المدينة</th><th>الأطفال</th><th>الحسابات</th><th></th></tr>
+{% for b in branches %}<tr><td><b>{{ b.name }}</b></td><td>{{ b.city }}</td><td>{{ b.n_children }}</td><td>{{ b.n_users }}</td>
+<td><form method="post" onsubmit="return confirm('حذف الفرع؟ الأطفال والحسابات لن تُحذف.')">{% csrf_token %}<input type="hidden" name="branch" value="{{ b.pk }}"><button class="btn sm danger" name="action" value="branch_delete">حذف</button></form></td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا توجد فروع بعد.</td></tr>{% endfor %}</table>
+<form method="post" class="row" style="margin-top:10px">{% csrf_token %}<input name="branch_name" placeholder="اسم الفرع" required style="max-width:220px"><input name="branch_city" placeholder="المدينة" style="max-width:160px"><button class="btn pri" name="action" value="branch_add">إضافة فرع</button></form></div>{% endif %}
 {% endblock %}

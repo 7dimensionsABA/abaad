@@ -1,0 +1,35 @@
+<div class="grid g3" style="margin-bottom:16px">
+<div class="kpi"><b>{{ ioa_sum.n }}</b><span>جلسات اتفاق مسجلة</span></div>
+<div class="kpi"><b>{% if ioa_sum.mean is not None %}{{ ioa_sum.mean }}%{% else %}-{% endif %}</b><span>متوسط الاتفاق</span></div>
+<div class="kpi"><b>{{ ioa_sum.below }}</b><span>أقل من 80%</span></div>
+</div>
+<div class="grid g2">
+{% if can.sessions_record %}<div class="card"><h2>تسجيل اتفاق المراقبين (IOA)</h2>
+<p class="help">مراقب ثانٍ يسجل الجلسة نفسها بشكل مستقل، ثم تُقارن البيانات. المعيار المعتمد عادة 80% فأكثر في 20% على الأقل من الجلسات.</p>
+<form method="post" action="{% url 'ioa_save' child.pk %}">{% csrf_token %}
+<div class="grid g2"><p><label>طريقة الحساب</label><select name="kind" id="ioa-kind" onchange="IOA.kind()">{% for k,l in ioa_kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>التاريخ</label><input type="date" name="date" value="{% now 'Y-m-d' %}"></p></div>
+<div class="grid g2"><p><label>الهدف</label><select name="goal"><option value="">— أو اختر سلوكاً —</option>{% for g in ioa_goals %}<option value="{{ g.pk }}">{{ g.title }}</option>{% endfor %}</select></p>
+<p><label>السلوك</label><input name="behavior" list="ioa-beh" placeholder="إذا كان الاتفاق على سلوك"><datalist id="ioa-beh">{% for n in names %}<option value="{{ n }}">{% endfor %}</datalist></p></div>
+<div class="grid g2"><p><label>المراقب الثاني</label><select name="secondary"><option value="">— من خارج النظام —</option>{% for u in ioa_staff %}{% if u.pk != user.pk %}<option value="{{ u.pk }}">{{ u.name }}</option>{% endif %}{% endfor %}</select></p>
+<p><label>أو اسمه</label><input name="secondary_name" placeholder="مراقب من خارج النظام"></p></div>
+<div id="ioa-seq"><p class="help" id="ioa-help">اكتب نتيجة كل محاولة بالترتيب، مفصولة بمسافات: + للصحيح و - للخطأ (و P للتلقين).</p>
+<p><label>تسجيلك (المراقب الأول)</label><input name="primary_data" placeholder="+ + - + P - +" dir="ltr"></p>
+<p><label>تسجيل المراقب الثاني</label><input name="secondary_data" placeholder="+ + - + P + +" dir="ltr"></p></div>
+<div id="ioa-val" style="display:none"><div class="grid g2"><p><label id="ioa-l1">قيمتك</label><input type="number" step="any" min="0" name="primary_value"></p>
+<p><label id="ioa-l2">قيمة المراقب الثاني</label><input type="number" step="any" min="0" name="secondary_value"></p></div></div>
+<p><label>ملاحظات</label><input name="notes"></p>
+<button class="btn pri">حساب وحفظ</button></form></div>{% endif %}
+<div class="card"><h2>السجل</h2>
+<table class="t"><tr><th>التاريخ</th><th>الهدف / السلوك</th><th>الطريقة</th><th>المراقبان</th><th>الاتفاق</th><th></th></tr>
+{% for r in ioa %}<tr><td>{{ r.date|date:"Y-m-d" }}</td><td>{{ r.subject }}</td><td>{{ r.get_kind_display }}</td><td class="mut">{{ r.primary_observer.name }} / {{ r.secondary_label }}</td>
+<td><span class="tag {% if r.agreement >= 80 %}ok{% else %}warn{% endif %}">{{ r.agreement }}%</span></td>
+<td>{% if can.records_delete_any or r.primary_observer_id == user.id %}<form method="post" action="{% url 'ioa_delete' r.pk %}" onsubmit="return confirm('حذف هذا السجل؟')">{% csrf_token %}<button class="btn sm danger">✕</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="mut">لا توجد سجلات اتفاق بعد.</td></tr>{% endfor %}</table></div>
+</div>
+<script>
+var IOA={kind:function(){var k=document.getElementById('ioa-kind').value,seq=(k==='trial'||k==='interval');
+document.getElementById('ioa-seq').style.display=seq?'':'none';document.getElementById('ioa-val').style.display=seq?'none':'';
+document.getElementById('ioa-help').textContent=k==='trial'?'اكتب نتيجة كل محاولة بالترتيب، مفصولة بمسافات: + للصحيح و - للخطأ (و P للتلقين).':'اكتب لكل فاصل 1 إذا حدث السلوك و 0 إذا لم يحدث، بالترتيب ومفصولة بمسافات.';
+document.getElementById('ioa-l1').textContent=k==='duration'?'المدة عندك (دقائق)':'العدد عندك';document.getElementById('ioa-l2').textContent=k==='duration'?'المدة عند المراقب الثاني (دقائق)':'العدد عند المراقب الثاني';}};
+</script>

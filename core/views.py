@@ -15,13 +15,15 @@ from . import services as S
 from . import permissions as P
 from .access import audit, get_child, platform_required, require_perm, requires, staff_required, upgrade_page, visible_children
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
-from .models import (FUNCTIONS, MEASURES, PHASES, Assessment, AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord,
-                     Center, Child, ChildNote, Goal, IEP, MonthlyReport, Session, Skill, SkillDomain, Target,
-                     TrialRecord, User)
+from .models import (CHAINING, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
+                     AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
+                     IOARecord, MonthlyReport, Session, Skill, SkillDomain, Target, TrialRecord, User)
 
 TABS = [("info", "تفاصيل الطفل"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
-        ("reports", "التقارير"), ("notes", "التوصيات")]
+        ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات")]
+# ميزة الباقة التي يحتاجها كل قسم
+TAB_FEATURE = {"assessment": "assessment", "behavior": "behavior", "bip": "behavior", "reports": "reports", "ioa": "ioa"}
 
 
 @login_required
@@ -53,7 +55,12 @@ def children_list(request):
         qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q))
     if request.GET.get("all") != "1":
         qs = qs.filter(is_active=True)
-    return render(request, "core/children.html", {"children": qs, "q": q, "nav": "children"})
+    branches = Branch.objects.filter(center=request.center) if P.has_feature(request.center, "multi_branch") else []
+    br = request.GET.get("branch", "")
+    if branches and br.isdigit():
+        qs = qs.filter(branch_id=int(br))
+    return render(request, "core/children.html", {"children": qs.select_related("branch"), "q": q, "nav": "children",
+                                                   "branches": branches, "br": br})
 
 
 @requires("children_manage")
@@ -78,8 +85,7 @@ def child_edit(request, pk=None):
 @staff_required
 def child_detail(request, pk):
     child = get_child(request, pk)
-    need = {"behavior": "behavior", "bip": "behavior", "reports": "reports"}
-    tabs = [(k, l) for k, l in TABS if k not in need or P.has_feature(request.center, need[k])]
+    tabs = [(k, l) for k, l in TABS if k not in TAB_FEATURE or P.has_feature(request.center, TAB_FEATURE[k])]
     tab = request.GET.get("tab", "skills")
     if tab not in dict(tabs):
         tab = "skills"
@@ -96,6 +102,8 @@ def child_detail(request, pk):
     elif tab == "reports":
         ctx["reports"] = child.monthly_reports.all()
         ctx["this_month"] = timezone.localdate().strftime("%Y-%m")
+    elif tab == "ioa":
+        ctx.update(_ioa_ctx(request, child))
     elif tab == "notes":
         ctx["notes"] = child.child_notes.select_related("author")
     else:
@@ -116,7 +124,7 @@ def _domains(center):
     return SkillDomain.objects.filter(Q(center=center) | Q(center__isnull=True)).prefetch_related("skills")
 
 
-@requires("assessment_edit")
+@requires("assessment_edit", feature="assessment")
 def assessment_edit(request, pk, aid=None):
     child = get_child(request, pk)
     a = get_object_or_404(child.assessments, pk=aid) if aid else None
@@ -158,7 +166,8 @@ def _skills_ctx(child):
     sessions = (child.sessions.select_related("therapist").annotate(n_blocks=Count("trials"))
                 .filter(n_blocks__gt=0)[:15])
     return {"goals": goals, "iep": child.ieps.filter(is_active=True).first(), "iep_form": IEPForm(),
-            "unknown_skills": unknown_skills, "phases": PHASES, "sessions": sessions}
+            "unknown_skills": unknown_skills, "phases": PHASES, "sessions": sessions, "goal_kinds": GOAL_KINDS,
+            "chaining": CHAINING}
 
 
 @require_POST
@@ -188,11 +197,23 @@ def goal_create(request, pk):
     if not title:
         messages.error(request, "اكتب نص الهدف")
         return redirect(f"/children/{child.pk}/?tab=skills")
-    g = Goal.objects.create(child=child, iep=child.ieps.filter(is_active=True).first(), skill=skill, title=title,
-                            mastery_pct=int(request.POST.get("mastery_pct") or 80),
-                            mastery_sessions=int(request.POST.get("mastery_sessions") or 3), created_by=request.user)
-    for i, t in enumerate([x.strip() for x in request.POST.get("targets", "").splitlines() if x.strip()]):
-        Target.objects.create(goal=g, title=t, order=i)
+    steps = [x.strip() for x in request.POST.get("targets", "").splitlines() if x.strip()]
+    kind = request.POST.get("kind") if request.POST.get("kind") in dict(GOAL_KINDS) else "dtt"
+    if kind == "ta" and not P.has_feature(request.center, "task_analysis"):
+        return upgrade_page(request, "task_analysis")
+    if kind == "ta" and len(steps) < 2:
+        messages.error(request, "تحليل المهمة يحتاج خطوتين على الأقل، كل خطوة في سطر")
+        return redirect(f"/children/{child.pk}/?tab=skills")
+    chaining = request.POST.get("chaining") if kind == "ta" and request.POST.get("chaining") in dict(CHAINING) else "total"
+    try:
+        mastery_pct = min(100, max(1, int(request.POST.get("mastery_pct") or 80)))
+        mastery_sessions = min(20, max(1, int(request.POST.get("mastery_sessions") or 3)))
+    except ValueError:
+        mastery_pct, mastery_sessions = 80, 3
+    g = Goal.objects.create(child=child, iep=child.ieps.filter(is_active=True).first(), skill=skill, title=title, kind=kind,
+                            chaining=chaining, mastery_pct=mastery_pct, mastery_sessions=mastery_sessions, created_by=request.user)
+    for i, t in enumerate(steps):
+        Target.objects.create(goal=g, title=t[:300], order=i)
     audit(request, "goal_create", g)
     messages.success(request, "تمت إضافة الهدف")
     return redirect(f"/children/{child.pk}/?tab=skills#g{g.pk}")
@@ -239,7 +260,8 @@ def live_session(request, pk):
     goal_qs = child.goals.filter(status__in=["active", "mastered"])
     if existing:
         goal_qs = child.goals.filter(Q(status__in=["active", "mastered"]) | Q(pk__in=[e["goal"] for e in existing]))
-    goals = [{"id": g.id, "title": g.title, "phase": g.phase, "chart": S.goal_chart(g),
+    goals = [{"id": g.id, "title": g.title, "phase": g.phase, "chart": S.goal_chart(g), "kind": g.kind,
+              "chaining": g.get_chaining_display() if g.kind == "ta" else "",
               "targets": [{"id": t.id, "title": t.title} for t in g.targets.all()]}
              for g in goal_qs.prefetch_related("targets").distinct()]
     session_data = None
@@ -248,7 +270,8 @@ def live_session(request, pk):
                         "notes": sess.notes, "blocks": existing,
                         "label": timezone.localtime(sess.started_at).strftime("%Y-%m-%d %H:%M")}
     return render(request, "core/live.html", {"child": child, "goals": goals, "phases": PHASES, "sess": sess,
-                                              "session_data": session_data})
+                                              "session_data": session_data,
+                                              "tools_key": f"abaad_tools_{child.pk}"})
 
 
 def _can_edit_session(request, sess):
@@ -302,8 +325,9 @@ def live_save(request, pk):
             phase = b.get("phase") if b.get("phase") in dict(PHASES) else g.phase
             if phase != "training":
                 seq = [s for s in seq if s in ("+", "-")]
+            target = None if g.kind == "ta" else g.targets.filter(pk=b.get("target") or 0).first()
             rec = TrialRecord(
-                session=sess, goal=g, target=g.targets.filter(pk=b.get("target") or 0).first(), phase=phase,
+                session=sess, goal=g, target=target, phase=phase,
                 correct=seq.count("+"), incorrect=seq.count("-"), prompted_correct=seq.count("P+"),
                 prompted_incorrect=seq.count("P-"), sequence=" ".join(seq)[:500], recorded_by=request.user)
             if recorded_at:
@@ -371,8 +395,16 @@ def behavior_save(request, pk):
                        intervals_total=int(num("int_total")), intervals_yes=int(num("int_yes")),
                        antecedent=(d.get("antecedent") or "")[:300], consequence=(d.get("consequence") or "")[:300],
                        setting=(d.get("setting") or "")[:200], notes=(d.get("notes") or "")[:2000], recorded_by=request.user)
-    if m == "int" and r.intervals_total:
+    if m in INTERVAL_MEASURES:
+        if not r.intervals_total or r.intervals_yes > r.intervals_total:
+            return JsonResponse({"ok": False, "error": "حدد الفواصل"}, status=400)
         r.value = round(r.intervals_yes * 100 / r.intervals_total, 1)
+    if m == "lat":
+        lats = [x for x in (d.get("latencies") or []) if isinstance(x, (int, float)) and 0 <= x < 36000]
+        if lats:
+            r.value, r.intervals_total = round(sum(lats) / len(lats), 1), len(lats)
+        elif r.value <= 0:
+            return JsonResponse({"ok": False, "error": "سجّل محاولة كمون واحدة على الأقل"}, status=400)
     if m == "abc":
         r.value = 1
     r.save()
@@ -536,6 +568,77 @@ def progress_print(request, pk):
                                                         "today": timezone.localdate()})
 
 
+@requires(feature="family_report")
+def family_report(request, pk):
+    child = get_child(request, pk)
+    days = 90 if request.GET.get("days") == "90" else 30
+    return render(request, "core/family_report.html", {"child": child, "f": S.family_summary(child, days), "today": timezone.localdate()})
+
+
+# ---------------------------------------------------------------- اتفاق المراقبين
+def _ioa_ctx(request, child):
+    recs = list(child.ioa_records.select_related("goal", "primary_observer", "secondary_observer")[:100])
+    staff = User.objects.filter(center=request.center, is_active=True).exclude(role="parent")
+    names = sorted(set(child.behavior_records.values_list("behavior", flat=True)) | set(child.behavior_plans.values_list("behavior", flat=True)))
+    return {"ioa": recs, "ioa_sum": S.ioa_summary(recs), "ioa_kinds": IOA_KINDS, "ioa_goals": child.goals.exclude(status="paused"),
+            "ioa_staff": staff, "names": names}
+
+
+@require_POST
+@requires("sessions_record", feature="ioa")
+def ioa_save(request, pk):
+    child = get_child(request, pk)
+    kind = request.POST.get("kind")
+    if kind not in dict(IOA_KINDS):
+        messages.error(request, "اختر طريقة الحساب")
+        return redirect(f"/children/{child.pk}/?tab=ioa")
+
+    def fnum(k):
+        try:
+            return float(request.POST.get(k)) if request.POST.get(k) not in (None, "") else None
+        except ValueError:
+            return None
+    goal = child.goals.filter(pk=request.POST.get("goal") or 0).first()
+    behavior = (request.POST.get("behavior") or "").strip()[:200]
+    if not goal and not behavior:
+        messages.error(request, "حدد الهدف أو السلوك")
+        return redirect(f"/children/{child.pk}/?tab=ioa")
+    rec = IOARecord(child=child, kind=kind, goal=goal, behavior="" if goal else behavior, primary_observer=request.user,
+                    secondary_observer=User.objects.filter(center=request.center, pk=request.POST.get("secondary") or 0).exclude(role="parent").first(),
+                    secondary_name=(request.POST.get("secondary_name") or "").strip()[:150],
+                    primary_data=(request.POST.get("primary_data") or "")[:1000], secondary_data=(request.POST.get("secondary_data") or "")[:1000],
+                    primary_value=fnum("primary_value"), secondary_value=fnum("secondary_value"),
+                    notes=(request.POST.get("notes") or "")[:2000])
+    try:
+        rec.date = datetime.strptime(request.POST.get("date"), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        rec.date = timezone.localdate()
+    try:
+        rec.agreement = S.compute_ioa(kind, rec.primary_data, rec.secondary_data, rec.primary_value, rec.secondary_value)
+    except ValueError as e:
+        messages.error(request, str(e))
+        return redirect(f"/children/{child.pk}/?tab=ioa")
+    if not rec.secondary_observer and not rec.secondary_name:
+        messages.error(request, "حدد المراقب الثاني")
+        return redirect(f"/children/{child.pk}/?tab=ioa")
+    rec.save()
+    audit(request, "ioa_save", child, f"{rec.agreement}%")
+    messages.success(request, f"✓ نسبة الاتفاق {rec.agreement}%" + ("" if rec.agreement >= 80 else " — أقل من 80%، راجع تعريف السلوك أو طريقة التسجيل مع الفريق"))
+    return redirect(f"/children/{child.pk}/?tab=ioa")
+
+
+@require_POST
+@requires("sessions_record", feature="ioa")
+def ioa_delete(request, rid):
+    r = get_object_or_404(IOARecord, pk=rid, child__in=visible_children(request))
+    if not (P.can(request, "records_delete_any") or r.primary_observer_id == request.user.id):
+        raise PermissionDenied
+    cid = r.child_id
+    audit(request, "ioa_delete", r.child)
+    r.delete()
+    return redirect(f"/children/{cid}/?tab=ioa")
+
+
 @requires("export", feature="export")
 def export_xlsx(request, pk):
     from openpyxl import Workbook
@@ -575,13 +678,31 @@ def note_add(request, pk):
 # ================================================================ إعدادات المركز
 @requires("settings_manage")
 def center_settings(request):
+    branches_on = P.has_feature(request.center, "multi_branch")
+    act = request.POST.get("action") if request.method == "POST" else None
+    if act in ("branch_add", "branch_delete"):
+        if not branches_on:
+            return upgrade_page(request, "multi_branch")
+        if act == "branch_add" and (request.POST.get("branch_name") or "").strip():
+            b = Branch.objects.create(center=request.center, name=request.POST["branch_name"].strip()[:150],
+                                      city=(request.POST.get("branch_city") or "").strip()[:100])
+            audit(request, "branch_add", b.name)
+            messages.success(request, "تمت إضافة الفرع")
+        elif act == "branch_delete":
+            b = get_object_or_404(Branch, pk=request.POST.get("branch"), center=request.center)
+            audit(request, "branch_delete", b.name)
+            b.delete()
+            messages.success(request, "حُذف الفرع. الأطفال والحسابات التابعة له صارت بلا فرع.")
+        return redirect("settings")
     form = CenterSettingsForm(request.POST or None, instance=request.center)
     if request.method == "POST" and form.is_valid():
         form.save()
         audit(request, "settings_save")
         messages.success(request, "تم حفظ الإعدادات")
         return redirect("settings")
-    return render(request, "core/settings.html", {"form": form, "nav": "settings"})
+    branches = Branch.objects.filter(center=request.center).annotate(
+        n_children=Count("children", distinct=True), n_users=Count("users", distinct=True)) if branches_on else []
+    return render(request, "core/settings.html", {"form": form, "nav": "settings", "branches_on": branches_on, "branches": branches})
 
 
 def _staff_count(center):
@@ -601,7 +722,7 @@ def staff_edit(request, uid=None):
     is_admin = P.can(request, "settings_manage")
     if u and u.role == "center_admin" and not is_admin:
         raise PermissionDenied("تعديل مدير المركز لمدير المركز فقط")
-    form = StaffForm(request.POST or None, instance=u)
+    form = StaffForm(request.POST or None, instance=u, center=request.center)
     if not is_admin:
         form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] in ("therapist", "parent", "supervisor")]
     if not P.has_feature(request.center, "team"):
@@ -623,7 +744,7 @@ def staff_edit(request, uid=None):
     return render(request, "core/form_page.html", {"form": form, "title": "تعديل مستخدم" if u else "إضافة مستخدم", "nav": "staff", "back": "staff"})
 
 
-@requires("skills_manage")
+@requires("skills_manage", feature="assessment")
 def skills_bank(request):
     form = DomainForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -664,7 +785,18 @@ def parent_child(request, pk):
     goals = [{"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g)} for g in child.goals.exclude(status="paused")]
     reports = child.monthly_reports.filter(status="approved")
     notes = child.child_notes.filter(visible_to_parent=True)
-    return render(request, "core/parent_child.html", {"child": child, "goals": goals, "reports": reports, "notes": notes})
+    return render(request, "core/parent_child.html", {"child": child, "goals": goals, "reports": reports, "notes": notes,
+                                                      "charts_on": P.has_feature(child.center, "charts"),
+                                                      "family_on": P.has_feature(child.center, "family_report")})
+
+
+@login_required
+def parent_family_report(request, pk):
+    child = get_object_or_404(request.user.parent_children, pk=pk)
+    if not (P.has_feature(child.center, "parent_portal") and P.has_feature(child.center, "family_report")):
+        raise PermissionDenied
+    return render(request, "core/family_report.html", {"child": child, "f": S.family_summary(child, 30), "today": timezone.localdate(),
+                                                       "parent": True})
 
 
 @login_required
@@ -713,7 +845,7 @@ def platform_center(request, cid=None):
                 ov[k] = v == "on"
         center.features_override = ov
         if not cid and center.plan == "trial" and not center.subscription_ends:
-            center.subscription_ends = timezone.localdate() + timezone.timedelta(days=14)
+            center.subscription_ends = timezone.localdate() + timezone.timedelta(days=P.PLANS["trial"]["days"])
         center.save()
         if admin_form:
             u = admin_form.save(commit=False)
@@ -725,8 +857,11 @@ def platform_center(request, cid=None):
     plan_feats = P.plan_of(c)["features"] if c else set()
     ov = (c.features_override or {}) if c else {}
     feats = [{"key": k, "label": l, "in_plan": k in plan_feats, "val": ("on" if ov.get(k) else "off") if k in ov else ""} for k, l in P.FEATURES.items()]
-    plans = [dict(v, key=k) for k, v in P.PLANS.items()]
-    return render(request, "core/platform_center.html", {"form": form, "admin_form": admin_form, "c": c, "feats": feats, "plans": plans, "nav": "platform"})
+    plans = [dict(v, key=k, price=P.price_label(v)) for k, v in P.PLANS.items()]
+    n_kids = Child.objects.filter(center=c, is_active=True).count() if c else 0
+    quote = {k: P.yearly_total(k, n_kids) for k in ("pro", "center")} if c else None
+    return render(request, "core/platform_center.html", {"form": form, "admin_form": admin_form, "c": c, "feats": feats, "plans": plans,
+                                                         "n_kids": n_kids, "quote": quote, "nav": "platform"})
 
 
 @platform_required
@@ -772,5 +907,6 @@ def permissions_page(request):
     return render(request, "core/permissions.html", {
         "roles": roles, "rows": rows, "editable": editable, "features": features, "nav": "permissions",
         "lim_children": P.limit_children(c), "lim_staff": P.limit_staff(c), "staff_n": staff_n, "kids_n": kids_n,
-        "plans": [dict(v, key=k, feats=[P.FEATURES[f] for f in P.FEATURES if f in v["features"]]) for k, v in P.PLANS.items() if k != "trial"],
+        "plans": [dict(v, key=k, price=P.price_label(v), feats=[P.FEATURES[f] for f in P.FEATURES if f in v["features"]])
+                  for k, v in P.PLANS.items() if k != "trial"],
     })

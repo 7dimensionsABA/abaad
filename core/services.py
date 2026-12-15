@@ -5,12 +5,13 @@ from datetime import date, timedelta
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from .models import (FUNCTIONS, MEASURES, BehaviorPlan, BehaviorRecord, Child, Goal,
+from .models import (FUNCTIONS, INTERVAL_MEASURES, MEASURES, BehaviorPlan, BehaviorRecord, Child, Goal,
                      Session, TrialRecord, User)
 
 FN = dict(FUNCTIONS)
 MEASURE_LABEL = dict(MEASURES)
-UNIT = {"freq": "مرات/يوم", "dur": "دقائق/يوم", "int": "% من الفواصل", "abc": "حوادث/يوم"}
+UNIT = {"freq": "مرات/يوم", "dur": "دقائق/يوم", "lat": "ثانية (متوسط)", "int": "% من الفواصل", "wint": "% من الفواصل",
+        "mts": "% من العيّنات", "abc": "حوادث/يوم"}
 
 # خيارات سريعة لتسجيل ABC وما تدل عليه من وظيفة محتملة
 ANTECEDENTS = OrderedDict([
@@ -117,7 +118,11 @@ def behavior_daily(records, measure):
         rs = days[d]
         if measure in ("freq", "dur"):
             v = sum(r.value for r in rs)
-        elif measure == "int":
+        elif measure == "lat":
+            # متوسط الكمون موزوناً بعدد المحاولات (intervals_total = عدد المحاولات المقاسة)
+            n = sum(max(r.intervals_total, 1) for r in rs)
+            v = sum(r.value * max(r.intervals_total, 1) for r in rs) / n
+        elif measure in INTERVAL_MEASURES:
             tot = sum(r.intervals_total for r in rs)
             v = round(sum(r.intervals_yes for r in rs) * 100 / tot, 1) if tot else round(sum(r.value for r in rs) / len(rs), 1)
         else:
@@ -199,6 +204,70 @@ def plan_chart(plan):
         "goal": plan.goal_value,
         "base_mean": bm, "int_mean": im, "change": change, "unit": UNIT[plan.measure],
     }
+
+
+# ---------------------------------------------------------------- اتفاق المراقبين
+def _tokens(s):
+    return [t for t in (s or "").replace(",", " ").split() if t]
+
+
+def compute_ioa(kind, primary_data="", secondary_data="", primary_value=None, secondary_value=None):
+    """نسبة الاتفاق بين مراقبين. محاولة بمحاولة / فاصل بفاصل: تطابق كل عنصر بترتيبه.
+    العدد الكلي / المدة: الأصغر ÷ الأكبر × 100."""
+    if kind in ("trial", "interval"):
+        a, b = _tokens(primary_data), _tokens(secondary_data)
+        if not a or len(a) != len(b):
+            raise ValueError("يجب أن يكون عدد المحاولات أو الفواصل متساوياً عند المراقبين")
+        return round(sum(1 for x, y in zip(a, b) if x == y) * 100 / len(a), 1)
+    if primary_value is None or secondary_value is None or primary_value < 0 or secondary_value < 0:
+        raise ValueError("أدخل قيمة كل مراقب")
+    hi, lo = max(primary_value, secondary_value), min(primary_value, secondary_value)
+    return 100.0 if hi == 0 else round(lo * 100 / hi, 1)
+
+
+def ioa_summary(records):
+    vals = [r.agreement for r in records]
+    return {"n": len(vals), "mean": mean(vals), "below": sum(1 for v in vals if v < 80)}
+
+
+# ---------------------------------------------------------------- تقرير الأسرة
+def family_summary(child, days=30):
+    """ملخص بلغة بسيطة لولي الأمر عن آخر فترة: الإنجازات، الأهداف الحالية، السلوك، التوصيات."""
+    today = timezone.localdate()
+    start = today - timedelta(days=days)
+    mastered = list(child.goals.filter(status="mastered", mastered_at__gte=start))
+    goals = []
+    for g in child.goals.filter(status="active"):
+        recs = [r for r in g.trials.filter(recorded_at__date__gte=start) if r.total]
+        if not recs:
+            continue
+        st = goal_status(g)
+        first, last = recs[0].pct, recs[-1].pct
+        if st["mastery"]:
+            word = "وصل لمستوى الإتقان 🎉"
+        elif last - first >= 10:
+            word = "يتحسن بشكل واضح"
+        elif st["stagnant"]:
+            word = "نعمل على طريقة جديدة لتعليمه"
+        else:
+            word = "مستمر في التدريب"
+        goals.append({"title": g.title, "first": first, "last": last, "n": len(recs), "word": word})
+    behaviors = []
+    for p in child.behavior_plans.exclude(intervention_start=None):
+        ch = plan_chart(p)
+        if ch["base_mean"] is None or ch["int_mean"] is None:
+            continue
+        if ch["change"] is not None and ch["change"] <= -10:
+            word = f"انخفض بنحو {abs(ch['change'])}% منذ بدء الخطة"
+        elif ch["change"] is not None and ch["change"] >= 10:
+            word = "ما زال يحتاج متابعة، ونراجع الخطة مع الفريق"
+        else:
+            word = "مستقر، ونواصل تطبيق الخطة"
+        behaviors.append({"behavior": p.behavior, "word": word})
+    sessions = child.sessions.filter(started_at__date__gte=start).count()
+    notes = list(child.child_notes.filter(visible_to_parent=True)[:5])
+    return {"start": start, "end": today, "days": days, "sessions": sessions, "mastered": mastered, "goals": goals,
+            "behaviors": behaviors, "notes": notes}
 
 
 # ---------------------------------------------------------------- التقرير الشهري

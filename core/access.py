@@ -62,6 +62,10 @@ def visible_children(request):
     qs = Child.objects.filter(center=request.center)
     if not P.can(request, "children_view_all"):
         qs = qs.filter(therapists=request.user)
+    # الفروع: من ارتبط حسابه بفرع يرى أطفال فرعه فقط (مدير المركز يرى الكل)
+    u = request.user
+    if getattr(u, "branch_id", None) and u.role != "center_admin" and not u.is_platform and P.has_feature(request.center, "multi_branch"):
+        qs = qs.filter(branch_id=u.branch_id)
     return qs
 
 

@@ -1,0 +1,17 @@
+{% extends "core/print_base.html" %}{% block title %}تقرير الأسرة — {{ child.name }}{% endblock %}
+{% block h %}<h1>تقرير الأسرة</h1><div><b>{{ child.name }}</b></div><div class="mut">الفترة من {{ f.start|date:"Y-m-d" }} إلى {{ f.end|date:"Y-m-d" }} ({{ f.days }} يوماً)</div>{% endblock %}
+{% block body %}
+<p>عزيزي ولي الأمر، هذا ملخص مبسّط عن تقدم {{ child.name }} خلال الفترة الماضية. عدد الجلسات: <b>{{ f.sessions }}</b>.</p>
+<h2>🎉 الإنجازات</h2>
+{% if f.mastered %}<ul>{% for g in f.mastered %}<li>أتقن: <b>{{ g.title }}</b>{% if g.mastered_at %} ({{ g.mastered_at|date:"Y-m-d" }}){% endif %}</li>{% endfor %}</ul>
+{% else %}<p class="mut">لم يُسجَّل إتقان أهداف جديدة في هذه الفترة، والتدريب مستمر.</p>{% endif %}
+<h2>📈 ما نعمل عليه الآن</h2>
+{% if f.goals %}<table><tr><th>الهدف</th><th>في بداية الفترة</th><th>الآن</th><th>الملخص</th></tr>
+{% for g in f.goals %}<tr><td>{{ g.title }}</td><td>{{ g.first }}%</td><td><b>{{ g.last }}%</b></td><td>{{ g.word }}</td></tr>{% endfor %}</table>
+<p class="mut">النسبة = عدد الاستجابات الصحيحة التي أداها الطفل بنفسه بدون مساعدة.</p>
+{% else %}<p class="mut">لا توجد بيانات تدريب في هذه الفترة.</p>{% endif %}
+{% if f.behaviors %}<h2>🤝 السلوك</h2><ul>{% for b in f.behaviors %}<li><b>{{ b.behavior }}</b>: {{ b.word }}.</li>{% endfor %}</ul>{% endif %}
+<h2>🏠 توصيات للمنزل</h2>
+{% if f.notes %}{% for n in f.notes %}<p>• {{ n.text|linebreaksbr }} <span class="mut">({{ n.created_at|date:"Y-m-d" }})</span></p>{% endfor %}
+{% else %}<p class="mut">لا توجد توصيات جديدة. تواصل مع الأخصائي لأي استفسار.</p>{% endif %}
+{% endblock %}

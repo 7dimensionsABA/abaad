@@ -8,7 +8,7 @@
 </div>
 
 <div class="card">
-<div class="row sb"><h2>صلاحيات الأدوار</h2>{% if editable %}<span class="tag ok">قابلة للتخصيص في باقتك</span>{% else %}<span class="tag">الافتراضية — التخصيص متاح في باقة «المركز الاحترافي»</span>{% endif %}</div>
+<div class="row sb"><h2>صلاحيات الأدوار</h2>{% if editable %}<span class="tag ok">قابلة للتخصيص في باقتك</span>{% else %}<span class="tag">الافتراضية — التخصيص متاح في باقة «المؤسسات»</span>{% endif %}</div>
 <p class="help">مدير المركز يملك كل الصلاحيات دائماً. «إعدادات المركز والصلاحيات» لمدير المركز وحده. ولي الأمر يطّلع فقط على تقدم طفله والتقارير المعتمدة والتوصيات.</p>
 <form method="post">{% csrf_token %}
 <div style="overflow-x:auto"><table class="t" style="min-width:620px">
@@ -26,12 +26,12 @@
 </div>
 <div class="card"><h2>الباقات</h2>
 {% for p in plans %}<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px{% if p.key == center.plan %};border-color:var(--p);background:var(--p2){% endif %}">
-<div class="row sb"><b>{{ p.name }}</b><span>{% if p.price %}{{ p.price }} ر.س / شهرياً{% else %}سعر خاص{% endif %}</span></div>
-<div class="mut">الأطفال: {{ p.children|default_if_none:"بلا حد" }} · الحسابات: {{ p.staff|default_if_none:"بلا حد" }}</div>
+<div class="row sb"><b>{{ p.name }}</b><span>{{ p.price }}</span></div>
+<div class="mut">الأطفال: {{ p.children|default_if_none:"حسب الاشتراك" }} · الحسابات: {{ p.staff|default_if_none:"بلا حد" }}</div>
 <div class="chips">{% for f in p.feats %}<span class="tag">{{ f }}</span>{% endfor %}</div>
 {% if p.key == center.plan %}<span class="tag ok">باقتك الحالية</span>{% endif %}
 </div>{% endfor %}
-<p class="mut">للترقية تواصل مع إدارة المنصة. الدفع الإلكتروني يُضاف لاحقاً.</p>
+<p class="mut">الأسعار غير شاملة ضريبة القيمة المضافة 15%. للترقية أو زيادة عدد الأطفال تواصل مع إدارة المنصة. الدفع الإلكتروني يُضاف لاحقاً.</p>
 </div>
 </div>
 {% endblock %}

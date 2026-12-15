@@ -12,16 +12,18 @@
 
 <div class="card">
 <div class="row sb"><h2>الأهداف <span class="mut">({{ goals|length }})</span></h2>
-<button type="button" class="btn sm noprint" id="charts-all" onclick="AbaadCharts.toggleAll(this)">إظهار كل الرسوم البيانية</button></div>
+{% if feat.charts %}<button type="button" class="btn sm noprint" id="charts-all" onclick="AbaadCharts.toggleAll(this)">إظهار كل الرسوم البيانية</button>{% endif %}</div>
+{% if not feat.charts %}<p class="help noprint">🔒 الرسوم البيانية ومتابعة الإتقان بصرياً متاحة في باقة «المحترف». بياناتك محفوظة وتظهر رسومها فور الترقية.</p>{% endif %}
 <p class="help">سجّل البيانات من «بدء الجلسة الحية». المرحلة تحدد أزرار التسجيل: خط الأساس والمحافظة (صحيح/خطأ)، والتدريب يضيف التلقين الصحيح والخاطئ.</p>
 {% for x in goals %}{% with g=x.g st=x.st %}
 <div class="goal" id="g{{ g.pk }}">
-  <div class="row sb"><div class="gt">{{ g.title }}</div>
+  <div class="row sb"><div class="gt">{{ g.title }}{% if g.kind == 'ta' %} <span class="tag p">تحليل مهمة · {{ g.get_chaining_display }}</span>{% endif %}</div>
     <div class="row"><span class="tag {% if g.status == 'mastered' or st.mastery %}ok{% elif st.stagnant %}warn{% elif g.status == 'paused' %}bad{% endif %}">{{ st.label }}</span>
     {% if st.last is not None %}<span class="tag p">آخر أداء {{ st.last }}%</span>{% endif %}</div></div>
   <div class="mut">معيار الإتقان: {{ g.mastery_pct }}% في {{ g.mastery_sessions }} جلسات متتالية · المرحلة: {{ g.get_phase_display }} · الحالة: {{ g.get_status_display }}</div>
-  {% if g.targets.all %}<div class="chips">{% for t in g.targets.all %}<span class="tag">{{ t.title }}</span>{% endfor %}</div>{% endif %}
-  {% if x.chart.values %}<details class="chartdet" data-key="g{{ g.pk }}"><summary class="noprint">📈 الرسم البياني <span class="mut">({{ x.chart.values|length }} جلسة)</span></summary>
+  {% if g.targets.all %}<div class="chips">{% for t in g.targets.all %}<span class="tag">{% if g.kind == 'ta' %}{{ forloop.counter }}. {% endif %}{{ t.title }}</span>{% endfor %}</div>{% endif %}
+  {% if g.kind == 'ta' %}<div class="mut">النسبة = الخطوات التي نفّذها مستقلاً من مجموع الخطوات.</div>{% endif %}
+  {% if x.chart.values and feat.charts %}<details class="chartdet" data-key="g{{ g.pk }}"><summary class="noprint">📈 الرسم البياني <span class="mut">({{ x.chart.values|length }} جلسة)</span></summary>
   <div class="chartbox"><canvas data-goal="{{ x.chart|tojson }}" data-lazy="1"></canvas></div></details>{% endif %}
   {% if can.goals_manage %}<form method="post" action="{% url 'goal_update' g.pk %}" class="row noprint" style="margin-top:8px">{% csrf_token %}
     <select name="phase" style="max-width:150px">{% for k,l in phases %}<option value="{{ k }}" {% if g.phase == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
@@ -45,6 +47,9 @@
 <form method="post" action="{% url 'goal_create' child.pk %}">{% csrf_token %}
 {% if unknown_skills %}<p><label>من المهارات التي لا يعرفها (آخر تقييم)</label><select name="skill" onchange="if(this.value)this.form.title.placeholder=this.options[this.selectedIndex].text"><option value="">— اختياري —</option>{% for s in unknown_skills %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}</select></p>{% endif %}
 <p><label>نص الهدف</label><input name="title" placeholder="مثال: أن يسمي الطفل 20 عنصراً من بيئته بنسبة 80% في 3 جلسات متتالية"></p>
+{% if feat.task_analysis %}<div class="grid g2"><p><label>نوع الهدف</label><select name="kind" onchange="document.getElementById('ta-opts').style.display=this.value==='ta'?'':'none';document.getElementById('steps-lbl').textContent=this.value==='ta'?'خطوات المهمة بالترتيب (كل خطوة في سطر — خطوتان على الأقل)':'الأهداف الفرعية / الخطوات (اختياري، كل خطوة في سطر)'">{% for k,l in goal_kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p id="ta-opts" style="display:none"><label>طريقة التسلسل</label><select name="chaining">{% for k,l in chaining %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p></div>
+<p class="help">تحليل المهمة: مهارة متسلسلة (غسل اليدين، لبس الملابس). في الجلسة الحية تُسجَّل كل خطوة: مستقل، بتلقين، أو لم ينفذ.</p>{% endif %}
 <div class="grid g2"><p><label>نسبة الإتقان %</label><input type="number" name="mastery_pct" value="80" min="1" max="100"></p><p><label>عدد الجلسات المتتالية</label><input type="number" name="mastery_sessions" value="3" min="1" max="10"></p></div>
-<p><label>الأهداف الفرعية / الخطوات (اختياري، كل خطوة في سطر)</label><textarea name="targets"></textarea></p>
+<p><label id="steps-lbl">الأهداف الفرعية / الخطوات (اختياري، كل خطوة في سطر)</label><textarea name="targets"></textarea></p>
 <button class="btn pri">إضافة الهدف</button></form></div>{% endif %}

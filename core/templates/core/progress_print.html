@@ -3,5 +3,5 @@
 {% block body %}
 <table><tr><th>الهدف</th><th>الحالة</th><th>آخر أداء</th><th>عدد السجلات</th></tr>
 {% for x in goals %}<tr><td>{{ x.g.title }}</td><td>{{ x.st.label }}</td><td>{% if x.st.last is not None %}{{ x.st.last }}%{% else %}-{% endif %}</td><td>{{ x.st.n }}</td></tr>{% endfor %}</table>
-{% for x in goals %}{% if x.chart.values %}<h2>{{ x.g.title }}</h2><div class="cb"><canvas data-goal="{{ x.chart|tojson }}"></canvas></div>{% endif %}{% endfor %}
+{% for x in goals %}{% if x.chart.values and feat.charts %}<h2>{{ x.g.title }}</h2><div class="cb"><canvas data-goal="{{ x.chart|tojson }}"></canvas></div>{% endif %}{% endfor %}
 {% endblock %}
