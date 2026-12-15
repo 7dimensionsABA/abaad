@@ -340,6 +340,33 @@ def progress_watch(children, days=14):
             "behavior": [{"key": k, "title": t, "help": h, "tag": tg, "items": behavior[k]} for k, t, h, tg in BEHAVIOR_GROUPS]}
 
 
+def family_metrics(child, days=30):
+    """تفاعل الأسرة: تقييم الأخصائي بعد الجلسات + الالتزام بممارسة الأهداف المنزلية.
+    مؤشر التفاعل (0-100) = متوسط: المشاركة، وتطبيق الواجبات، والالتزام بالممارسة هذا الأسبوع."""
+    today = timezone.localdate()
+    since = today - timedelta(days=days)
+    week = today - timedelta(days=6)
+    eng = list(child.family_engagement.filter(date__gte=since).order_by("date", "id"))
+    part = mean([e.participation for e in eng])
+    home = mean([e.homework for e in eng])
+    attended = round(sum(1 for e in eng if e.attended) * 100 / len(eng)) if eng else None
+    goals = []
+    for fg in child.family_goals.filter(is_active=True):
+        wk = list(fg.practices.filter(date__gte=week))
+        month = list(fg.practices.filter(date__gte=since))
+        adherence = min(100, round(len(wk) * 100 / fg.target_per_week)) if fg.target_per_week else None
+        ind = round(sum(1 for x in month if x.result == "ind") * 100 / len(month)) if month else None
+        goals.append({"fg": fg, "week": len(wk), "adherence": adherence, "independent": ind, "recent": list(fg.practices.all()[:5])})
+    adh = mean([g["adherence"] for g in goals if g["adherence"] is not None])
+    parts = [x for x in [part and part * 20, home and home * 20, adh] if x is not None]
+    index = round(sum(parts) / len(parts)) if parts else None
+    level = None if index is None else ("مرتفع" if index >= 75 else ("متوسط" if index >= 50 else "منخفض"))
+    chart = {"labels": [e.date.strftime("%m-%d") for e in eng], "participation": [e.participation for e in eng],
+             "homework": [e.homework for e in eng]}
+    return {"index": index, "level": level, "participation": part, "homework": home, "attended": attended, "adherence": adh,
+            "n_sessions": len(eng), "goals": goals, "log": list(child.family_engagement.select_related("recorded_by")[:20]), "chart": chart}
+
+
 PREF_EVERY_DAYS = 30
 
 
