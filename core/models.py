@@ -491,6 +491,47 @@ class ParentInvite(models.Model):
                 "accepted": "مفعّل", "revoked": "ملغاة"}[self.state]
 
 
+class StaffInvite(models.Model):
+    """دعوة أخصائي أو مشرف للانضمام لفريق المركز. الرمز يُحفظ مشفّراً ويُولّد من جديد مع كل إرسال."""
+    ROLES = [("therapist", "أخصائي"), ("supervisor", "مشرف")]
+    STATUSES = [("pending", "بانتظار القبول"), ("accepted", "مقبولة"), ("revoked", "ملغاة")]
+    VIA = [("whatsapp", "واتساب"), ("email", "البريد"), ("link", "رابط")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="staff_invites")
+    name = models.CharField("الاسم", max_length=150)
+    email = models.EmailField("البريد الإلكتروني", blank=True)
+    phone = models.CharField("الجوال", max_length=20, blank=True)
+    role = models.CharField("الدور", max_length=20, choices=ROLES, default="therapist")
+    branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="الفرع")
+    token_hash = models.CharField(max_length=64, blank=True, db_index=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="pending")
+    expires_at = models.DateTimeField(null=True, blank=True)
+    sent_via = models.CharField(max_length=10, choices=VIA, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def state(self):
+        if self.status != "pending":
+            return self.status
+        if not self.sent_at:
+            return "unsent"
+        if self.expires_at and self.expires_at <= timezone.now():
+            return "expired"
+        return "pending"
+
+    @property
+    def state_label(self):
+        return {"unsent": "لم تُرسل", "pending": "بانتظار القبول", "expired": "انتهت صلاحيتها",
+                "accepted": "مقبولة", "revoked": "ملغاة"}[self.state]
+
+
 class ParentConsent(models.Model):
     """موافقة ولي الأمر على معالجة بيانات طفله، مع نسخة النص الذي وافق عليه."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="consents")

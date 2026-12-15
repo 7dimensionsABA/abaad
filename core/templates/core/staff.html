@@ -1,7 +1,29 @@
 {% extends "core/base.html" %}{% block title %}الفريق والحسابات{% endblock %}
 {% block content %}
-<div class="row sb"><h1>الفريق والحسابات</h1><a class="btn pri" href="{% url 'staff_new' %}">+ إضافة مستخدم</a></div>
+<div class="row sb"><h1>الفريق والحسابات</h1><div class="row">{% if can_invite %}<a class="btn pri" href="#invite">✉️ دعوة أخصائي أو مشرف</a><a class="btn" href="{% url 'staff_import' %}">⬆️ رفع من Excel</a>{% endif %}<a class="btn" href="{% url 'staff_new' %}">+ إضافة مستخدم يدوياً</a></div></div>
 <div class="card"><p class="help">الحسابات المستخدمة: <b>{{ staff_count }}{% if staff_limit %} من {{ staff_limit }}{% else %} (بلا حد){% endif %}</b> — أولياء الأمور لا يُحسبون. ما يستطيعه كل دور تحدده صفحة «الصلاحيات والباقة». اربط ولي الأمر بطفله من صفحة تعديل الطفل.</p>
 <table class="t"><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>الجوال</th><th>آخر دخول</th><th>الحالة</th><th></th></tr>
 {% for u in users %}<tr><td>{{ u.name }}</td><td>{{ u.username }}</td><td><span class="tag p">{{ u.get_role_display }}</span></td><td>{{ u.phone }}</td><td>{{ u.last_login|date:"Y-m-d H:i"|default:"—" }}</td><td>{% if u.is_active %}<span class="tag ok">مفعّل</span>{% else %}<span class="tag bad">موقوف</span>{% endif %}</td><td class="row"><a class="btn sm" href="{% url 'staff_edit' u.pk %}">تعديل</a>{% if u.pk != user.pk %}<form method="post" action="{% url 'staff_reset_2fa' u.pk %}" onsubmit="return confirm('إعادة ضبط التحقق الثنائي لهذا المستخدم؟ يُستخدم عند فقدان الجوال.')">{% csrf_token %}<button class="btn sm">إعادة ضبط التحقق</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+{% if invites %}<div class="card"><h2>الدعوات</h2>
+<table class="t"><tr><th>الاسم</th><th>التواصل</th><th>الدور</th><th>الحالة</th><th>أُرسلت</th><th></th></tr>
+{% for i in invites %}<tr><td>{{ i.name }}</td><td dir="ltr" style="text-align:start">{{ i.email|default:"" }}{% if i.email and i.phone %}<br>{% endif %}{{ i.phone|default:"" }}</td>
+<td><span class="tag p">{{ i.get_role_display }}</span>{% if i.branch %} <span class="mut">{{ i.branch.name }}</span>{% endif %}</td>
+<td><span class="tag {% if i.state == 'accepted' %}ok{% elif i.state == 'expired' or i.state == 'revoked' %}bad{% else %}warn{% endif %}">{{ i.state_label }}</span></td>
+<td>{{ i.sent_at|date:"Y-m-d H:i"|default:"—" }}</td>
+<td class="row">{% if i.status == 'pending' %}<form method="post" action="{% url 'staff_invite_resend' i.pk %}">{% csrf_token %}<button class="btn sm">إعادة الإرسال</button></form>
+<form method="post" action="{% url 'staff_invite_revoke' i.pk %}" onsubmit="return confirm('إلغاء الدعوة؟ الرابط المرسل لن يعمل.')">{% csrf_token %}<button class="btn sm danger">إلغاء</button></form>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+
+{% if can_invite %}<div class="card" id="invite"><h2>دعوة أخصائي أو مشرف</h2>
+<p class="help">تصل الدعوة للأخصائي برابط صالح 72 ساعة ولمرة واحدة، فيختار اسم المستخدم وكلمة المرور بنفسه، ولا يعرف أحد غيره كلمة مروره. الدعوات المعلّقة تحجز مقعداً من حد الحسابات.{% if seats_left is not None %} المقاعد المتاحة الآن: <b>{{ seats_left }}</b>.{% endif %}</p>
+<form method="post" action="{% url 'staff_invite_create' %}">{% csrf_token %}
+<div class="grid g2"><p><label>الاسم</label><input name="name" required maxlength="150" placeholder="الاسم كما يظهر في التقارير"></p>
+<p><label>الدور</label><select name="role">{% for k,l in invite_roles %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>البريد الإلكتروني</label><input type="email" name="email" dir="ltr" placeholder="name@example.com"></p>
+<p><label>الجوال (اختياري)</label><input name="phone" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX"><span class="helptext">إذا كتبته يُطلب من الأخصائي آخر 4 أرقام منه للتحقق، ويمكن إرسال الدعوة بالواتساب.</span></p>
+{% if branches %}<p><label>الفرع</label><select name="branch"><option value="">كل الفروع</option>{% for b in branches %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select></p>{% endif %}</div>
+<div class="row"><button class="btn pri" name="via" value="email">{% if smtp_on %}إرسال الدعوة بالبريد{% else %}دعوة بالبريد{% endif %}</button>
+<button class="btn" name="via" value="whatsapp">دعوة بالواتساب</button>
+<button class="btn" name="via" value="link">إنشاء رابط فقط</button></div>
+<p class="help">يلزم البريد أو الجوال. للإرسال بالبريد اكتب البريد، وللواتساب اكتب الجوال.</p>
+</form></div>{% endif %}
 {% endblock %}

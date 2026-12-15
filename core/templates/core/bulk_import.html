@@ -1,0 +1,32 @@
+{% extends "core/base.html" %}{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>{{ title }}</h1><a class="btn" href="{{ back }}">رجوع</a></div>
+{% if not out %}
+<div class="card">
+<h2>1. نزّل القالب واملأه</h2>
+<p><a class="btn pri" href="{{ template_url }}">⬇️ تنزيل قالب Excel</a></p>
+<table class="t"><tr><th>العمود</th><th>الوصف</th></tr>{% for k,l,req,h in cols %}<tr><td><b>{{ l }}</b>{% if req %} <span class="tag warn">إلزامي</span>{% endif %}</td><td class="mut">{{ h|default:"—" }}</td></tr>{% endfor %}</table>
+{% if kind == 'staff' %}<p class="help">لا تُنشأ حسابات بكلمات مرور من المركز: تُرسل لكل شخص دعوة، فيختار اسم المستخدم وكلمة المرور بنفسه.{% if not smtp_on %} بريد المنصة غير مفعّل، فستظهر لك أزرار الإرسال بالبريد والواتساب لكل شخص بعد الاعتماد.{% endif %}</p>
+{% else %}<p class="help">يمكن رفع ملف بأعمدة أقل: اسم الطفل فقط إلزامي. {% if portal %}من له جوال ولي أمر تُجهّز له دعوة لبوابة ولي الأمر.{% endif %}</p>{% endif %}
+</div>
+<div class="card"><h2>2. ارفع الملف</h2>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<p><input type="file" name="file" accept=".xlsx,.csv" required></p>
+<p class="help">Excel (.xlsx) أو CSV، حتى 500 صف و2 ميجابايت. لا يُحفظ شيء قبل المراجعة والاعتماد.</p>
+<button class="btn pri">رفع ومراجعة</button></form></div>
+{% else %}
+<div class="grid g3" style="margin-bottom:14px">
+<div class="kpi"><b>{{ sum.ok }}</b><span>{% if kind == 'staff' %}دعوة جاهزة{% else %}طفل جاهز للإضافة{% endif %}</span></div>
+<div class="kpi"><b>{{ sum.warn }}</b><span>جاهز مع ملاحظة</span></div>
+<div class="kpi"><b>{{ sum.bad }}</b><span>صف لن يُضاف</span></div></div>
+<div class="card"><h2>3. راجع الصفوف</h2>
+<div style="overflow-x:auto"><table class="t"><tr><th>الصف</th>{% for c in review_cols %}<th>{{ c }}</th>{% endfor %}<th>الحالة</th></tr>
+{% for o in out %}<tr><td>{{ o.row }}</td>{% for c in o.cells %}<td>{{ c|default:"" }}</td>{% endfor %}
+<td>{% if o.err %}<span class="tag bad">لن يُضاف</span> <span class="mut">{{ o.err|join:"، " }}</span>{% elif o.warn %}<span class="tag warn">جاهز</span> <span class="mut">{{ o.warn|join:"، " }}</span>{% else %}<span class="tag ok">جاهز</span>{% endif %}</td></tr>{% endfor %}</table></div>
+{% if sum.ok %}<form method="post" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="confirm" value="1">
+<button class="btn pri">{% if kind == 'staff' %}اعتماد وإرسال {{ sum.ok }} دعوة{% else %}اعتماد وإضافة {{ sum.ok }} طفل{% endif %}</button>
+<a class="btn" href="">رفع ملف آخر</a></form>
+<p class="help">الصفوف المعلّمة «لن يُضاف» تُتجاوز. صحّحها في الملف وارفعه مرة أخرى بعد الاعتماد، والصفوف المضافة لن تتكرر.</p>
+{% else %}<p class="mut">لا توجد صفوف صالحة. صحّح الملف وارفعه مرة أخرى.</p><a class="btn" href="">رفع ملف آخر</a>{% endif %}
+</div>{% endif %}
+{% endblock %}

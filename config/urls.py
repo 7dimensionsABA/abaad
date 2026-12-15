@@ -9,6 +9,8 @@ from core import views_history as vh
 from core import views_security as sec
 from core import views_sup as vs
 from core import views_notes as vn
+from core import views_team as vteam
+from core import views_bulk as vbulk
 from core import views_password as vpw
 from core import views_transfer as vt
 
@@ -47,6 +49,8 @@ urlpatterns = [
     path("notifications/", vs.notifications, name="notifications"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
+    path("children/import/", vbulk.children_import, name="children_import"),
+    path("children/import/template/", vbulk.children_template, name="children_template"),
     path("children/transfers/", vt.transfer_list, name="transfers"),
     path("children/transfers/<int:tid>/send/", vt.transfer_send, name="transfer_send"),
     path("children/transfers/<int:tid>/cancel/", vt.transfer_cancel, name="transfer_cancel"),
@@ -89,6 +93,11 @@ urlpatterns = [
     path("settings/", v.center_settings, name="settings"),
     path("staff/", v.staff_list, name="staff"),
     path("staff/new/", v.staff_edit, name="staff_new"),
+    path("staff/import/", vbulk.staff_import, name="staff_import"),
+    path("staff/import/template/", vbulk.staff_template, name="staff_template"),
+    path("staff/invites/", vteam.staff_invite_create, name="staff_invite_create"),
+    path("staff/invites/<int:iid>/send/", vteam.staff_invite_resend, name="staff_invite_resend"),
+    path("staff/invites/<int:iid>/revoke/", vteam.staff_invite_revoke, name="staff_invite_revoke"),
     path("staff/<int:uid>/", v.staff_edit, name="staff_edit"),
     path("skills/", v.skills_bank, name="skills_bank"),
     path("audit/", v.audit_log, name="audit"),
@@ -106,6 +115,7 @@ urlpatterns = [
     path("api/cards/<int:cid>/audio/", vb.board_card_audio, name="board_card_audio"),
     path("invites/<int:iid>/send/", vp.invite_send, name="invite_send"),
     path("invites/<int:iid>/revoke/", vp.invite_revoke, name="invite_revoke"),
+    path("invite/staff/<str:token>/", vteam.staff_invite_accept, name="staff_invite_accept"),
     path("invite/<str:token>/", vp.invite_accept, name="invite_accept"),
     path("parent/", v.parent_home, name="parent_home"),
     path("parent/child/<int:pk>/", v.parent_child, name="parent_child"),

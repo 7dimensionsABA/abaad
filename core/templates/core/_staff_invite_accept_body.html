@@ -1,0 +1,23 @@
+<div class="login" style="max-width:480px">
+  <div class="brand">أبعاد</div>
+  {% if invalid %}
+    <h2 style="text-align:center">الرابط غير صالح</h2>
+    <p class="mut" style="text-align:center">{% if locked %}أُقفلت الدعوة بعد محاولات تحقق خاطئة متكررة.{% else %}انتهت صلاحية الرابط أو استُخدم من قبل.{% endif %} اطلب من المركز إرسال دعوة جديدة.</p>
+    <p style="text-align:center"><a class="btn" href="{% url 'login' %}">صفحة الدخول</a></p>
+  {% elif logged_in %}
+    <h2 style="text-align:center">أنت مسجّل الدخول بحساب آخر</h2>
+    <p class="mut" style="text-align:center">سجّل الخروج أولاً ثم افتح الرابط مرة أخرى لإنشاء حسابك في {{ inv.center.name }}.</p>
+    <form method="post" action="{% url 'logout' %}" style="text-align:center">{% csrf_token %}<button class="btn">تسجيل الخروج</button></form>
+  {% else %}
+    <p style="text-align:center">مرحباً <b>{{ inv.name }}</b>،<br>يدعوك <b>{{ inv.center.name }}</b> للانضمام لفريقه بصفة <b>{{ inv.get_role_display }}</b>{% if inv.branch %} في فرع {{ inv.branch.name }}{% endif %}.</p>
+    {% if errors %}<ul class="msgs">{% for e in errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
+    <form method="post">{% csrf_token %}
+      {% if ask_digits %}<p><label>آخر 4 أرقام من رقم جوالك</label><input name="digits" inputmode="numeric" maxlength="4" dir="ltr" required autocomplete="off"></p>{% endif %}
+      <p><label>اسم المستخدم</label><input name="username" value="{{ username }}" dir="ltr" required autocomplete="username" maxlength="150"><span class="helptext">حروف إنجليزية أو أرقام بدون مسافات. تدخل به دائماً.</span></p>
+      <p><label>اختر كلمة المرور</label><input type="password" name="password1" required autocomplete="new-password"><span class="helptext">10 أحرف على الأقل</span></p>
+      <p><label>أعد كتابة كلمة المرور</label><input type="password" name="password2" required autocomplete="new-password"></p>
+      <button class="btn pri" style="width:100%;justify-content:center">إنشاء الحساب والانضمام</button>
+    </form>
+    <p class="help" style="text-align:center;margin-top:10px">تدخل باسم المستخدم{% if inv.email %} أو بريدك{% endif %}{% if inv.phone %} أو جوالك{% endif %} مع كلمة المرور.{% if inv.role == 'supervisor' %} ويُطلب منك تفعيل التحقق الثنائي عند أول دخول.{% endif %}</p>
+  {% endif %}
+</div>

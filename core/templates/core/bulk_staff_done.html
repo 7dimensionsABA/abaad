@@ -1,0 +1,10 @@
+{% extends "core/base.html" %}{% block title %}نتيجة رفع الفريق{% endblock %}
+{% block content %}
+<div class="row sb"><h1>أُنشئت الدعوات</h1><a class="btn" href="{% url 'staff' %}">رجوع للفريق</a></div>
+<div class="card"><p class="help">{% if sent %}أُرسلت {{ sent }} دعوة بالبريد تلقائياً. {% endif %}لمن لم تُرسل له تلقائياً استخدم زر الواتساب أو البريد أو انسخ الرابط. الروابط تظهر هنا مرة واحدة فقط، ويمكنك إعادة الإرسال لاحقاً من قائمة الدعوات (برابط جديد).</p>
+<table class="t"><tr><th>الاسم</th><th>الدور</th><th>الحالة</th><th></th></tr>
+{% for r in results %}<tr><td>{{ r.name }}</td><td>{{ r.role }}</td>
+<td>{% if r.error %}<span class="tag bad">لم تُنشأ</span> <span class="mut">{{ r.error }}</span>{% elif r.sent_now %}<span class="tag ok">أُرسلت بالبريد</span>{% else %}<span class="tag warn">جاهزة للإرسال</span>{% endif %}</td>
+<td class="row">{% if r.link and not r.sent_now %}{% if r.wa %}<a class="btn sm pri" href="{{ r.wa }}" target="_blank" rel="noopener">واتساب</a>{% endif %}{% if r.mail %}<a class="btn sm" href="{{ r.mail }}">بريد</a>{% endif %}
+<button type="button" class="btn sm" onclick="navigator.clipboard.writeText('{{ r.link|escapejs }}').then(function(){toast('✓ نُسخ الرابط')})">نسخ الرابط</button>{% endif %}</td></tr>{% endfor %}</table></div>
+{% endblock %}
