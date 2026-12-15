@@ -42,8 +42,8 @@ def message(inv, link):
             f"أنشئ حسابك واختر كلمة مرورك من هذا الرابط (صالح {I.INVITE_HOURS} ساعة ولمرة واحدة):\n{link}")
 
 
-def _send(request, inv, via):
-    """يولّد رابطاً جديداً (ويبطل السابق)، ويرسله بالبريد إن أمكن، ويعرض صفحة الإرسال."""
+def issue(request, inv, via):
+    """يولّد رابطاً جديداً (ويبطل السابق)، ويرسله بالبريد إن أمكن. يعيد الرابط وروابط الإرسال."""
     raw, h = I.new_token()
     inv.token_hash, inv.attempts = h, 0
     inv.expires_at = timezone.now() + timedelta(hours=I.INVITE_HOURS)
@@ -52,18 +52,24 @@ def _send(request, inv, via):
     link = request.build_absolute_uri(f"/invite/staff/{raw}/")
     text = message(inv, link)
     subject = f"دعوة للانضمام لفريق {inv.center.name} على أبعاد"
-    sent_now = False
+    sent_now, failed = False, False
     if via == "email" and inv.email and settings.EMAIL_HOST:
         try:
             send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, [inv.email])
             sent_now = True
         except Exception:  # noqa: BLE001 — نعرض الرابط بدل الفشل
-            messages.error(request, "تعذر الإرسال من بريد المنصة. استخدم «فتح البريد» أو انسخ الرابط.")
+            failed = True
     audit(request, "staff_invite_send", inv.name, via)
-    return render(request, "core/staff_invite_send.html", {
-        "inv": inv, "via": via, "link": link, "sent_now": sent_now, "nav": "staff",
-        "wa": I.whatsapp_url(inv.phone, text) if inv.phone else "",
-        "mail": I.mailto_url(inv.email, subject, text) if inv.email else ""})
+    return {"inv": inv, "via": via, "link": link, "sent_now": sent_now, "failed": failed,
+            "wa": I.whatsapp_url(inv.phone, text) if inv.phone else "",
+            "mail": I.mailto_url(inv.email, subject, text) if inv.email else ""}
+
+
+def _send(request, inv, via):
+    r = issue(request, inv, via)
+    if r["failed"]:
+        messages.error(request, "تعذر الإرسال من بريد المنصة. استخدم «فتح البريد» أو انسخ الرابط.")
+    return render(request, "core/staff_invite_send.html", dict(r, nav="staff"))
 
 
 @require_POST

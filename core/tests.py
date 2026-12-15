@@ -1637,3 +1637,112 @@ class StaffInviteTests(Base):
         r = self.client.get("/staff/")
         self.assertContains(r, "sara@example.com")
         self.assertContains(r, "دعوة أخصائي أو مشرف")
+
+
+class BulkImportTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+
+    def xlsx(self, header, rows):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.append(header)
+        for r in rows:
+            ws.append(r)
+        buf = io.BytesIO()
+        wb.save(buf)
+        return SimpleUploadedFile("f.xlsx", buf.getvalue())
+
+    def test_templates_download(self):
+        from openpyxl import load_workbook
+        import io
+        self.login("adm")
+        for url in ("/staff/import/template/", "/children/import/template/"):
+            r = self.client.get(url)
+            self.assertEqual(r.status_code, 200)
+            wb = load_workbook(io.BytesIO(r.content))
+            self.assertIn("تعليمات", wb.sheetnames)
+
+    def test_staff_import_review_then_confirm(self):
+        from .models import StaffInvite
+        self.login("adm")
+        f = self.xlsx(["الاسم *", "البريد الإلكتروني", "الجوال", "الدور"], [
+            ["نورة", "noura@example.com", "", "مشرف"],
+            ["خالد", "", 551112222, "أخصائي"],          # Excel حذف الصفر
+            ["", "x@example.com", "", ""],                # بلا اسم
+            ["مكرر", "noura@example.com", "", ""],       # مكرر في الملف
+            ["سيء", "bad-email", "", "مدير"]])
+        r = self.client.post("/staff/import/", {"file": f})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context["sum"]["ok"], 2)
+        self.assertEqual(StaffInvite.objects.count(), 0)  # لا شيء قبل الاعتماد
+        r = self.client.post("/staff/import/", {"confirm": "1"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(StaffInvite.objects.filter(status="pending").exclude(sent_at=None).count(), 2)
+        self.assertEqual(StaffInvite.objects.get(name="نورة").role, "supervisor")
+        self.assertEqual(StaffInvite.objects.get(name="خالد").phone, "966551112222")
+        self.assertContains(r, "wa.me/966551112222")
+        # الاعتماد مرة ثانية بلا رفع لا يكرر
+        r = self.client.post("/staff/import/", {"confirm": "1"}, follow=True)
+        self.assertEqual(StaffInvite.objects.count(), 2)
+
+    def test_staff_import_respects_seat_limit(self):
+        from .models import StaffInvite
+        self.c1.max_staff = User.objects.filter(center=self.c1, is_active=True).exclude(role="parent").count() + 1
+        self.c1.save()
+        self.login("adm")
+        f = self.xlsx(["الاسم", "البريد الإلكتروني"], [["أ", "a@example.com"], ["ب", "b@example.com"]])
+        r = self.client.post("/staff/import/", {"file": f})
+        self.assertEqual(r.context["sum"]["ok"], 1)
+        self.client.post("/staff/import/", {"confirm": "1"})
+        self.assertEqual(StaffInvite.objects.count(), 1)
+
+    def test_missing_required_column(self):
+        self.login("adm")
+        f = self.xlsx(["البريد الإلكتروني"], [["a@example.com"]])
+        r = self.client.post("/staff/import/", {"file": f}, follow=True)
+        self.assertContains(r, "عمود إلزامي غير موجود")
+
+    def test_children_import(self):
+        from datetime import date as d
+        self.child_parent = User.objects.create_user("p2", password=PW, role="parent", center=self.c1, phone="966500000001")
+        self.login("adm")
+        f = self.xlsx(["اسم الطفل", "رقم الطفل", "تاريخ الميلاد", "الجنس", "جوال ولي الأمر", "اسم ولي الأمر", "صلة ولي الأمر", "الأخصائي", "الفرع"], [
+            ["ريم", "A1", "2020-03-15", "أنثى", "0551234567", "أم ريم", "الأم", "th", ""],
+            ["فهد", "A2", "15/04/2019", "ذكر", "0500000001", "", "", "غير موجود", ""],
+            ["طفل", "", "2050-01-01", "", "", "", "", "", ""],      # تاريخ غير منطقي
+            ["مكرر", "A1", "", "", "", "", "", "", ""],               # رقم مكرر في الملف
+        ])
+        r = self.client.post("/children/import/", {"file": f})
+        self.assertEqual(r.context["sum"], {"ok": 2, "bad": 2, "warn": 1, "total": 4})
+        self.assertFalse(Child.objects.filter(name="ريم").exists())
+        r = self.client.post("/children/import/", {"confirm": "1"})
+        self.assertEqual(r.status_code, 200)
+        reem = Child.objects.get(name="ريم")
+        self.assertEqual((reem.code, reem.birth_date, reem.gender, reem.center_id), ("A1", d(2020, 3, 15), "f", self.c1.pk))
+        self.assertTrue(reem.therapists.filter(pk=self.th.pk).exists())
+        inv = ParentInvite.objects.get(child=reem)
+        self.assertEqual((inv.phone, inv.relation, inv.name), ("966551234567", "mother", "أم ريم"))
+        fahd = Child.objects.get(name="فهد")
+        self.assertEqual(fahd.birth_date, d(2019, 4, 15))
+        self.assertTrue(fahd.parents.filter(pk=self.child_parent.pk).exists())  # ولي أمر موجود: ربط مباشر
+        self.assertFalse(fahd.therapists.exists())
+        # رفع نفس الملف مرة أخرى لا يكرر
+        f2 = self.xlsx(["اسم الطفل", "رقم الطفل"], [["ريم", "A1"]])
+        r = self.client.post("/children/import/", {"file": f2})
+        self.assertEqual(r.context["sum"]["ok"], 0)
+
+    def test_children_limit_and_permissions(self):
+        self.c1.max_children = Child.objects.filter(center=self.c1, is_active=True).count() + 1
+        self.c1.save()
+        self.login("adm")
+        f = self.xlsx(["اسم الطفل"], [["أ"], ["ب"]])
+        r = self.client.post("/children/import/", {"file": f})
+        self.assertEqual(r.context["sum"]["ok"], 1)
+        self.login("th")
+        self.assertEqual(self.client.get("/children/import/").status_code, 403)
+        self.assertEqual(self.client.get("/staff/import/").status_code, 403)

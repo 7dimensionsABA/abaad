@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}{% block title %}نتيجة رفع الأطفال{% endblock %}
+{% block content %}
+<div class="row sb"><h1>أُضيف {{ created|length }} طفل</h1><a class="btn" href="{% url 'children' %}">قائمة الأطفال</a></div>
+{% if skipped %}<div class="card"><h2>لم يُضف</h2><table class="t">{% for n,why in skipped %}<tr><td>{{ n }}</td><td class="mut">{{ why }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if linked %}<p class="help">رُبط {{ linked }} طفل بحساب ولي أمر موجود مسبقاً في المركز.</p>{% endif %}
+{% if invites %}<div class="card"><h2>دعوات أولياء الأمور ({{ invites|length }})</h2>
+<p class="help">جُهّزت الدعوات ولم تُرسل بعد. اضغط «إرسال بالواتساب» لكل ولي أمر، أو أرسلها لاحقاً من ملف الطفل (تفاصيل الطفل ← أولياء الأمور).</p>
+<table class="t"><tr><th>الطفل</th><th>ولي الأمر</th><th>الجوال</th><th></th></tr>
+{% for i in invites %}<tr><td><a href="{% url 'child' i.child_id %}">{{ i.child.name }}</a></td><td>{{ i.name }}</td><td dir="ltr" style="text-align:start">{{ i.phone }}</td>
+<td><form method="post" action="{% url 'invite_send' i.pk %}" target="_blank">{% csrf_token %}<input type="hidden" name="via" value="whatsapp"><button class="btn sm pri">إرسال بالواتساب</button></form></td></tr>{% endfor %}</table></div>{% endif %}
+<div class="card"><h2>الأطفال المضافون</h2><table class="t"><tr><th>الاسم</th><th>الرقم</th><th>تاريخ الميلاد</th><th>الأخصائي</th></tr>
+{% for c in created %}<tr><td><a href="{% url 'child' c.pk %}">{{ c.name }}</a></td><td>{{ c.code }}</td><td>{{ c.birth_date|date:"Y-m-d"|default:"—" }}</td><td>{% for t in c.therapists.all %}{{ t.name }}{% if not forloop.last %}، {% endif %}{% empty %}—{% endfor %}</td></tr>{% endfor %}</table></div>
+{% endblock %}
