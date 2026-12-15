@@ -15,5 +15,5 @@
 </div>
 {% endblock %}
 {% block js %}<script>
-(function(){var v='{{ via }}';var a=document.getElementById(v==='whatsapp'?'go-wa':(v==='email'?'go-mail':''));if(a){if(v==='whatsapp')window.open(a.href,'_blank','noopener');else location.href=a.href;}})();
+(function(){if('{{ via }}'!=='whatsapp')return;var a=document.getElementById('go-wa');if(a)window.open(a.href,'_blank','noopener');})();
 </script>{% endblock %}

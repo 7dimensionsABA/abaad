@@ -1862,3 +1862,30 @@ class DisciplineMeasureTests(Base):
         r = self.client.get(f"/children/{self.kid.pk}/assessment/new/?d=slp")
         self.assertContains(r, "النطق والأصوات")
         self.assertNotContains(r, "مجال سلوكي")
+
+
+class MailBackendTests(TestCase):
+    @override_settings(BREVO_API_KEY="k", DEFAULT_FROM_EMAIL="أبعاد <info@abadc.com.sa>", EMAIL_TIMEOUT=5)
+    def test_brevo_payload(self):
+        from unittest import mock
+        from django.core.mail import EmailMessage
+        from .mail_backends import BrevoBackend
+        captured = {}
+
+        class R:
+            status = 201
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def fake(req, timeout):
+            captured["data"] = req.data
+            captured["key"] = req.headers.get("Api-key")
+            return R()
+        with mock.patch("urllib.request.urlopen", fake):
+            n = BrevoBackend().send_messages([EmailMessage("موضوع", "نص", None, ["a@b.com"])])
+        import json
+        d = json.loads(captured["data"])
+        self.assertEqual(n, 1)
+        self.assertEqual(d["sender"], {"email": "info@abadc.com.sa", "name": "أبعاد"})
+        self.assertEqual(d["to"], [{"email": "a@b.com"}])
+        self.assertEqual(captured["key"], "k")
