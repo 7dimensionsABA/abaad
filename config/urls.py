@@ -24,6 +24,7 @@ urlpatterns = [
     path("staff/<int:uid>/reset-2fa/", sec.reset_user, name="staff_reset_2fa"),
     path("", v.home, name="home"),
     path("dashboard/", v.dashboard, name="dashboard"),
+    path("progress-watch/", v.progress_watch, name="progress_watch"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
     path("children/<int:pk>/", v.child_detail, name="child"),

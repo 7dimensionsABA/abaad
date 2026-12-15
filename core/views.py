@@ -698,7 +698,9 @@ def pref_save(request, pk):
         img = str(i.get("img") or "")
         if not (img.startswith("data:image/jpeg;base64,") or img.startswith("data:image/png;base64,")) or len(img) > 200_000:
             img = ""
-        items.append({"name": str(i["name"]).strip()[:60], "img": img})
+        if i.get("type") == "img" and not img:
+            continue  # مثير من نوع صورة بدون صورة صالحة
+        items.append({"type": "img" if img else "name", "name": str(i["name"]).strip()[:60], "img": img})
     if not 2 <= len(items) <= 12:
         return JsonResponse({"ok": False, "error": "من عنصرين إلى 12 عنصراً"}, status=400)
     n = len(items)
@@ -738,6 +740,13 @@ def ioa_delete(request, rid):
     audit(request, "ioa_delete", r.child)
     r.delete()
     return redirect(f"/children/{cid}/?tab=ioa")
+
+
+@requires(feature="charts")
+def progress_watch(request):
+    days = 14
+    w = S.progress_watch(visible_children(request).filter(is_active=True), days)
+    return render(request, "core/progress_watch.html", {"w": w, "days": days, "nav": "watch"})
 
 
 @requires("export", feature="export")

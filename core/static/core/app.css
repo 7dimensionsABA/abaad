@@ -193,3 +193,7 @@ details summary{cursor:pointer;font-weight:700}
 .cboard:fullscreen .ccard,.cboard.pseudo-full .ccard{font-size:24px;min-height:150px}
 .cmode{display:flex;gap:6px;align-items:center}
 .cmode button.on{background:var(--p);color:#fff;border-color:var(--p)}
+
+.prow2{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px;background:#fff}.prow2 input{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;background:#fff;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}.seg button.on{background:var(--p);color:#fff}
+.pcard .pn.sm{font-size:18px}
