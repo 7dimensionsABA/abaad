@@ -187,7 +187,7 @@ def plan_chart(plan):
     bd = behavior_daily(recs.filter(phase="baseline"), plan.measure)
     idd = behavior_daily(recs.filter(phase="intervention"), plan.measure)
     points = sorted([(d, 0, v) for d, v in bd] + [(d, 1, v) for d, v in idd])
-    base, inter = [v for _, _, v in bd], [v for _, _, v in idd]
+    base, inter = [v for _, v in bd], [v for _, v in idd]
     bm, im = mean(base), mean(inter)
     change = round((im - bm) * 100 / bm) if bm and im is not None else None
     first_int = next((i for i, (_, ph, _) in enumerate(points) if ph == 1), None)

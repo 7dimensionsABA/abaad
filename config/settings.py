@@ -133,3 +133,14 @@ AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
 REQUIRE_2FA_ROLES = [r.strip() for r in os.environ.get("REQUIRE_2FA_ROLES", "platform,center_admin,supervisor").split(",") if r.strip()]
 OTP_TOTP_ISSUER = "أبعاد"
 SESSION_COOKIE_HTTPONLY = True
+
+# طباعة الأخطاء في سجلات الخادم (Runtime logs) حتى يمكن تشخيصها في الإنتاج
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+        "core": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+}
