@@ -596,3 +596,16 @@ class ParentInviteTests(Base):
         self.login("other")
         self.assertEqual(self.client.post(f"/invites/{inv.pk}/send/", {"via": "link"}).status_code, 404)
         self.assertEqual(self.client.post(f"/children/{self.kid.pk}/parents/invite/", {"name": "x", "phone": "0550000000"}).status_code, 404)
+
+
+class SkillsBankSeedTests(TestCase):
+    def test_seed_is_idempotent_and_complete(self):
+        from django.core.management import call_command
+        from .management.commands.seed_skills import BANK
+        call_command("seed_skills", stdout=open("/dev/null", "w"))
+        call_command("seed_skills", stdout=open("/dev/null", "w"))  # لا يكرر عند كل نشر
+        self.assertEqual(SkillDomain.objects.filter(center=None).count(), len(BANK))
+        self.assertEqual(Skill.objects.filter(domain__center=None).count(), sum(len(v) for v in BANK.values()))
+        self.assertGreaterEqual(len(BANK), 20)
+        for d, skills in BANK.items():
+            self.assertEqual(len(skills), len(set(skills)), d)
