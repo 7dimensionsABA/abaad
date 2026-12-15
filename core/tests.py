@@ -596,3 +596,27 @@ class ParentInviteTests(Base):
         self.login("other")
         self.assertEqual(self.client.post(f"/invites/{inv.pk}/send/", {"via": "link"}).status_code, 404)
         self.assertEqual(self.client.post(f"/children/{self.kid.pk}/parents/invite/", {"name": "x", "phone": "0550000000"}).status_code, 404)
+
+
+class PreferenceTests(Base):
+    def test_paired_preference_scoring_and_save(self):
+        items = [{"name": "فقاعات", "icon": "🫧"}, {"name": "سيارة", "icon": "🚗"}, {"name": "كتاب", "icon": "📚"}]
+        trials = [[0, 1, 0], [2, 0, 0], [1, 2, 1]]
+        r = S.preference_results(items, trials)
+        self.assertEqual([(x["name"], x["pct"]) for x in r["rows"]], [("فقاعات", 100), ("سيارة", 50), ("كتاب", 0)])
+        self.assertEqual(r["rows"][0]["level"], "عالٍ")
+        self.login("th")
+        url = f"/api/children/{self.kid.pk}/preferences/"
+        res = self.client.post(url, json.dumps({"items": items, "trials": trials + [[0, 0, 0], [5, 1, 1]]}), content_type="application/json")
+        self.assertEqual(res.json()["top"], "فقاعات")
+        a = self.kid.preference_assessments.get()
+        self.assertEqual(len(a.trials), 3)  # المحاولات غير الصالحة تُستبعد
+        page = self.client.get(f"/children/{self.kid.pk}/?tab=prefs")
+        self.assertContains(page, "data-pref")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/preferences/new/").status_code, 200)
+
+    def test_preferences_need_assessment_feature(self):
+        self.c1.plan = "free"
+        self.c1.save()
+        self.login("th")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/preferences/new/").status_code, 402)

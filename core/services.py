@@ -230,6 +230,31 @@ def ioa_summary(records):
     return {"n": len(vals), "mean": mean(vals), "below": sum(1 for v in vals if v < 80)}
 
 
+# ---------------------------------------------------------------- تقييم التفضيلات (العرض الزوجي)
+def preference_results(items, trials):
+    """نسبة الاختيار لكل عنصر = مرات اختياره ÷ مرات عرضه × 100، مرتبة تنازلياً مع مستوى التفضيل."""
+    shown, chosen = [0] * len(items), [0] * len(items)
+    for t in trials:
+        if not isinstance(t, (list, tuple)) or len(t) != 3:
+            continue
+        a, b, c = t
+        if not (isinstance(a, int) and isinstance(b, int) and 0 <= a < len(items) and 0 <= b < len(items)):
+            continue
+        shown[a] += 1
+        shown[b] += 1
+        if c in (a, b):
+            chosen[c] += 1
+    out = []
+    for i, it in enumerate(items):
+        pct = round(chosen[i] * 100 / shown[i]) if shown[i] else 0
+        level = "عالٍ" if pct >= 80 else ("متوسط" if pct >= 50 else "منخفض")
+        out.append({"name": it.get("name", ""), "icon": it.get("icon", ""), "pct": pct, "chosen": chosen[i], "shown": shown[i], "level": level})
+    out.sort(key=lambda x: (-x["pct"], x["name"]))
+    no_choice = sum(1 for t in trials if isinstance(t, (list, tuple)) and len(t) == 3 and t[2] is None)
+    return {"rows": out, "trials": len(trials), "no_choice": no_choice,
+            "chart": {"labels": [(r["icon"] + " " + r["name"]).strip() for r in out], "values": [r["pct"] for r in out]}}
+
+
 # ---------------------------------------------------------------- تقرير الأسرة
 def family_summary(child, days=30):
     """ملخص بلغة بسيطة لولي الأمر عن آخر فترة: الإنجازات، الأهداف الحالية، السلوك، التوصيات."""

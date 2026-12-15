@@ -155,3 +155,11 @@ details summary{cursor:pointer;font-weight:700}
 .tboard:fullscreen .fsx,.tboard.pseudo-full .fsx,.ftboard:fullscreen .fsx,.ftboard.pseudo-full .fsx{display:block}
 .pseudo-full{position:fixed!important;inset:0;z-index:999;border-radius:0!important;margin:0!important;overflow:auto}
 @media(max-width:640px){.tslot{width:60px;height:60px;font-size:32px}.ftpic{font-size:72px;min-height:96px}.ftboard{grid-template-columns:1fr;}.ftarrow{transform:rotate(-90deg);justify-self:center}.pic{width:48px;height:48px;font-size:28px}}
+/* تقييم التفضيلات */
+.prow{margin-bottom:6px;flex-wrap:nowrap}.prow input{flex:1}.prow.sel input{border-color:var(--p)}
+.picon{width:44px;height:44px;border:1px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:26px;cursor:pointer;flex-shrink:0}
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
+.pcard{border:3px solid var(--line);border-radius:22px;background:#fff;padding:18px 10px;min-height:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
+.pcard:active{transform:scale(.96);border-color:var(--p);background:var(--p2)}
+.pcard .pi{font-size:90px;line-height:1}.pcard .pn{font-size:22px;font-weight:800}
+@media(max-width:640px){.pcard{min-height:160px}.pcard .pi{font-size:64px}}
