@@ -517,9 +517,6 @@ class ParentInvite(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
-    # نطاق الأطفال للأخصائي: كل أطفال المركز، أو أطفال محددون يُسند إليهم عند قبول الدعوة
-    all_children = models.BooleanField(default=False)
-    children = models.ManyToManyField("Child", blank=True, related_name="+")
 
     class Meta:
         ordering = ["-created_at"]
@@ -561,6 +558,9 @@ class StaffInvite(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # نطاق الأطفال للأخصائي: كل أطفال المركز، أو أطفال محددون يُسند إليهم عند قبول الدعوة
+    all_children = models.BooleanField(default=False)
+    children = models.ManyToManyField("Child", blank=True, related_name="+")
 
     class Meta:
         ordering = ["-created_at"]
