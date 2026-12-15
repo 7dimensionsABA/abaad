@@ -598,6 +598,65 @@ class ParentInviteTests(Base):
         self.assertEqual(self.client.post(f"/children/{self.kid.pk}/parents/invite/", {"name": "x", "phone": "0550000000"}).status_code, 404)
 
 
+class SkillsBankSeedTests(TestCase):
+    def test_seed_is_idempotent_and_complete(self):
+        from django.core.management import call_command
+        from .management.commands.seed_skills import BANK
+        call_command("seed_skills", stdout=open("/dev/null", "w"))
+        call_command("seed_skills", stdout=open("/dev/null", "w"))  # لا يكرر عند كل نشر
+        self.assertEqual(SkillDomain.objects.filter(center=None).count(), len(BANK))
+        self.assertEqual(Skill.objects.filter(domain__center=None).count(), sum(len(v) for v in BANK.values()))
+        self.assertGreaterEqual(len(BANK), 20)
+        for d, skills in BANK.items():
+            self.assertEqual(len(skills), len(set(skills)), d)
+
+
+class SkillAgeTests(Base):
+    def test_labels_and_below_age(self):
+        d = SkillDomain.objects.create(name="مجال")
+        s = Skill.objects.create(domain=d, name="مهارة", age_min_months=19, age_max_months=24)
+        self.assertEqual(s.age_label, "19–24 شهراً")
+        s.age_min_months, s.age_max_months = 36, 48
+        self.assertEqual(s.age_label, "3–4 سنوات")
+        self.assertTrue(s.below_age(60))
+        self.assertFalse(s.below_age(40))
+        self.assertFalse(s.below_age(None))
+
+    def test_every_bank_skill_has_an_age_entry(self):
+        from .management.commands.seed_skills import BANK
+        from .skill_ages import SKILL_AGES
+        names = {x for v in BANK.values() for x in v}
+        self.assertEqual(names, set(SKILL_AGES))
+        for n, a in SKILL_AGES.items():
+            if a is not None:
+                self.assertLess(a[0], a[1], n)
+
+    def test_seed_sets_ages_without_overwriting_edits(self):
+        from django.core.management import call_command
+        call_command("seed_skills", stdout=open("/dev/null", "w"))
+        s = Skill.objects.get(domain__center=None, name="يستخدم جملة من كلمتين")
+        self.assertEqual((s.age_min_months, s.age_max_months), (19, 24))
+        s.age_min_months, s.age_max_months = 20, 30
+        s.save()
+        call_command("seed_skills", stdout=open("/dev/null", "w"))
+        s.refresh_from_db()
+        self.assertEqual((s.age_min_months, s.age_max_months), (20, 30))
+
+    def test_assessment_marks_skills_below_child_age(self):
+        from datetime import date
+        from django.core.management import call_command
+        call_command("seed_skills", stdout=open("/dev/null", "w"))
+        self.kid.birth_date = date.today().replace(year=date.today().year - 4)
+        self.kid.save()
+        self.c1.plan = "pro"
+        self.c1.save()
+        self.login("sup")
+        r = self.client.get(f"/children/{self.kid.pk}/assessment/new/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "أقل من عمره")
+        self.assertGreater(r.context["below_todo"], 0)
+
+
 class PreferenceTests(Base):
     def test_paired_preference_scoring_and_save(self):
         items = [{"name": "فقاعات", "icon": "🫧"}, {"name": "سيارة", "icon": "🚗"}, {"name": "كتاب", "icon": "📚"}]
