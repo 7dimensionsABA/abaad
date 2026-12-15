@@ -9,7 +9,7 @@ TESTS = [("", "لم يُجرَ / غير معروف"), ("normal", "طبيعي"), 
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0009_comm_board"),
+        ("core", "0010_family_training"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

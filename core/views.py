@@ -1,5 +1,5 @@
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -17,13 +17,13 @@ from .access import audit, get_child, platform_required, require_perm, requires,
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (CHAINING, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
-                     IOARecord, MonthlyReport, PreferenceAssessment, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent)
+                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent)
 
 TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
-        ("prefs", "تقييم التفضيلات"), ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات")]
+        ("prefs", "تقييم التفضيلات"), ("family", "تدريب الأسرة"), ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات")]
 # ميزة الباقة التي يحتاجها كل قسم
-TAB_FEATURE = {"assessment": "assessment", "behavior": "behavior", "bip": "behavior", "reports": "reports", "ioa": "ioa", "prefs": "assessment"}
+TAB_FEATURE = {"assessment": "assessment", "behavior": "behavior", "bip": "behavior", "reports": "reports", "ioa": "ioa", "prefs": "assessment", "family": "parent_portal"}
 
 
 @login_required
@@ -105,6 +105,11 @@ def child_detail(request, pk):
         ctx["this_month"] = timezone.localdate().strftime("%Y-%m")
     elif tab == "ioa":
         ctx.update(_ioa_ctx(request, child))
+    elif tab == "family":
+        ctx["fam"] = S.family_metrics(child)
+        ctx["fam_goals_all"] = child.family_goals.filter(is_active=False)[:20]
+        ctx["plan_goals"] = child.goals.filter(status="active")
+        ctx["today"] = timezone.localdate()
     elif tab == "prefs":
         prefs = []
         for a in child.preference_assessments.select_related("created_by")[:20]:
@@ -385,6 +390,17 @@ def live_save(request, pk):
                 pass
             ev.save()
             n_comm += 1
+        fam = data.get("family") if isinstance(data.get("family"), dict) else None
+        if fam and P.has_feature(request.center, "parent_portal") and fam.get("rated"):
+            def score(k):
+                try:
+                    return min(5, max(1, int(fam.get(k))))
+                except (TypeError, ValueError):
+                    return 3
+            FamilyEngagement.objects.update_or_create(session=sess, defaults={
+                "child": child, "date": timezone.localtime(sess.started_at).date(), "attended": bool(fam.get("attended")),
+                "participation": score("participation"), "homework": score("homework"),
+                "notes": str(fam.get("notes") or "")[:500], "recorded_by": request.user})
     audit(request, action, child, f"{n} blocks, {n_comm} board taps")
     return JsonResponse({"ok": True, "session": sess.pk, "blocks": n, "comm": n_comm})
 
@@ -678,6 +694,57 @@ def ioa_save(request, pk):
     return redirect(f"/children/{child.pk}/?tab=ioa")
 
 
+# ---------------------------------------------------------------- تدريب الأسرة
+@require_POST
+@requires("goals_manage", feature="parent_portal")
+def family_goal_save(request, pk):
+    child = get_child(request, pk)
+    act = request.POST.get("action", "add")
+    if act == "add":
+        title = (request.POST.get("title") or "").strip()[:300]
+        if not title:
+            messages.error(request, "اكتب الهدف المنزلي")
+            return redirect(f"/children/{child.pk}/?tab=family")
+        try:
+            target = min(21, max(1, int(request.POST.get("target_per_week") or 5)))
+        except ValueError:
+            target = 5
+        fg = FamilyGoal.objects.create(child=child, title=title, how_to=(request.POST.get("how_to") or "")[:3000], target_per_week=target,
+                                       goal=child.goals.filter(pk=request.POST.get("goal") or 0).first(), created_by=request.user)
+        audit(request, "family_goal_add", child, fg.title)
+        messages.success(request, "✓ أُسند الهدف للأسرة، ويظهر الآن في بوابة ولي الأمر")
+    else:
+        fg = get_object_or_404(child.family_goals, pk=request.POST.get("fg"))
+        if act == "toggle":
+            fg.is_active = not fg.is_active
+            fg.save(update_fields=["is_active"])
+        elif act == "delete":
+            fg.delete()
+        audit(request, "family_goal_" + act, child, fg.title)
+    return redirect(f"/children/{child.pk}/?tab=family")
+
+
+@require_POST
+@requires("sessions_record", feature="parent_portal")
+def family_engagement_save(request, pk):
+    child = get_child(request, pk)
+
+    def score(k):
+        try:
+            return min(5, max(1, int(request.POST.get(k))))
+        except (TypeError, ValueError):
+            return 3
+    try:
+        d = datetime.strptime(request.POST.get("date"), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        d = timezone.localdate()
+    FamilyEngagement.objects.create(child=child, date=d, attended=bool(request.POST.get("attended")), participation=score("participation"),
+                                    homework=score("homework"), notes=(request.POST.get("notes") or "")[:500], recorded_by=request.user)
+    audit(request, "family_engagement", child)
+    messages.success(request, "✓ حُفظ تقييم تفاعل الأسرة")
+    return redirect(f"/children/{child.pk}/?tab=family")
+
+
 @requires("sessions_record", feature="assessment")
 def pref_new(request, pk):
     child = get_child(request, pk)
@@ -898,9 +965,26 @@ def parent_child(request, pk):
     goals = [{"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g)} for g in child.goals.exclude(status="paused")]
     reports = child.monthly_reports.filter(status="approved")
     notes = child.child_notes.filter(visible_to_parent=True)
+    week = timezone.localdate() - timedelta(days=6)
+    fam_goals = [{"fg": fg, "week": fg.practices.filter(date__gte=week).count(), "recent": list(fg.practices.all()[:3])}
+                 for fg in child.family_goals.filter(is_active=True)] if P.has_feature(child.center, "parent_portal") else []
     return render(request, "core/parent_child.html", {"child": child, "goals": goals, "reports": reports, "notes": notes,
+                                                      "fam_goals": fam_goals,
                                                       "charts_on": P.has_feature(child.center, "charts"),
                                                       "family_on": P.has_feature(child.center, "family_report")})
+
+
+@require_POST
+@login_required
+def parent_practice(request, pk):
+    child = get_object_or_404(request.user.parent_children, pk=pk)
+    if not P.has_feature(child.center, "parent_portal"):
+        raise PermissionDenied
+    fg = get_object_or_404(child.family_goals, pk=request.POST.get("fg"), is_active=True)
+    result = request.POST.get("result") if request.POST.get("result") in dict(FamilyPractice.RESULTS) else "ind"
+    FamilyPractice.objects.create(family_goal=fg, result=result, notes=(request.POST.get("notes") or "")[:500], recorded_by=request.user)
+    messages.success(request, "✓ سُجّلت الممارسة، شكراً لكم")
+    return redirect(f"/parent/child/{child.pk}/#fam")
 
 
 @login_required

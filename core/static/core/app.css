@@ -200,3 +200,8 @@ details summary{cursor:pointer;font-weight:700}
 .g5{grid-template-columns:repeat(5,1fr)}
 .wk{margin-bottom:16px}.wk .kpi{color:inherit;display:block}.wk .kpi:hover{outline:2px solid var(--p)}
 @media(max-width:900px){.g5{grid-template-columns:1fr 1fr}}
+/* تدريب الأسرة */
+.famrate{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}
+.stars{display:flex;gap:4px}.stars button{font-size:30px;line-height:1;background:none;border:0;color:#d5dde5;cursor:pointer;padding:2px;touch-action:manipulation}.stars button.on{color:#e0a800}
+.famrec .btn{flex:1;justify-content:center;padding:12px}.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.kpi small{font-size:14px;color:var(--mut)}
