@@ -205,7 +205,7 @@ def _skills_ctx(child):
     unknown_skills = []
     if latest:
         have = set(child.goals.values_list("skill_id", flat=True))
-        unknown_skills = [i.skill for i in latest.items.filter(status="unknown").select_related("skill") if i.skill_id not in have]
+        unknown_skills = [i.skill for i in latest.items.filter(status="unknown").select_related("skill__domain") if i.skill_id not in have]
         months = child.age_months
         for sk in unknown_skills:
             sk.below = sk.below_age(months)
