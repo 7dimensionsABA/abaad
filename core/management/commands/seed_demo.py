@@ -23,7 +23,7 @@ class Command(BaseCommand):
         random.seed(7)
         call_command("seed_skills")
         pw = password or secrets.token_urlsafe(9)
-        c, _ = Center.objects.get_or_create(name="مركز تجريبي — أبعاد", defaults={"city": "الرياض", "phones": "0500000000", "rights_text": "جميع الحقوق محفوظة — مركز تجريبي", "plan": "pro"})
+        c, _ = Center.objects.get_or_create(name="مركز تجريبي — أبعاد", defaults={"city": "الرياض", "phones": "0500000000", "rights_text": "جميع الحقوق محفوظة — مركز تجريبي", "plan": "center"})
 
         def user(username, role, name, center=c, su=False):
             u, created = User.objects.get_or_create(username=username, defaults={"role": role, "display_name": name, "center": center})

@@ -5,7 +5,9 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from . import services as S
-from .models import BehaviorPlan, BehaviorRecord, Center, Child, Goal, MonthlyReport, Skill, SkillDomain, TrialRecord, User
+from . import permissions as P
+from .models import (BehaviorPlan, BehaviorRecord, Branch, Center, Child, Goal, IOARecord, MonthlyReport, Skill, SkillDomain, Target,
+                     TrialRecord, User)
 
 PW = "Test-Pass-12345"
 
@@ -253,10 +255,11 @@ class PlanAndRoleTests(Base):
     def post_session(self):
         return self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps({"blocks": [{"goal": self.goal.pk, "phase": "training", "seq": ["+"]}]}), content_type="application/json")
 
-    def test_individual_plan_limits_and_self_approval(self):
-        self.c1.plan = "individual"
+    def test_pro_plan_limits_and_self_approval(self):
+        self.c1.plan = "pro"
         self.c1.save()
         admin = User.objects.create_user("solo", password=PW, role="center_admin", center=self.c1)
+        User.objects.create_user("th3", password=PW, role="therapist", center=self.c1)  # 5 حسابات = حد المحترف
         self.kid.therapists.add(admin)
         self.login("solo")
         # لا لوحة مركز ولا سجل عمليات في هذه الباقة
@@ -274,10 +277,9 @@ class PlanAndRoleTests(Base):
         self.assertEqual(MonthlyReport.objects.get().status, "approved")
 
     def test_children_limit_from_plan(self):
-        self.c1.plan = "individual"
+        self.c1.plan = "free"
         self.c1.save()
-        for i in range(11):
-            Child.objects.create(center=self.c1, name=f"ط{i}")
+        Child.objects.create(center=self.c1, name="ط2")  # انطلاقة: طفلان فقط
         self.login("sup")
         self.client.post("/children/new/", {"name": "زائد"})
         self.assertFalse(Child.objects.filter(name="زائد").exists())
@@ -295,13 +297,13 @@ class PlanAndRoleTests(Base):
         self.assertEqual(r.status_code, 402)
         self.assertNotContains(self.client.get(f"/children/{self.kid.pk}/"), "تسجيل وتقييم المشاكل السلوكية")
 
-    def test_custom_roles_only_in_pro(self):
+    def test_custom_roles_only_in_center_plan(self):
         admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
-        self.c1.plan = "center"
+        self.c1.plan = "pro"
         self.c1.save()
         self.login("adm")
         self.assertEqual(self.client.post("/permissions/", {"therapist:export": "on"}).status_code, 402)
-        self.c1.plan = "pro"
+        self.c1.plan = "center"
         self.c1.save()
         # إزالة صلاحية التسجيل من الأخصائي ومنحه رؤية كل الأطفال
         self.client.post("/permissions/", {"therapist:children_view_all": "on", "therapist:assessment_edit": "on", "therapist:settings_manage": "on"})
@@ -374,3 +376,94 @@ class SecurityTests(TestCase):
         r = self.client.post("/2fa/verify/", {"code": code, "next": "/children/"})
         self.assertRedirects(r, "/children/", fetch_redirect_response=False)
         self.assertFalse(StaticToken.objects.filter(token=code, device__user=self.sup).exists())  # يُستخدم مرة واحدة
+
+
+class PricingTests(TestCase):
+    def test_yearly_totals(self):
+        self.assertEqual(P.yearly_total("pro", 3), 597)
+        self.assertEqual(P.yearly_total("pro", 12), 1490)  # سقف الأخصائي المستقل
+        self.assertEqual(P.yearly_total("pro", 20), 3980)  # فوق 15 طفلاً لا ينطبق السقف
+        self.assertEqual(P.yearly_total("center", 5), 15 * 179)  # الحد الأدنى 15 طفلاً
+        self.assertEqual(P.yearly_total("center", 40), 40 * 159)
+        self.assertEqual(P.yearly_total("center", 100), 100 * 139)
+
+
+class NewFeatureTests(Base):
+    def test_free_plan_hides_charts_and_assessment(self):
+        self.c1.plan = "free"
+        self.c1.save()
+        self.login("sup")
+        r = self.client.get(f"/children/{self.kid.pk}/")
+        self.assertNotContains(r, "charts-all")
+        self.assertNotContains(r, "?tab=assessment")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/assessment/new/").status_code, 402)
+
+    def test_task_analysis_goal_and_session(self):
+        self.login("sup")
+        self.client.post(f"/children/{self.kid.pk}/goals/new/", {"title": "غسل اليدين", "kind": "ta", "chaining": "forward",
+                                                                 "targets": "يفتح الماء\nيبلل يديه\nيضع الصابون\nيشطف"})
+        g = Goal.objects.get(title="غسل اليدين")
+        self.assertEqual((g.kind, g.chaining, g.targets.count()), ("ta", "forward", 4))
+        r = self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps(
+            {"blocks": [{"goal": g.pk, "phase": "training", "seq": ["+", "P+", "+", "-"], "target": g.targets.first().pk}]}),
+            content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        rec = TrialRecord.objects.get(goal=g)
+        self.assertIsNone(rec.target)  # تحليل المهمة يُسجَّل كسلسلة كاملة
+        self.assertEqual((rec.correct, rec.prompted_correct, rec.incorrect, rec.pct), (2, 1, 1, 50.0))
+
+    def test_task_analysis_needs_steps(self):
+        self.login("sup")
+        self.client.post(f"/children/{self.kid.pk}/goals/new/", {"title": "مهمة", "kind": "ta", "targets": "خطوة واحدة"})
+        self.assertFalse(Goal.objects.filter(title="مهمة").exists())
+
+    def test_latency_and_whole_interval(self):
+        self.login("th")
+        url = f"/api/children/{self.kid.pk}/behavior/"
+        self.client.post(url, json.dumps({"behavior": "الاستجابة للتعليمات", "measure": "lat", "latencies": [4, 6, 8]}), content_type="application/json")
+        r = BehaviorRecord.objects.get(measure="lat")
+        self.assertEqual((r.value, r.intervals_total), (6.0, 3))
+        self.client.post(url, json.dumps({"behavior": "رفرفة", "measure": "wint", "int_total": 10, "int_yes": 3}), content_type="application/json")
+        self.assertEqual(BehaviorRecord.objects.get(measure="wint").value, 30.0)
+        self.assertEqual(S.behavior_daily(BehaviorRecord.objects.filter(measure="lat"), "lat")[0][1], 6.0)
+
+    def test_ioa(self):
+        self.assertEqual(S.compute_ioa("trial", "+ + - +", "+ - - +"), 75.0)
+        self.assertEqual(S.compute_ioa("total", primary_value=8, secondary_value=10), 80.0)
+        with self.assertRaises(ValueError):
+            S.compute_ioa("trial", "+ +", "+")
+        self.login("th")
+        self.client.post(f"/children/{self.kid.pk}/ioa/", {"kind": "trial", "goal": self.goal.pk, "secondary": self.sup.pk,
+                                                           "primary_data": "+ + - +", "secondary_data": "+ + - +"})
+        self.assertEqual(IOARecord.objects.get().agreement, 100.0)
+
+    def test_ioa_blocked_in_free_plan(self):
+        self.c1.plan = "free"
+        self.c1.save()
+        self.login("th")
+        r = self.client.post(f"/children/{self.kid.pk}/ioa/", {"kind": "total", "behavior": "ضرب", "secondary_name": "س",
+                                                               "primary_value": 1, "secondary_value": 1})
+        self.assertEqual(r.status_code, 402)
+
+    def test_family_report_for_staff_and_parent(self):
+        self.login("sup")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/family-report/").status_code, 200)
+        self.client.logout()
+        self.login("par")
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid.pk}/family-report/").status_code, 200)
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid2.pk}/family-report/").status_code, 404)
+
+    def test_branch_limits_visibility(self):
+        self.c1.plan = "center"
+        self.c1.save()
+        b1 = Branch.objects.create(center=self.c1, name="الرياض")
+        b2 = Branch.objects.create(center=self.c1, name="جدة")
+        self.kid.branch = b1
+        self.kid.save()
+        self.sup.branch = b2
+        self.sup.save()
+        self.login("sup")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 404)
+        self.sup.branch = b1
+        self.sup.save()
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)

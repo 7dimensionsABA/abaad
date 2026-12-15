@@ -1,7 +1,8 @@
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 
-from .models import BehaviorPlan, Center, Child, IEP, Skill, SkillDomain, User
+from . import permissions as P
+from .models import BehaviorPlan, Branch, Center, Child, IEP, Skill, SkillDomain, User
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 
@@ -9,7 +10,7 @@ DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 class ChildForm(forms.ModelForm):
     class Meta:
         model = Child
-        fields = ["name", "code", "birth_date", "gender", "diagnosis", "school", "guardian_name", "guardian_phone", "therapists", "parents", "notes", "is_active"]
+        fields = ["name", "code", "birth_date", "gender", "diagnosis", "school", "guardian_name", "guardian_phone", "branch", "therapists", "parents", "notes", "is_active"]
         widgets = {"birth_date": DATE, "therapists": forms.CheckboxSelectMultiple, "parents": forms.CheckboxSelectMultiple, "notes": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *a, center=None, **kw):
@@ -18,6 +19,10 @@ class ChildForm(forms.ModelForm):
         self.fields["parents"].queryset = User.objects.filter(center=center, role="parent")
         self.fields["therapists"].help_text = "الأخصائي يرى فقط الأطفال المسندين له"
         self.fields["parents"].help_text = "حسابات أولياء الأمور التي تطّلع على تقدم الطفل"
+        if center is not None and P.has_feature(center, "multi_branch"):
+            self.fields["branch"].queryset = Branch.objects.filter(center=center)
+        else:
+            self.fields.pop("branch")
 
 
 class IEPForm(forms.ModelForm):
@@ -86,10 +91,15 @@ class StaffForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["username", "display_name", "email", "phone", "role", "is_active"]
+        fields = ["username", "display_name", "email", "phone", "role", "branch", "is_active"]
 
-    def __init__(self, *a, allow_platform=False, **kw):
+    def __init__(self, *a, allow_platform=False, center=None, **kw):
         super().__init__(*a, **kw)
+        if center is not None and P.has_feature(center, "multi_branch"):
+            self.fields["branch"].queryset = Branch.objects.filter(center=center)
+            self.fields["branch"].help_text = "المشرف والأخصائي المرتبطان بفرع يريان أطفال فرعهما فقط. فارغ = كل الفروع"
+        else:
+            self.fields.pop("branch")
         if not allow_platform:
             self.fields["role"].choices = [c for c in User.ROLES if c[0] != "platform"]
         if not self.instance.pk:

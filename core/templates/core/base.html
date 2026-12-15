@@ -18,7 +18,7 @@
   {% if feat.center_dashboard and can.dashboard_view %}<a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}">لوحة المركز</a>{% endif %}
   <a href="{% url 'children' %}" class="{% if nav == 'children' %}on{% endif %}">الأطفال</a>
   {% if can.staff_manage %}<a href="{% url 'staff' %}" class="{% if nav == 'staff' %}on{% endif %}">الفريق والحسابات</a>{% endif %}
-  {% if can.skills_manage %}<a href="{% url 'skills_bank' %}" class="{% if nav == 'skills' %}on{% endif %}">بنك المهارات</a>{% endif %}
+  {% if can.skills_manage and feat.assessment %}<a href="{% url 'skills_bank' %}" class="{% if nav == 'skills' %}on{% endif %}">بنك المهارات</a>{% endif %}
   {% if can.settings_manage %}<a href="{% url 'permissions' %}" class="{% if nav == 'permissions' %}on{% endif %}">الصلاحيات والباقة</a>
   <a href="{% url 'settings' %}" class="{% if nav == 'settings' %}on{% endif %}">الإعدادات</a>{% endif %}
   {% if feat.audit and can.audit_view %}<a href="{% url 'audit' %}" class="{% if nav == 'audit' %}on{% endif %}">سجل العمليات</a>{% endif %}

@@ -108,3 +108,26 @@ details summary{cursor:pointer;font-weight:700}
   .print-only{display:block}
   body{background:#fff}
 }
+/* تحليل المهمة */
+.tastep{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:8px 0}
+.tastep .btn.on-c{background:var(--ok);border-color:var(--ok);color:#fff}
+.tastep .btn.on-pc{background:var(--warn);border-color:var(--warn);color:#fff}
+.tastep .btn.on-x{background:var(--bad);border-color:var(--bad);color:#fff}
+/* لوحة التعزيز الرمزي */
+.tboard{background:#fffdf5;border:2px dashed #e7c66b;border-radius:18px;padding:16px;text-align:center}
+.tboard:fullscreen{display:flex;flex-direction:column;justify-content:center;background:#fffdf5}
+.tfor{font-size:20px;font-weight:800;margin-bottom:10px;min-height:28px}
+.tslots{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.tslot{width:64px;height:64px;border-radius:50%;border:3px solid #e7c66b;display:flex;align-items:center;justify-content:center;font-size:34px;background:#fff}
+.tboard:fullscreen .tslot{width:110px;height:110px;font-size:60px}
+.tslot.on{background:#fff3c4;transform:scale(1.05)}
+.tdone{font-size:24px;font-weight:800;color:var(--ok);margin-top:12px}
+/* أولاً / ثم */
+.ftboard{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ftboard:fullscreen{background:#fff;padding:30px;align-content:center}
+.ftcol{border:3px solid var(--line);border-radius:18px;padding:16px;text-align:center;background:#fff}
+.fth{font-size:22px;font-weight:800;color:var(--mut)}
+.ftv{font-size:34px;font-weight:800;margin-top:10px;min-height:50px}
+.ftboard:fullscreen .ftv{font-size:64px}
+.ftcol.done{opacity:.45;text-decoration:line-through}
+.ftcol.now{border-color:var(--ok);background:#e3f5ea}

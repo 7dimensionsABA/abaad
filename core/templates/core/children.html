@@ -2,10 +2,10 @@
 {% block content %}
 <div class="row sb"><h1>الأطفال</h1>{% if can.children_manage %}<a class="btn pri" href="{% url 'child_new' %}">+ إضافة طفل</a>{% endif %}</div>
 <div class="card">
-  <form class="row" method="get"><input name="q" value="{{ q }}" placeholder="ابحث بالاسم أو الرقم" style="max-width:320px"><label style="font-weight:500"><input type="checkbox" name="all" value="1" {% if request.GET.all %}checked{% endif %}>إظهار غير النشطين</label><button class="btn">بحث</button></form>
-  <table class="t" style="margin-top:10px"><tr><th>الطفل</th><th>الرقم</th><th>العمر</th><th>التشخيص</th><th>أهداف نشطة</th><th></th></tr>
-  {% for c in children %}<tr><td><a href="{% url 'child' c.pk %}"><b>{{ c.name }}</b></a>{% if not c.is_active %} <span class="tag">غير نشط</span>{% endif %}</td><td>{{ c.code }}</td><td>{{ c.age|default_if_none:"" }}</td><td>{{ c.diagnosis }}</td><td>{{ c.n_goals }}</td>
+  <form class="row" method="get"><input name="q" value="{{ q }}" placeholder="ابحث بالاسم أو الرقم" style="max-width:320px"><label style="font-weight:500"><input type="checkbox" name="all" value="1" {% if request.GET.all %}checked{% endif %}>إظهار غير النشطين</label>{% if branches %}<select name="branch" style="max-width:200px"><option value="">كل الفروع</option>{% for b in branches %}<option value="{{ b.pk }}" {% if br == b.pk|stringformat:"s" %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select>{% endif %}<button class="btn">بحث</button></form>
+  <table class="t" style="margin-top:10px"><tr><th>الطفل</th><th>الرقم</th><th>العمر</th><th>التشخيص</th>{% if branches %}<th>الفرع</th>{% endif %}<th>أهداف نشطة</th><th></th></tr>
+  {% for c in children %}<tr><td><a href="{% url 'child' c.pk %}"><b>{{ c.name }}</b></a>{% if not c.is_active %} <span class="tag">غير نشط</span>{% endif %}</td><td>{{ c.code }}</td><td>{{ c.age|default_if_none:"" }}</td><td>{{ c.diagnosis }}</td>{% if branches %}<td>{{ c.branch.name|default:"—" }}</td>{% endif %}<td>{{ c.n_goals }}</td>
   <td class="row"><a class="btn sm" href="{% url 'child' c.pk %}">فتح</a>{% if feat.live_session and can.sessions_record %}<a class="btn sm pri" href="{% url 'live' c.pk %}">بدء جلسة</a>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="6" class="mut">لا يوجد أطفال{% if user.role == 'therapist' %} مسندون لك{% endif %}.</td></tr>{% endfor %}</table>
+  {% empty %}<tr><td colspan="7" class="mut">لا يوجد أطفال{% if user.role == 'therapist' %} مسندون لك{% endif %}.</td></tr>{% endfor %}</table>
 </div>
 {% endblock %}

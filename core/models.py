@@ -12,7 +12,13 @@ from django.utils import timezone
 from .permissions import PLAN_CHOICES
 
 PHASES = [("baseline", "خط الأساس"), ("training", "التدريب"), ("maintenance", "المحافظة")]
-MEASURES = [("freq", "التكرار"), ("dur", "المدة"), ("int", "الفواصل الزمنية"), ("abc", "ABC")]
+MEASURES = [("freq", "التكرار"), ("dur", "المدة"), ("lat", "الكمون"), ("int", "الفواصل الجزئية"), ("wint", "الفواصل الكلية"),
+            ("mts", "العيّنة اللحظية"), ("abc", "ABC")]
+# طرق القياس المبنية على الفواصل: القيمة = نسبة الفواصل التي سُجل فيها السلوك
+INTERVAL_MEASURES = ("int", "wint", "mts")
+GOAL_KINDS = [("dtt", "محاولات منفصلة"), ("ta", "تحليل مهمة")]
+CHAINING = [("total", "تسلسل كلي"), ("forward", "تسلسل أمامي"), ("backward", "تسلسل خلفي")]
+IOA_KINDS = [("trial", "محاولة بمحاولة"), ("interval", "فاصل بفاصل"), ("total", "العدد الكلي"), ("duration", "المدة")]
 BEHAVIOR_PHASES = [("baseline", "قبل التدخل"), ("intervention", "بعد التدخل")]
 FUNCTIONS = [("att", "الانتباه"), ("esc", "الهروب/التجنب"), ("tan", "الحصول على شيء ملموس"), ("sen", "حسي/آلي")]
 
@@ -44,6 +50,20 @@ class Center(models.Model):
         return self.is_active and (self.subscription_ends is None or self.subscription_ends >= date.today())
 
 
+class Branch(models.Model):
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="branches", verbose_name="المركز")
+    name = models.CharField("اسم الفرع", max_length=150)
+    city = models.CharField("المدينة", max_length=100, blank=True)
+
+    class Meta:
+        verbose_name = "فرع"
+        verbose_name_plural = "الفروع"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class User(AbstractUser):
     ROLES = [
         ("platform", "مدير المنصة"),
@@ -56,6 +76,8 @@ class User(AbstractUser):
     role = models.CharField("الدور", max_length=20, choices=ROLES, default="therapist")
     display_name = models.CharField("الاسم الظاهر", max_length=150, blank=True)
     phone = models.CharField("الجوال", max_length=30, blank=True)
+    branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.SET_NULL, related_name="users", verbose_name="الفرع",
+                               help_text="فارغ = كل الفروع")
 
     class Meta:
         verbose_name = "مستخدم"
@@ -95,6 +117,7 @@ class Child(models.Model):
     school = models.CharField("المدرسة/الجهة", max_length=200, blank=True)
     guardian_name = models.CharField("اسم ولي الأمر", max_length=150, blank=True)
     guardian_phone = models.CharField("جوال ولي الأمر", max_length=30, blank=True)
+    branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.SET_NULL, related_name="children", verbose_name="الفرع")
     notes = models.TextField("ملاحظات", blank=True)
     therapists = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="assigned_children", verbose_name="الأخصائيون")
     parents = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="parent_children", verbose_name="أولياء الأمور (حسابات)")
@@ -188,6 +211,8 @@ class Goal(models.Model):
     iep = models.ForeignKey(IEP, null=True, blank=True, on_delete=models.SET_NULL, related_name="goals")
     skill = models.ForeignKey(Skill, null=True, blank=True, on_delete=models.SET_NULL)
     title = models.CharField("نص الهدف", max_length=500)
+    kind = models.CharField("نوع الهدف", max_length=5, choices=GOAL_KINDS, default="dtt")
+    chaining = models.CharField("طريقة التسلسل", max_length=10, choices=CHAINING, default="total", blank=True)
     mastery_pct = models.PositiveIntegerField("نسبة الإتقان %", default=80)
     mastery_sessions = models.PositiveIntegerField("عدد الجلسات المتتالية", default=3)
     phase = models.CharField("المرحلة الحالية", max_length=12, choices=PHASES, default="baseline")
@@ -259,7 +284,7 @@ class BehaviorRecord(models.Model):
     behavior = models.CharField("السلوك", max_length=200)
     measure = models.CharField("نوع التسجيل", max_length=5, choices=MEASURES)
     phase = models.CharField("المرحلة", max_length=12, choices=BEHAVIOR_PHASES, default="baseline")
-    value = models.FloatField("القيمة", default=0, help_text="التكرار: عدد المرات / المدة: دقائق / الفواصل: نسبة % / ABC: 1")
+    value = models.FloatField("القيمة", default=0, help_text="التكرار: عدد المرات / المدة: دقائق / الكمون: متوسط الثواني / الفواصل والعيّنة: نسبة % / ABC: 1")
     observation_minutes = models.FloatField("زمن الملاحظة (دقيقة)", default=0)
     intervals_total = models.PositiveIntegerField(default=0)
     intervals_yes = models.PositiveIntegerField(default=0)
@@ -350,3 +375,33 @@ class AuditLog(models.Model):
         ordering = ["-at"]
         verbose_name = "سجل عملية"
         verbose_name_plural = "سجل العمليات"
+
+
+class IOARecord(models.Model):
+    """اتفاق المراقبين: مراقب ثانٍ يسجل نفس الجلسة، وتُحسب نسبة الاتفاق."""
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="ioa_records")
+    kind = models.CharField("طريقة الحساب", max_length=10, choices=IOA_KINDS, default="trial")
+    goal = models.ForeignKey(Goal, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="الهدف")
+    behavior = models.CharField("السلوك", max_length=200, blank=True)
+    date = models.DateField("التاريخ", default=date.today)
+    primary_observer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    secondary_observer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    secondary_name = models.CharField("اسم المراقب الثاني (من خارج النظام)", max_length=150, blank=True)
+    primary_data = models.CharField(max_length=1000, blank=True)
+    secondary_data = models.CharField(max_length=1000, blank=True)
+    primary_value = models.FloatField(null=True, blank=True)
+    secondary_value = models.FloatField(null=True, blank=True)
+    agreement = models.FloatField("نسبة الاتفاق %", default=0)
+    notes = models.TextField("ملاحظات", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+    @property
+    def subject(self):
+        return self.goal.title if self.goal_id and self.goal else self.behavior
+
+    @property
+    def secondary_label(self):
+        return self.secondary_observer.name if self.secondary_observer_id and self.secondary_observer else self.secondary_name

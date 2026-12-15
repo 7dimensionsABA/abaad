@@ -51,5 +51,11 @@ class AuditAdmin(admin.ModelAdmin):
         return False
 
 
-for model in [m.Goal, m.TrialRecord, m.BehaviorRecord, m.BehaviorPlan, m.MonthlyReport, m.Session, m.IEP]:
+@admin.register(m.Branch)
+class BranchAdmin(admin.ModelAdmin):
+    list_display = ["name", "center", "city"]
+    list_filter = ["center"]
+
+
+for model in [m.Goal, m.TrialRecord, m.BehaviorRecord, m.BehaviorPlan, m.MonthlyReport, m.Session, m.IEP, m.IOARecord]:
     admin.site.register(model)
