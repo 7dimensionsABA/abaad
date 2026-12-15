@@ -1669,6 +1669,8 @@ class BulkImportTests(Base):
 
     def test_staff_import_review_then_confirm(self):
         from .models import StaffInvite
+        self.c1.max_staff = 20
+        self.c1.save()
         self.login("adm")
         f = self.xlsx(["الاسم *", "البريد الإلكتروني", "الجوال", "الدور"], [
             ["نورة", "noura@example.com", "", "مشرف"],
