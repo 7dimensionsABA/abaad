@@ -7,14 +7,29 @@
   <div class="kpi"><b style="font-size:18px">{{ a.date|date:"Y-m-d" }}</b><span>بواسطة {{ a.assessor.name|default:"-" }}</span></div>
   <div class="kpi"><b style="font-size:18px">{{ a.next_date|date:"Y-m-d"|default:"-" }}</b><span>التقييم القادم</span></div>
 </div>
-<p class="help">المستوى: 90% فأكثر متقن، 75–89% كفء، أقل من 75% يحتاج خطة تطوير. النسبة = مجموع الدرجات ÷ (3 × عدد البنود الملاحَظة).</p>
-{% for g, items in groups %}<div class="card"><h2>{{ g }}</h2><table class="t">
-{% for k, t, v, pv in items %}<tr><td>{{ t }}</td><td style="white-space:nowrap">{% if v == 3 %}<span class="tag ok">متقن</span>{% elif v == 2 %}<span class="tag p">يؤديه مع ملاحظات</span>{% elif v == 1 %}<span class="tag bad">يحتاج تدريباً</span>{% else %}<span class="mut">لم يُلاحظ</span>{% endif %}
-{% if pv is not None and v and pv and v != pv %}<span class="mut">{% if v > pv %}↑{% else %}↓{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table></div>{% endfor %}
+<p class="help">المستوى: {{ fw.high }}% فأكثر متقن، {{ fw.mid }}% فأكثر كفء، وأقل من ذلك يحتاج خطة تطوير. النسبة = مجموع الدرجات ÷ (أعلى درجة × عدد البنود الملاحَظة).</p>
+<div class="grid g2">
+<div class="card"><h2>المجالات{% if prev %} مقارنة بالتقييم السابق{% endif %}</h2><div class="chartbox" style="height:280px"><canvas id="c-dom"></canvas></div></div>
+<div class="card"><h2>تطور النتيجة عبر التقييمات</h2><div class="chartbox" style="height:280px"><canvas id="c-hist"></canvas></div></div>
+</div>
+{{ chart|json_script:"comp-data" }}
+{% for g, rows in groups %}<div class="card"><h2>{{ g }}</h2><table class="t">
+{% for r in rows %}<tr><td>{{ r.t }}</td><td style="white-space:nowrap">{% if r.v %}<span class="tag {{ r.tag }}">{{ r.label }}</span>{% else %}<span class="mut">{{ r.label }}</span>{% endif %} <span class="mut">{{ r.trend }}</span></td></tr>{% endfor %}</table></div>{% endfor %}
 <div class="grid g2"><div class="card"><h2>نقاط القوة</h2><p>{{ a.strengths|linebreaksbr|default:"-" }}</p></div>
 <div class="card"><h2>جوانب التطوير والخطة</h2><p>{{ a.needs|linebreaksbr|default:"-" }}</p></div></div>
 <div class="card"><h2>اطلاع الأخصائي</h2>
 {% if a.acknowledged_at %}<p><span class="tag ok">✓ اطّلع {{ a.acknowledged_at|date:"Y-m-d H:i" }}</span></p>{% if a.staff_comment %}<p>{{ a.staff_comment|linebreaksbr }}</p>{% endif %}
 {% elif is_staff %}<form method="post">{% csrf_token %}<p><label>تعليقك (اختياري)</label><textarea name="comment" rows="2"></textarea></p><button class="btn pri">اطّلعت على التقييم</button></form>
 {% else %}<p class="mut">لم يطّلع الأخصائي بعد.</p>{% endif %}</div>
+<script>
+(function(){if(!window.Chart)return;var d=JSON.parse(document.getElementById('comp-data').textContent);
+var ds=[{label:'هذا التقييم',data:d.now,backgroundColor:'#1f7a6d',borderRadius:6}];
+if(d.prev.some(function(x){return x!==null}))ds.push({label:'السابق',data:d.prev,backgroundColor:'#c9d6d3',borderRadius:6});
+new Chart(document.getElementById('c-dom'),{type:'bar',data:{labels:d.domains,datasets:ds},options:{indexAxis:'y',animation:false,maintainAspectRatio:false,
+ plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:function(c){return c.dataset.label+': '+(c.raw===null?'—':c.raw+'%')}}}},scales:{x:{min:0,max:100,ticks:{callback:function(v){return v+'%'}}}}}});
+var lines={id:'lines',afterDatasetsDraw:function(ch){var y=ch.scales.y,a=ch.chartArea,cx=ch.ctx;[[d.high,'#1f7a6d'],[d.mid,'#d99a1e']].forEach(function(p){var py=y.getPixelForValue(p[0]);cx.save();cx.setLineDash([5,4]);cx.strokeStyle=p[1];cx.beginPath();cx.moveTo(a.left,py);cx.lineTo(a.right,py);cx.stroke();cx.restore();});}};
+new Chart(document.getElementById('c-hist'),{type:'line',data:{labels:d.hist_labels,datasets:[{label:'النتيجة %',data:d.hist,borderColor:'#1f7a6d',backgroundColor:'#1f7a6d',tension:0,pointRadius:5}]},
+ options:{animation:false,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,ticks:{callback:function(v){return v+'%'}}}}},plugins:[lines]});
+})();
+</script>
 {% endblock %}

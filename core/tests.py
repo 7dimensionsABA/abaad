@@ -988,3 +988,40 @@ class CompetencyTests(Base):
         a.refresh_from_db()
         self.assertIsNotNone(a.acknowledged_at)
         self.assertTrue(Notification.objects.filter(user=self.sup).exists())
+
+
+class CompetencyFrameworkTests(Base):
+    def test_custom_items_and_levels_keep_old_assessments(self):
+        from .models import CompetencyAssessment
+        self.login("sup")
+        self.client.post(f"/supervision/competency/{self.th.pk}/new/", {"m1": "3", "m2": "1"})
+        old = CompetencyAssessment.objects.get()
+        first_text = S.COMPETENCIES[0][1][0][1]
+        # مركز يغيّر البنود إلى مجالين ودرجات من 1 إلى 4
+        r = self.client.post("/supervision/competency/settings/", {
+            "dname": ["القياس", "التواصل", ""], "ditems": [first_text + "\nبند قياس جديد", "يشرح للأسرة الواجب المنزلي", ""],
+            "lval": ["4", "3", "2", "1", "0", ""], "llabel": ["ممتاز", "جيد", "مقبول", "ضعيف", "لم يُلاحظ", ""], "high": "85", "mid": "70"})
+        self.assertRedirects(r, "/supervision/competency/settings/", fetch_redirect_response=False)
+        fw = S.center_framework(self.c1)
+        self.assertEqual(len(fw["domains"]), 2)
+        self.assertEqual(fw["domains"][0]["items"][0]["k"], "m1")  # البند الذي لم يتغير نصه يحتفظ بمفتاحه
+        self.assertEqual(S.fw_max(fw), 4)
+        page = self.client.get(f"/supervision/competency/{self.th.pk}/new/")
+        self.assertContains(page, "ممتاز")
+        self.assertContains(page, "يشرح للأسرة الواجب المنزلي")
+        keys = S.fw_items(fw)
+        new_key = [k for k, t in keys.items() if t == "يشرح للأسرة الواجب المنزلي"][0]
+        self.client.post(f"/supervision/competency/{self.th.pk}/new/", {"m1": "4", new_key: "2", "date": "2026-12-20"})
+        a = CompetencyAssessment.objects.exclude(pk=old.pk).get()
+        self.assertEqual(a.pct, round(6 * 100 / 8, 1))
+        self.assertEqual(S.competency_level(a.pct, a.framework), ("كفء", "p"))
+        det = self.client.get(f"/competency/{a.pk}/")
+        self.assertContains(det, "comp-data")
+        self.assertContains(det, "↑")  # m1 تحسن من 3 إلى 4
+        # التقييم القديم يبقى ببنوده الافتراضية
+        self.assertContains(self.client.get(f"/competency/{old.pk}/"), S.COMPETENCIES[4][1][0][1])
+        self.assertContains(self.client.get("/supervision/competency/"), "team-data")
+        self.client.post("/supervision/competency/settings/", {"action": "reset"})
+        self.assertEqual(len(S.center_framework(self.c1)["domains"]), 5)
+        bad = self.client.post("/supervision/competency/settings/", {"dname": ["x"], "ditems": ["y"], "lval": ["0"], "llabel": ["لا"]})
+        self.assertEqual(bad.status_code, 200)

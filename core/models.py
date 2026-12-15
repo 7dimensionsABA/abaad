@@ -705,6 +705,7 @@ class CompetencyAssessment(models.Model):
     assessor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+", verbose_name="المقيّم")
     date = models.DateField("تاريخ التقييم", default=date.today)
     scores = models.JSONField("الدرجات", default=dict)
+    framework = models.JSONField("البنود والدرجات وقت التقييم", default=dict, blank=True)
     pct = models.FloatField("النسبة %", default=0)
     strengths = models.TextField("نقاط القوة", blank=True)
     needs = models.TextField("جوانب التطوير والخطة", blank=True)
@@ -726,3 +727,11 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class CompetencyFramework(models.Model):
+    """بنود تقييم الكفاءة ودرجاتها الخاصة بالمركز. بدونها تُستخدم البنود الافتراضية."""
+    center = models.OneToOneField(Center, on_delete=models.CASCADE, related_name="competency_framework")
+    data = models.JSONField(default=dict)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)

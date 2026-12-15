@@ -32,6 +32,7 @@ urlpatterns = [
     path("supervision/maintenance/", vs.maintenance, name="maintenance"),
     path("goals/<int:gid>/probe/", vs.probe_save, name="probe_save"),
     path("supervision/competency/", vs.competency_list, name="competency_list"),
+    path("supervision/competency/settings/", vs.competency_settings, name="competency_settings"),
     path("supervision/competency/<int:uid>/new/", vs.competency_new, name="competency_new"),
     path("competency/<int:aid>/", vs.competency_detail, name="competency_detail"),
     path("my/competency/", vs.my_competency, name="my_competency"),
