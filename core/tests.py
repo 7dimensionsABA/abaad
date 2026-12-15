@@ -1248,8 +1248,9 @@ class ChildTransferTests(Base):
         tr.refresh_from_db()
         new = tr.new_child
         self.assertEqual(new.center, self.c2)
-        self.assertEqual(new.goals.count(), 1)
-        self.assertEqual(TrialRecord.objects.filter(goal__child=new).count(), 1)
+        self.assertEqual(new.goals.count(), self.kid.goals.count())
+        self.assertEqual(TrialRecord.objects.filter(goal__child=new).count(), TrialRecord.objects.filter(goal__child=self.kid).count())
+        self.assertTrue(new.goals.filter(title="يطلب بالإشارة").exists())
         self.assertEqual(new.diagnoses.count(), 1)
         self.assertEqual(new.behavior_plans.get().status, "draft")
         self.assertEqual(new.assessments.count(), 0)  # لم يُختر
@@ -1257,7 +1258,7 @@ class ChildTransferTests(Base):
         self.kid.refresh_from_db()
         self.assertFalse(self.kid.is_active)
         self.assertEqual(self.kid.transferred_to, self.c2)
-        self.assertEqual(self.kid.goals.count(), 1)  # الأصل باقٍ
+        self.assertTrue(self.kid.goals.filter(title="يطلب بالإشارة").exists())  # الأصل باقٍ
         self.parent.refresh_from_db()
         self.assertEqual(self.parent.center, self.c2)
         # المركز القديم: قراءة فقط
