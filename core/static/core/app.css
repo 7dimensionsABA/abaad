@@ -167,3 +167,6 @@ details summary{cursor:pointer;font-weight:700}
 .pcard:active{transform:scale(.96);border-color:var(--p);background:var(--p2)}
 .pcard .pi{font-size:90px;line-height:1}.pcard .pn{font-size:22px;font-weight:800}
 @media(max-width:640px){.pcard{min-height:160px}.pcard .pi{font-size:64px}}
+.prow2{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px;background:#fff}.prow2 input{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;background:#fff;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}.seg button.on{background:var(--p);color:#fff}
+.pcard .pn.sm{font-size:18px}

@@ -255,6 +255,52 @@ def preference_results(items, trials):
             "chart": {"labels": [r["name"] for r in out], "values": [r["pct"] for r in out]}}
 
 
+def progress_watch(children, days=14):
+    """الأطفال الذين لا يظهر لديهم تقدم: في خطة اكتساب المهارات (لا هدف نشط يتحسن) وفي خطط خفض السلوك (لا انخفاض بعد التدخل)."""
+    since = timezone.localdate() - timedelta(days=days)
+    skills, behavior = [], []
+    for c in children.prefetch_related("goals", "behavior_plans"):
+        active = [g for g in c.goals.all() if g.status == "active"]
+        if active:
+            issues, improving = [], 0
+            for g in active:
+                st = goal_status(g)
+                recent = g.trials.filter(recorded_at__date__gte=since).exists()
+                if st["mastery"] or st["trend"] == "up":
+                    improving += 1
+                if not recent:
+                    issues.append((g, "بلا بيانات منذ %d يوماً" % days, "bad"))
+                elif st["stagnant"]:
+                    issues.append((g, "راكد", "warn"))
+                elif st["trend"] == "down":
+                    issues.append((g, "يتراجع", "bad"))
+                elif st["n"] < 3:
+                    issues.append((g, "بيانات قليلة", ""))
+            if not improving and issues:
+                skills.append({"child": c, "active": len(active), "issues": issues})
+        plans = []
+        for p in c.behavior_plans.all():
+            recs = c.behavior_records.filter(behavior=p.behavior)
+            if not recs.exists():
+                continue
+            if not recs.filter(recorded_at__date__gte=since).exists():
+                plans.append((p, "لا تسجيل منذ %d يوماً" % days, "bad"))
+                continue
+            if not p.intervention_start:
+                continue
+            ch = plan_chart(p)
+            n_int = sum(1 for v in ch["intervention"] if v is not None)
+            if n_int < 3 or ch["change"] is None:
+                continue
+            if ch["change"] >= 10:
+                plans.append((p, "ارتفع %d%% بعد التدخل" % ch["change"], "bad"))
+            elif ch["change"] > -10:
+                plans.append((p, "لا انخفاض واضح (%+d%%)" % ch["change"], "warn"))
+        if plans:
+            behavior.append({"child": c, "issues": plans})
+    return {"skills": skills, "behavior": behavior}
+
+
 PREF_EVERY_DAYS = 30
 
 

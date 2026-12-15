@@ -12,7 +12,7 @@
   <div class="kpi"><b>{{ k.inactive|length }}</b><span>طفل بلا جلسات منذ أسبوع</span></div>
 </div>
 <div class="grid g2">
-  <div class="card"><h3>تنبيهات المتابعة الذكية</h3>
+  <div class="card"><h3>تنبيهات المتابعة الذكية <a class="btn sm" href="{% url 'progress_watch' %}">لوحة الأطفال بلا تقدم</a></h3>
     <p class="help">تظهر الأهداف التي حققت معيار الإتقان (تُنقل للمحافظة) والأهداف الراكدة (تحتاج مراجعة الطريقة).</p>
     {% for kind,g,txt in k.alerts %}
       <div class="row sb" style="border-bottom:1px solid #eef2f5;padding:6px 0"><div><a href="{% url 'child' g.child_id %}?tab=skills#g{{ g.pk }}">{{ g.child.name }}</a> — {{ g.title|truncatechars:70 }}</div><span class="tag {% if kind == 'ok' %}ok{% else %}warn{% endif %}">{{ txt }}</span></div>
