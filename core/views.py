@@ -52,7 +52,7 @@ def dashboard(request):
 @staff_required
 def children_list(request):
     q = request.GET.get("q", "").strip()
-    qs = visible_children(request).select_related("center").annotate(n_goals=Count("goals", filter=Q(goals__status="active"), distinct=True))
+    qs = visible_children(request).select_related("center")
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q))
     if request.GET.get("all") != "1":
@@ -61,7 +61,14 @@ def children_list(request):
     br = request.GET.get("branch", "")
     if branches and br.isdigit():
         qs = qs.filter(branch_id=int(br))
-    return render(request, "core/children.html", {"children": qs.select_related("branch"), "q": q, "nav": "children",
+    kids = list(qs.select_related("branch"))
+    # الأهداف النشطة تُعدّ بالأهداف الفرعية: كل هدف فرعي نشط يُحسب هدفاً
+    per = {}
+    for g in Goal.objects.filter(child__in=[c.pk for c in kids], status="active").prefetch_related("targets"):
+        per[g.child_id] = per.get(g.child_id, 0) + S.goal_units([g])["active"]
+    for c in kids:
+        c.n_goals = per.get(c.pk, 0)
+    return render(request, "core/children.html", {"children": kids, "q": q, "nav": "children",
                                                    "branches": branches, "br": br})
 
 
@@ -217,11 +224,12 @@ def _skills_ctx(child):
         bank.append({"d": d, "skills": [{"id": s.pk, "name": s.name, "kind": s.kind, "unit": s.unit, "direction": s.direction,
                                          "targets": s.targets_hint} for s in d.skills.all()]})
     disc_used = sorted({x["g"].discipline for x in goals})
+    units = S.goal_units([x["g"] for x in goals])
     return {"goals": goals, "iep": child.ieps.filter(is_active=True).first(), "iep_form": IEPForm(),
             "unknown_skills": unknown_skills, "phases": PHASES, "sessions": sessions, "goal_kinds": GOAL_KINDS,
             "chaining": CHAINING, "disciplines": DISCIPLINES, "units": UNITS, "directions": DIRECTIONS,
             "assist_levels": ASSIST_LEVELS, "speech_levels": SPEECH_LEVELS, "bank": bank,
-            "disc_used": [(k, l) for k, l in DISCIPLINES if k in disc_used]}
+            "disc_used": [(k, l) for k, l in DISCIPLINES if k in disc_used], "units": units}
 
 
 @require_POST
@@ -304,6 +312,7 @@ def goal_update(request, gid):
         g.phase = request.POST["phase"]
     elif act == "master":
         g.status, g.mastered_at, g.phase = "mastered", timezone.localdate(), "maintenance"
+        g.targets.filter(status="active").update(status="mastered", mastered_at=g.mastered_at)
     elif act == "activate":
         g.status, g.mastered_at = "active", None
     elif act == "pause":
