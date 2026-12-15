@@ -1903,3 +1903,60 @@ class GoalFormPickerTests(Base):
         self.assertNotIn('name="skill"', html)
         self.assertEqual(html.count('name="bank_skill"'), 1)
         self.assertLess(html.index("لا يعرفها حسب آخر تقييم"), html.index("التواصل التعبيري\""))
+
+
+class GoalUnitsTests(Base):
+    def make(self):
+        g1 = Goal.objects.create(child=self.kid, title="التسمية", phase="training")
+        for i, t in enumerate(["كرة", "سيارة", "كوب"]):
+            Target.objects.create(goal=g1, title=t, order=i, status="mastered" if t == "كرة" else "active",
+                                  mastered_at=timezone.localdate() if t == "كرة" else None)
+        g2 = Goal.objects.create(child=self.kid, title="ألوان", kind="ta", phase="training")
+        for i in range(4):
+            Target.objects.create(goal=g2, title=f"خطوة {i}", order=i)
+        g3 = Goal.objects.create(child=self.kid, title="أشكال", status="mastered", mastered_at=timezone.localdate())
+        Target.objects.create(goal=g3, title="دائرة")
+        Target.objects.create(goal=g3, title="مربع")
+        return g1
+
+    def test_units_count_sub_targets_as_goals(self):
+        from . import services as S
+        self.make()
+        u = S.goal_units(self.kid.goals.prefetch_related("targets"), since=timezone.localdate())
+        # self.goal (1) + التسمية 3 + تحليل مهمة 1 + أشكال 2
+        self.assertEqual((u["total"], u["active"], u["mastered"], u["main"], u["sub"], u["mastered_since"]), (7, 4, 3, 4, 5, 3))
+
+    def test_children_list_and_skills_tab(self):
+        self.make()
+        self.login("th")
+        r = self.client.get("/children/")
+        self.assertEqual([c.n_goals for c in r.context["children"] if c.pk == self.kid.pk], [4])
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        self.assertContains(r, "إجمالي الأهداف (شاملة الفرعية)")
+        self.assertEqual(r.context["gunits"]["total"], 7)
+
+    def test_master_goal_masters_its_targets(self):
+        g = self.make()
+        self.login("th")
+        self.client.post(f"/goals/{g.pk}/", {"action": "master"})
+        self.assertFalse(g.targets.filter(status="active").exists())
+
+    def test_monthly_report_counts(self):
+        from . import services as S
+        self.make()
+        txt = S.draft_monthly_report(self.kid, timezone.localdate().replace(day=1))
+        self.assertIn("عدد الأهداف: 7 (شاملة 5 هدفاً فرعياً)", txt)
+        self.assertIn("كرة (التسمية)", txt)
+
+    def test_bank_suggestions_prefill_for_existing_goal(self):
+        dom = SkillDomain.objects.create(name="التعبيري")
+        sk = Skill.objects.create(domain=dom, name="يسمي", targets_hint="كرة\nسيارة")
+        Goal.objects.create(child=self.kid, title="يسمي", skill=sk, phase="training")
+        self.login("th")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        self.assertContains(r, "مقترحة من البنك")
+
+    def test_bank_has_many_sub_targets(self):
+        from django.core.management import call_command
+        call_command("seed_skills", stdout=open("/dev/null", "w"))
+        self.assertGreaterEqual(Skill.objects.filter(domain__center=None).exclude(targets_hint="").count(), 150)

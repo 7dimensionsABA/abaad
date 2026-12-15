@@ -322,7 +322,10 @@ class Command(BaseCommand):
             for i, (dom, skills) in enumerate(domains.items()):
                 d, _ = SkillDomain.objects.get_or_create(center=None, name=dom, discipline=disc, defaults={"order": base + i})
                 for j, (name, kind, unit, direction, targets) in enumerate(skills):
-                    Skill.objects.get_or_create(domain=d, name=name, defaults={
+                    sk, created = Skill.objects.get_or_create(domain=d, name=name, defaults={
                         "order": j, "kind": kind, "unit": unit, "direction": direction, "targets_hint": "\n".join(targets)})
+                    if not created and targets and not sk.targets_hint:
+                        sk.targets_hint = "\n".join(targets)
+                        sk.save(update_fields=["targets_hint"])
             base += len(domains)
         self.stdout.write(self.style.SUCCESS("تم تحديث بنك المهارات والفئات العمرية"))

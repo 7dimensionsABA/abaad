@@ -147,6 +147,31 @@ def score_sequence(goal, raw, phase):
             "prompted_incorrect": seq.count("P-"), "sequence": " ".join(seq)[:500]}
 
 
+def goal_units(goals, since=None):
+    """عدّ الأهداف بالأهداف الفرعية: كل هدف فرعي يُحسب هدفاً مستقلاً، والهدف بلا أهداف فرعية (أو تحليل المهمة) يُحسب واحداً.
+
+    since: لحساب ما أُتقن منذ تاريخ معيّن.
+    """
+    out = {"main": 0, "sub": 0, "total": 0, "active": 0, "mastered": 0, "paused": 0, "mastered_since": 0}
+    for g in goals:
+        out["main"] += 1
+        ts = list(g.targets.all()) if g.kind != "ta" else []
+        units = [(t.status == "mastered" or g.status == "mastered", t.mastered_at or g.mastered_at) for t in ts] or \
+                [(g.status == "mastered", g.mastered_at)]
+        out["sub"] += len(ts)
+        for done, when in units:
+            out["total"] += 1
+            if done:
+                out["mastered"] += 1
+                if since and when and when >= since:
+                    out["mastered_since"] += 1
+            elif g.status == "paused":
+                out["paused"] += 1
+            else:
+                out["active"] += 1
+    return out
+
+
 def target_rows(goal, today=None):
     """أداء كل هدف فرعي مستقلاً: عدد الجلسات، آخر نسبة، وهل حقق معيار الإتقان."""
     if goal.kind == "ta":
@@ -421,7 +446,7 @@ def progress_watch(children, days=14):
                 key = "none"
             else:
                 key = "early"
-            skills[key].append({"child": c, "active": len(active), "improving": imp, "mastered": mastered_recent, "rows": rows})
+            skills[key].append({"child": c, "active": goal_units(active)["active"], "improving": imp, "mastered": mastered_recent, "rows": rows})
         for p in c.behavior_plans.all():
             recs = c.behavior_records.filter(behavior=p.behavior)
             if not recs.exists():
@@ -540,6 +565,14 @@ def draft_monthly_report(child, month):
     lines = [f"التقرير الشهري — {child.name} — {start.strftime('%Y-%m')}", ""]
     sessions = child.sessions.filter(started_at__date__gte=start, started_at__date__lt=end)
     lines.append(f"عدد الجلسات: {sessions.count()}")
+    u = goal_units(child.goals.prefetch_related("targets"), since=start)
+    lines.append(f"عدد الأهداف: {u['total']} (شاملة {u['sub']} هدفاً فرعياً)، قيد التدريب {u['active']}، متقنة {u['mastered']}، "
+                 f"أُتقن منها هذا الشهر {u['mastered_since']}.")
+    from .models import Target
+    done = list(Target.objects.filter(goal__child=child, status="mastered", mastered_at__gte=start, mastered_at__lt=end)
+                .select_related("goal").order_by("mastered_at"))
+    if done:
+        lines.append("الأهداف الفرعية المتقنة هذا الشهر: " + "، ".join(f"{t.title} ({t.goal.title})" for t in done[:40]) + ".")
     lines.append("")
     lines.append("أولاً: المهارات")
     for g in child.goals.all():
@@ -578,7 +611,8 @@ def center_kpis(center):
     sessions_month = Session.objects.filter(child__center=center, started_at__date__gte=month_start)
     active_week = children.filter(Q(sessions__started_at__date__gte=week_ago) | Q(behavior_records__recorded_at__date__gte=week_ago)).distinct().count()
     goals = Goal.objects.filter(child__center=center)
-    mastered_month = goals.filter(status="mastered", mastered_at__gte=month_start).count()
+    units = goal_units(goals.prefetch_related("targets"), since=month_start)
+    mastered_month = units["mastered_since"]
     therapists = (User.objects.filter(center=center, role__in=["therapist", "supervisor", "center_admin"])
                   .annotate(n=Count("session", filter=Q(session__started_at__date__gte=month_start)))
                   .order_by("-n"))
@@ -594,7 +628,7 @@ def center_kpis(center):
     plans_pending = BehaviorPlan.objects.filter(child__center=center, status="draft").count()
     return {
         "children": children.count(), "active_week": active_week, "sessions_month": sessions_month.count(),
-        "mastered_month": mastered_month, "active_goals": goals.filter(status="active").count(),
+        "mastered_month": mastered_month, "active_goals": units["active"], "units": units,
         "therapists": therapists, "alerts": alerts[:30], "inactive": inactive[:30], "plans_pending": plans_pending,
         "pref_due": pref_due[:30],
         "behavior_month": BehaviorRecord.objects.filter(child__center=center, recorded_at__date__gte=month_start).count(),
