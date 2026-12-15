@@ -76,6 +76,41 @@ class LiveSessionTests(Base):
         self.assertEqual(r.status_code, 404)
 
 
+class SessionEditTests(Base):
+    def save(self, blocks, session=None, user="th"):
+        self.login(user)
+        body = {"blocks": blocks, "notes": "ملاحظة"}
+        if session:
+            body["session"] = session
+        return self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps(body), content_type="application/json")
+
+    def test_continue_session_replaces_its_trials_without_new_session(self):
+        sid = self.save([{"goal": self.goal.pk, "phase": "training", "seq": ["+", "-"]}]).json()["session"]
+        first_time = TrialRecord.objects.get().recorded_at
+        r = self.save([{"goal": self.goal.pk, "phase": "training", "seq": ["+", "-", "+", "+"]}], session=sid)
+        self.assertTrue(r.json()["ok"])
+        self.assertEqual(r.json()["session"], sid)
+        t = TrialRecord.objects.get()
+        self.assertEqual((t.correct, t.incorrect, t.session_id), (3, 1, sid))
+        self.assertEqual(t.recorded_at, first_time)  # يبقى في موضعه الزمني في الرسم البياني
+        self.assertEqual(self.kid.sessions.count(), 1)
+
+    def test_live_page_loads_saved_session(self):
+        sid = self.save([{"goal": self.goal.pk, "phase": "training", "seq": ["+", "P+"]}]).json()["session"]
+        r = self.client.get(f"/children/{self.kid.pk}/live/?session={sid}")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context["session_data"]["blocks"][0]["seq"], ["+", "P+"])
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/live/?session=abc").status_code, 302)
+
+    def test_other_center_cannot_edit_session(self):
+        sid = self.save([{"goal": self.goal.pk, "phase": "training", "seq": ["+"]}]).json()["session"]
+        self.assertEqual(self.save([], session=sid, user="other").status_code, 404)
+        self.assertEqual(TrialRecord.objects.count(), 1)
+
+    def test_unknown_session_id(self):
+        self.assertEqual(self.save([{"goal": self.goal.pk, "seq": ["+"]}], session=999999).status_code, 404)
+
+
 class AnalyticsTests(Base):
     def add(self, pct, phase="training", days=0):
         TrialRecord.objects.create(goal=self.goal, phase=phase, correct=pct // 10, incorrect=10 - pct // 10,

@@ -155,8 +155,10 @@ def _skills_ctx(child):
     if latest:
         have = set(child.goals.values_list("skill_id", flat=True))
         unknown_skills = [i.skill for i in latest.items.filter(status="unknown").select_related("skill") if i.skill_id not in have]
+    sessions = (child.sessions.select_related("therapist").annotate(n_blocks=Count("trials"))
+                .filter(n_blocks__gt=0)[:15])
     return {"goals": goals, "iep": child.ieps.filter(is_active=True).first(), "iep_form": IEPForm(),
-            "unknown_skills": unknown_skills, "phases": PHASES}
+            "unknown_skills": unknown_skills, "phases": PHASES, "sessions": sessions}
 
 
 @require_POST
@@ -223,10 +225,35 @@ def goal_update(request, gid):
 @requires("sessions_record", feature="live_session")
 def live_session(request, pk):
     child = get_child(request, pk)
-    goals = [{"id": g.id, "title": g.title, "phase": g.phase,
+    sess, existing = None, []
+    if request.GET.get("session"):
+        if not str(request.GET["session"]).isdigit():
+            return redirect(f"/children/{child.pk}/live/")
+        sess = get_object_or_404(Session, pk=int(request.GET["session"]), child=child)
+        if not _can_edit_session(request, sess):
+            raise PermissionDenied
+        for r in sess.trials.select_related("goal", "target"):
+            seq = r.sequence.split() if r.sequence else (["+"] * r.correct + ["-"] * r.incorrect + ["P+"] * r.prompted_correct + ["P-"] * r.prompted_incorrect)
+            existing.append({"goal": r.goal_id, "target": r.target_id, "phase": r.phase, "seq": seq,
+                             "title": r.goal.title + (" — " + r.target.title if r.target else "")})
+    goal_qs = child.goals.filter(status__in=["active", "mastered"])
+    if existing:
+        goal_qs = child.goals.filter(Q(status__in=["active", "mastered"]) | Q(pk__in=[e["goal"] for e in existing]))
+    goals = [{"id": g.id, "title": g.title, "phase": g.phase, "chart": S.goal_chart(g),
               "targets": [{"id": t.id, "title": t.title} for t in g.targets.all()]}
-             for g in child.goals.filter(status__in=["active", "mastered"]).prefetch_related("targets")]
-    return render(request, "core/live.html", {"child": child, "goals": goals, "phases": PHASES})
+             for g in goal_qs.prefetch_related("targets").distinct()]
+    session_data = None
+    if sess:
+        session_data = {"id": sess.pk, "started_at": int(sess.started_at.timestamp() * 1000), "location": sess.location,
+                        "notes": sess.notes, "blocks": existing,
+                        "label": timezone.localtime(sess.started_at).strftime("%Y-%m-%d %H:%M")}
+    return render(request, "core/live.html", {"child": child, "goals": goals, "phases": PHASES, "sess": sess,
+                                              "session_data": session_data})
+
+
+def _can_edit_session(request, sess):
+    """صاحب الجلسة يعدّلها، ومن يملك صلاحية إدارة الأهداف (المشرف ومدير المركز) يعدّل أي جلسة."""
+    return sess.therapist_id == request.user.pk or P.can(request, "goals_manage")
 
 
 @require_POST
@@ -238,9 +265,27 @@ def live_save(request, pk):
     except ValueError:
         return JsonResponse({"ok": False, "error": "bad json"}, status=400)
     with transaction.atomic():
-        sess = Session.objects.create(child=child, therapist=request.user, location=data.get("location") or "center",
-                                      notes=(data.get("notes") or "")[:5000], ended_at=timezone.now())
-        if data.get("started_at"):
+        recorded_at = None
+        if data.get("session"):
+            sid = str(data["session"])
+            sess = Session.objects.select_for_update().filter(pk=int(sid), child=child).first() if sid.isdigit() else None
+            if not sess:
+                return JsonResponse({"ok": False, "error": "session not found"}, status=404)
+            if not _can_edit_session(request, sess):
+                return JsonResponse({"ok": False, "error": "forbidden"}, status=403)
+            first = sess.trials.order_by("recorded_at").first()
+            recorded_at = first.recorded_at if first else sess.started_at
+            sess.trials.all().delete()
+            sess.location = data.get("location") or sess.location
+            sess.notes = (data.get("notes") or "")[:5000]
+            sess.ended_at = timezone.now()
+            sess.save(update_fields=["location", "notes", "ended_at"])
+            action = "session_edit"
+        else:
+            sess = Session.objects.create(child=child, therapist=request.user, location=data.get("location") or "center",
+                                          notes=(data.get("notes") or "")[:5000], ended_at=timezone.now())
+            action = "session_save"
+        if data.get("started_at") and action == "session_save":
             try:
                 sess.started_at = datetime.fromtimestamp(int(data["started_at"]) / 1000, tz=timezone.get_current_timezone())
                 sess.save(update_fields=["started_at"])
@@ -257,12 +302,15 @@ def live_save(request, pk):
             phase = b.get("phase") if b.get("phase") in dict(PHASES) else g.phase
             if phase != "training":
                 seq = [s for s in seq if s in ("+", "-")]
-            TrialRecord.objects.create(
+            rec = TrialRecord(
                 session=sess, goal=g, target=g.targets.filter(pk=b.get("target") or 0).first(), phase=phase,
                 correct=seq.count("+"), incorrect=seq.count("-"), prompted_correct=seq.count("P+"),
                 prompted_incorrect=seq.count("P-"), sequence=" ".join(seq)[:500], recorded_by=request.user)
+            if recorded_at:
+                rec.recorded_at = recorded_at
+            rec.save()
             n += 1
-    audit(request, "session_save", child, f"{n} blocks")
+    audit(request, action, child, f"{n} blocks")
     return JsonResponse({"ok": True, "session": sess.pk, "blocks": n})
 
 
