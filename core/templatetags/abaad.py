@@ -31,3 +31,10 @@ def years(n):
     """{{ 5|years }} → 5 سنوات"""
     from core.arabic import years as y
     return y(n)
+
+
+@register.filter
+def site_label(url):
+    """https://www.example.com/ → www.example.com"""
+    import re as _re
+    return _re.sub(r"^https?://", "", (url or "").strip()).rstrip("/")

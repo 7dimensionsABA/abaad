@@ -1,4 +1,4 @@
-{% load static %}<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>{% block title %}{% endblock %}</title>
+{% load static abaad %}<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>{% block title %}{% endblock %}</title>
 <script src="{% static 'core/vendor/chart.umd.min.js' %}"></script><script src="{% static 'core/vendor/chartjs-plugin-annotation.min.js' %}"></script>
 <style>body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;max-width:800px;margin:20px auto;color:#1d2b36;line-height:1.8;padding:0 14px}
 h1{font-size:21px;text-align:center;margin:0}h2{font-size:16px;color:#1f7a6d;border-bottom:1px solid #d5dde5;padding-bottom:3px;margin:18px 0 6px}
@@ -6,11 +6,13 @@ h1{font-size:21px;text-align:center;margin:0}h2{font-size:16px;color:#1f7a6d;bor
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{border:1px solid #d5dde5;padding:5px 7px;text-align:start}
 .cb{position:relative;height:200px;margin:6px 0 14px}.ap{border:2px solid #1f7a6d;color:#1f7a6d;border-radius:10px;padding:6px 12px;display:inline-block;margin-top:14px}
 .ft{margin-top:24px;border-top:1px solid #ccc;padding-top:8px;font-size:12px;color:#555;text-align:center}
-.noprint{text-align:center;margin:10px}button{font:inherit;padding:8px 18px;border-radius:10px;border:0;background:#1f7a6d;color:#fff;cursor:pointer}
+.noprint{text-align:center;margin:10px}.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:0;background:#fff;padding:8px 0;z-index:5;border-bottom:1px solid #e6eeec}
+.back{display:inline-block;padding:8px 16px;border-radius:10px;border:1px solid #c9d6d3;color:#1d2b36;text-decoration:none;font-weight:600}.back:hover{background:#f1f6f5}
+.ft a{color:#555;text-decoration:none}button{font:inherit;padding:8px 18px;border-radius:10px;border:0;background:#1f7a6d;color:#fff;cursor:pointer}
 @media print{.noprint{display:none}}@page{size:A4;margin:14mm}</style></head><body>
-<div class="noprint"><button onclick="window.print()">طباعة / حفظ PDF</button></div>
+<div class="noprint bar"><a class="back" href="{% if request.user.is_parent %}{% url 'parent_child' child.pk %}{% else %}{% url 'child' child.pk %}{% endif %}" onclick="if(document.referrer&&history.length>1){history.back();return false;}">→ رجوع</a><button onclick="window.print()">طباعة / حفظ PDF</button></div>
 <div class="hd">{% if child.center.logo %}<img class="logo" src="{{ child.center.logo }}" alt="{{ child.center.name }}">{% endif %}<div class="mut">{{ child.center.name }}</div>{% block h %}{% endblock %}<div class="mut">تاريخ التصدير: {{ today|date:"Y-m-d" }}</div></div>
 {% block body %}{% endblock %}
-<div class="ft">{% if child.center.phones %}للتواصل: {{ child.center.phones }}<br>{% endif %}{{ child.center.rights_text }}</div>
+{% with c=child.center %}<div class="ft">{% if c.phones or c.phone2 %}للتواصل: <span dir="ltr">{{ c.phones }}</span>{% if c.phones and c.phone2 %} · {% endif %}<span dir="ltr">{{ c.phone2 }}</span>{% endif %}{% if c.website %}{% if c.phones or c.phone2 %} · {% endif %}<a href="{{ c.website }}" dir="ltr">{{ c.website|site_label }}</a>{% endif %}{% if c.phones or c.phone2 or c.website %}<br>{% endif %}{{ c.rights_text }}</div>{% endwith %}
 <script src="{% static 'core/charts.js' %}"></script>
 </body></html>

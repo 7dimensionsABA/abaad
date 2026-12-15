@@ -37,7 +37,9 @@ FUNCTIONS = [("att", "الانتباه"), ("esc", "الهروب/التجنب"), 
 class Center(models.Model):
     name = models.CharField("اسم المركز", max_length=200)
     city = models.CharField("المدينة", max_length=100, blank=True)
-    phones = models.CharField("أرقام التواصل", max_length=200, blank=True)
+    phones = models.CharField("رقم التواصل", max_length=200, blank=True)
+    phone2 = models.CharField("رقم تواصل إضافي", max_length=40, blank=True)
+    website = models.URLField("الموقع الإلكتروني", max_length=200, blank=True, help_text="اختياري، مثل https://www.example.com")
     rights_text = models.CharField("حقوق المنشأة", max_length=300, blank=True)
     logo = models.TextField("الشعار", blank=True, help_text="صورة الشعار (data URL) تظهر في رأس التقارير")
     plan = models.CharField("الباقة", max_length=12, choices=PLAN_CHOICES, default="trial")

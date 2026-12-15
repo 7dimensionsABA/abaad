@@ -2019,3 +2019,22 @@ class BrandedEmailTests(TestCase):
         from . import mailer
         html = mailer.render_html("Hi", "Hello there\nhttps://x.com/a")
         self.assertIn('dir="ltr"', html)
+
+
+class ReportFooterTests(Base):
+    def test_print_has_back_button_and_two_phones_and_website(self):
+        self.c1.phones, self.c1.phone2, self.c1.website = "0112223333", "0554445555", "https://www.example.com/"
+        self.c1.save()
+        self.client.force_login(self.sup)
+        r = self.client.get(f"/children/{self.kid.pk}/progress/print/")
+        self.assertContains(r, "رجوع")
+        self.assertContains(r, f'href="/children/{self.kid.pk}/"')
+        self.assertContains(r, "0112223333")
+        self.assertContains(r, "0554445555")
+        self.assertContains(r, ">www.example.com<")
+
+    def test_settings_form_has_new_fields(self):
+        from .forms import CenterSettingsForm
+        f = CenterSettingsForm()
+        self.assertIn("phone2", f.fields)
+        self.assertIn("website", f.fields)
