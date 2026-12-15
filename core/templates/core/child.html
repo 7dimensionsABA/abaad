@@ -10,7 +10,7 @@
   <span style="flex:1"></span>
   {% if feat.live_session and can.sessions_record %}<a class="btn warn" href="{% url 'live' child.pk %}">▶ بدء الجلسة الحية</a>{% endif %}
 </div>
-{% if pref_due %}<ul class="msgs noprint"><li class="warning">⏰ {{ pref_due }}. <a href="{% url 'pref_new' child.pk %}"><b>ابدأ تقييم التفضيلات</b></a></li></ul>
+{% if pref_due %}<ul class="msgs noprint"><li class="warning">⏰ {{ pref_due }}. <a href="{% url 'pref_new' child.pk %}"><b>ابدأ تقييم التفضيلات</b></a></li></ul>{% endif %}
 <div class="tabs">{% for k,l in tabs %}<a href="?tab={{ k }}" class="{% if tab == k %}on{% endif %}">{{ l }}</a>{% endfor %}</div>
 {% if tab == "assessment" %}{% include "core/tab_assessment.html" %}
 {% elif tab == "skills" %}{% include "core/tab_skills.html" %}
