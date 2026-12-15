@@ -2,7 +2,8 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 
 from . import permissions as P
-from .models import BehaviorPlan, Branch, Center, Child, IEP, Skill, SkillDomain, User
+from .models import (BehaviorPlan, Branch, Center, Child, DevelopmentalHistory, Diagnosis, IEP, ServiceRecord, Skill, SkillDomain,
+                     User)
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 
@@ -160,3 +161,32 @@ class DomainForm(forms.ModelForm):
     class Meta:
         model = SkillDomain
         fields = ["name", "order"]
+
+
+class DevelopmentalHistoryForm(forms.ModelForm):
+    class Meta:
+        model = DevelopmentalHistory
+        exclude = ["child", "updated_by"]
+        widgets = {"hearing_test_date": DATE, "vision_test_date": DATE,
+                   **{f: forms.Textarea(attrs={"rows": 2}) for f in ["pregnancy_notes", "regression_notes", "sleep_notes",
+                                                                    "feeding_notes", "medical_notes", "family_history", "notes"]}}
+
+
+class DiagnosisForm(forms.ModelForm):
+    class Meta:
+        model = Diagnosis
+        exclude = ["child", "created_by"]
+        widgets = {"date": DATE, "notes": forms.Textarea(attrs={"rows": 2})}
+
+
+class ServiceRecordForm(forms.ModelForm):
+    class Meta:
+        model = ServiceRecord
+        exclude = ["child", "created_by"]
+        widgets = {"start_date": DATE, "end_date": DATE, "outcome": forms.Textarea(attrs={"rows": 2})}
+
+    def clean(self):
+        c = super().clean()
+        if c.get("start_date") and c.get("end_date") and c["end_date"] < c["start_date"]:
+            self.add_error("end_date", "تاريخ الانتهاء قبل تاريخ البدء")
+        return c

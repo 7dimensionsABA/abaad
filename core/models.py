@@ -537,3 +537,95 @@ class CommEvent(models.Model):
 
     class Meta:
         ordering = ["at"]
+
+
+YESNO = [("", "غير معروف"), ("yes", "نعم"), ("no", "لا")]
+
+
+class DevelopmentalHistory(models.Model):
+    """السجل النمائي للطفل: الحمل والولادة، المحطات النمائية (بالأشهر)، الصحة، والأسرة."""
+    child = models.OneToOneField(Child, on_delete=models.CASCADE, related_name="dev_history")
+    # الحمل والولادة
+    gestation_weeks = models.PositiveSmallIntegerField("مدة الحمل (أسابيع)", null=True, blank=True)
+    birth_type = models.CharField("نوع الولادة", max_length=20, blank=True,
+                                  choices=[("", "—"), ("natural", "طبيعية"), ("cesarean", "قيصرية"), ("assisted", "متعسرة/مساعدة")])
+    birth_weight_kg = models.DecimalField("وزن الولادة (كغ)", max_digits=3, decimal_places=2, null=True, blank=True)
+    nicu = models.CharField("دخول العناية المركزة لحديثي الولادة", max_length=3, choices=YESNO, blank=True)
+    pregnancy_notes = models.TextField("مضاعفات الحمل أو الولادة", blank=True)
+    # المحطات النمائية: العمر بالأشهر عند ظهورها
+    m_sat = models.PositiveSmallIntegerField("جلس دون مساندة (شهر)", null=True, blank=True)
+    m_walked = models.PositiveSmallIntegerField("مشى وحده (شهر)", null=True, blank=True)
+    m_pointed = models.PositiveSmallIntegerField("أشار ليطلب أو يُري (شهر)", null=True, blank=True)
+    m_first_word = models.PositiveSmallIntegerField("أول كلمة ذات معنى (شهر)", null=True, blank=True)
+    m_two_words = models.PositiveSmallIntegerField("جملة من كلمتين (شهر)", null=True, blank=True)
+    m_toilet = models.PositiveSmallIntegerField("استخدام الحمام نهاراً (شهر)", null=True, blank=True)
+    regression = models.CharField("فقد مهارات اكتسبها سابقاً (تراجع)", max_length=3, choices=YESNO, blank=True)
+    regression_notes = models.TextField("تفاصيل التراجع (العمر والمهارات)", blank=True)
+    first_concern_months = models.PositiveSmallIntegerField("عمر ملاحظة القلق لأول مرة (شهر)", null=True, blank=True)
+    first_concern_by = models.CharField("من لاحظ القلق", max_length=100, blank=True)
+    # الصحة
+    hearing_test = models.CharField("نتيجة فحص السمع", max_length=10, blank=True,
+                                    choices=[("", "لم يُجرَ / غير معروف"), ("normal", "طبيعي"), ("concern", "يوجد ضعف/ملاحظة")])
+    hearing_test_date = models.DateField("تاريخ فحص السمع", null=True, blank=True)
+    vision_test = models.CharField("نتيجة فحص النظر", max_length=10, blank=True,
+                                   choices=[("", "لم يُجرَ / غير معروف"), ("normal", "طبيعي"), ("concern", "يوجد ضعف/ملاحظة")])
+    vision_test_date = models.DateField("تاريخ فحص النظر", null=True, blank=True)
+    seizures = models.CharField("نوبات تشنج", max_length=3, choices=YESNO, blank=True)
+    sleep_notes = models.TextField("النوم", blank=True)
+    feeding_notes = models.TextField("الأكل والتغذية والجهاز الهضمي", blank=True)
+    medical_notes = models.TextField("حالات صحية وأدوية حالية", blank=True)
+    # الأسرة واللغة
+    home_languages = models.CharField("لغات البيت", max_length=100, blank=True)
+    family_history = models.TextField("تاريخ عائلي لاضطرابات نمائية", blank=True)
+    notes = models.TextField("ملاحظات أخرى", blank=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class Diagnosis(models.Model):
+    NAMES = [("asd", "اضطراب طيف التوحد"), ("adhd", "اضطراب فرط الحركة وتشتت الانتباه"), ("gdd", "تأخر نمائي شامل"),
+             ("id", "إعاقة ذهنية"), ("language", "اضطراب لغة/نطق"), ("down", "متلازمة داون"), ("cp", "شلل دماغي"),
+             ("hearing", "ضعف سمع"), ("other", "أخرى")]
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="diagnoses")
+    name = models.CharField("التشخيص", max_length=10, choices=NAMES)
+    other_name = models.CharField("التشخيص (إن كان «أخرى»)", max_length=150, blank=True)
+    date = models.DateField("تاريخ التشخيص", null=True, blank=True)
+    level = models.CharField("المستوى/الشدة", max_length=60, blank=True, help_text="مثال: المستوى 2 حسب DSM-5")
+    diagnosed_by = models.CharField("المشخِّص (التخصص)", max_length=120, blank=True,
+                                    help_text="طبيب أطفال نمائي، طبيب نفسي، أخصائي نفسي، طبيب أعصاب…")
+    facility = models.CharField("الجهة", max_length=150, blank=True)
+    tools = models.CharField("أدوات التشخيص", max_length=150, blank=True, help_text="مثال: ADOS-2، ADI-R، CARS-2، معايير DSM-5")
+    notes = models.TextField("ملاحظات", blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["date", "id"]
+
+    @property
+    def label(self):
+        return self.other_name if self.name == "other" and self.other_name else self.get_name_display()
+
+
+class ServiceRecord(models.Model):
+    """الخدمات التأهيلية والتعليمية السابقة والحالية. بدون تاريخ انتهاء = خدمة حالية."""
+    TYPES = [("aba", "تحليل السلوك التطبيقي (ABA)"), ("speech", "علاج النطق واللغة"), ("ot", "العلاج الوظيفي"),
+             ("pt", "العلاج الطبيعي"), ("early", "تدخل مبكر"), ("special_ed", "تعليم خاص / مركز"), ("inclusion", "دمج في مدرسة عامة"),
+             ("school", "مدرسة / روضة"), ("psych", "خدمات نفسية / إرشاد أسري"), ("feeding", "علاج تغذية / أكل"), ("other", "أخرى")]
+    SETTINGS = [("center", "مركز"), ("home", "المنزل"), ("school", "مدرسة"), ("hospital", "مستشفى/عيادة"), ("online", "عن بعد")]
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="services")
+    kind = models.CharField("نوع الخدمة", max_length=12, choices=TYPES)
+    provider = models.CharField("الجهة المقدّمة", max_length=150, blank=True)
+    setting = models.CharField("مكان التقديم", max_length=10, choices=SETTINGS, blank=True)
+    start_date = models.DateField("تاريخ البدء", null=True, blank=True)
+    end_date = models.DateField("تاريخ الانتهاء", null=True, blank=True, help_text="فارغ = الخدمة مستمرة حالياً")
+    hours_per_week = models.DecimalField("ساعات أسبوعياً", max_digits=4, decimal_places=1, null=True, blank=True)
+    end_reason = models.CharField("سبب التوقف", max_length=150, blank=True)
+    outcome = models.TextField("النتائج والملاحظات", blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-start_date", "-id"]
+
+    @property
+    def current(self):
+        return self.end_date is None or self.end_date >= date.today()

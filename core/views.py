@@ -19,7 +19,7 @@ from .models import (CHAINING, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KIN
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
                      IOARecord, MonthlyReport, PreferenceAssessment, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent)
 
-TABS = [("info", "تفاصيل الطفل"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
+TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
         ("prefs", "تقييم التفضيلات"), ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات")]
 # ميزة الباقة التي يحتاجها كل قسم
@@ -111,6 +111,9 @@ def child_detail(request, pk):
             prefs.append({"a": a, "r": S.preference_results(a.items, a.trials)})
         ctx["prefs"] = prefs
         ctx["tools_key"] = f"abaad_tools_{child.pk}"
+    elif tab == "history":
+        from .views_history import history_ctx
+        ctx.update(history_ctx(child))
     elif tab == "notes":
         ctx["notes"] = child.child_notes.select_related("author")
     else:

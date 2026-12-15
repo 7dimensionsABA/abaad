@@ -7,7 +7,8 @@ from django.utils import timezone
 from . import services as S
 from . import permissions as P
 from .models import (BehaviorPlan, BehaviorRecord, Branch, Center, Child, Goal, IOARecord, MonthlyReport, Skill, SkillDomain, Target,
-                     ParentConsent, ParentInvite, TrialRecord, User, CommBoard, CommCard, CommEvent)
+                     ParentConsent, ParentInvite, TrialRecord, User, CommBoard, CommCard, CommEvent,
+                     DevelopmentalHistory, Diagnosis)
 
 PW = "Test-Pass-12345"
 
@@ -805,3 +806,48 @@ class ProgressWatchTests(Base):
         self.c1.save()
         self.login("sup")
         self.assertEqual(self.client.get("/progress-watch/").status_code, 402)
+
+
+class DevelopmentalHistoryTests(Base):
+    def test_history_diagnosis_service_and_suggestions(self):
+        from datetime import date as d
+        from . import history as H
+        self.kid.birth_date = d(2020, 1, 15)
+        self.kid.save()
+        self.login("sup")
+        r = self.client.post(f"/children/{self.kid.pk}/history/", {"m_walked": 22, "m_first_word": 20, "regression": "yes",
+                                                                  "first_concern_months": 18, "hearing_test": ""})
+        self.assertEqual(r.status_code, 302)
+        h = DevelopmentalHistory.objects.get(child=self.kid)
+        self.assertEqual((h.m_walked, h.updated_by), (22, self.sup))
+        self.client.post(f"/children/{self.kid.pk}/diagnoses/new/", {"name": "asd", "date": "2022-03-01", "facility": "مستشفى"})
+        self.client.post(f"/children/{self.kid.pk}/services/new/", {"kind": "aba", "start_date": "2022-04-01", "hours_per_week": "10"})
+        self.client.post(f"/children/{self.kid.pk}/services/new/", {"kind": "aba", "start_date": "2023-01-01", "hours_per_week": "5"})
+        self.client.post(f"/children/{self.kid.pk}/services/new/", {"kind": "school", "start_date": "2021-01-01", "end_date": "2021-12-31"})
+        r = self.client.post(f"/children/{self.kid.pk}/services/new/", {"kind": "ot", "start_date": "2024-01-01", "end_date": "2023-01-01"})
+        self.assertEqual(r.status_code, 200)  # تاريخ الانتهاء قبل البدء
+        sug = " ".join(t for _, t in H.suggestions(self.kid))
+        levels = [lv for lv, _ in H.suggestions(self.kid)]
+        self.assertIn("alert", levels)  # تراجع
+        self.assertIn("المشي دون مساعدة في عمر 22", sug)
+        self.assertIn("فحص سمع", sug)
+        self.assertIn("أكثر من جهة", sug)  # ABA من جهتين
+        self.assertIn("عمر أول تشخيص: 25 شهراً", sug)
+        self.assertIn("الفجوة بين ملاحظة القلق والتشخيص: 7", sug)
+        self.assertIn("دون سبب موثّق", sug)
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=history")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.context["services_now"]), 2)
+        self.assertEqual(len(r.context["services_past"]), 1)
+        self.assertEqual(r.context["timeline"][0]["text"][:4], "بدء ")
+
+    def test_permissions_and_isolation(self):
+        self.login("th")  # الأخصائي يرى ولا يعدّل افتراضياً
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/?tab=history").status_code, 200)
+        self.assertEqual(self.client.post(f"/children/{self.kid.pk}/diagnoses/new/", {"name": "asd"}).status_code, 403)
+        self.client.logout()
+        self.login("other")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/history/").status_code, 404)
+        dx = Diagnosis.objects.create(child=self.kid, name="asd")
+        self.assertEqual(self.client.post(f"/children/{self.kid.pk}/diagnoses/{dx.pk}/", {"delete": "1"}).status_code, 404)
+        self.assertTrue(Diagnosis.objects.filter(pk=dx.pk).exists())
