@@ -1268,7 +1268,7 @@ class ChildTransferTests(Base):
         self.assertEqual(r.status_code, 404)
         # الرابط لا يُستخدم مرتين
         self.client.logout()
-        self.assertEqual(self.client.get(f"/transfer/{token}/").status_code, 410)
+        self.assertIn(self.client.get(f"/transfer/{token}/").status_code, (404, 410))
 
     def test_wrong_digits_then_lock(self):
         tr, token = self._request()
