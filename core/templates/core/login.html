@@ -3,9 +3,10 @@
 <div class="login">
   <div class="brand">أبعاد</div>
   <p class="mut" style="text-align:center">منصة متابعة برامج تحليل السلوك التطبيقي</p>
-  {% if form.errors %}<ul class="msgs"><li class="error">اسم المستخدم أو كلمة المرور غير صحيحة</li></ul>{% endif %}
+  {% if messages %}<ul class="msgs">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+  {% if form.errors %}<ul class="msgs"><li class="error">بيانات الدخول أو كلمة المرور غير صحيحة</li></ul>{% endif %}
   <form method="post">{% csrf_token %}
-    <p><label for="id_username">اسم المستخدم</label>{{ form.username }}</p>
+    <p><label for="id_username">الجوال أو البريد أو اسم المستخدم</label>{{ form.username }}</p>
     <p><label for="id_password">كلمة المرور</label>{{ form.password }}</p>
     <button class="btn pri" style="width:100%;justify-content:center">دخول</button>
   </form>

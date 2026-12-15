@@ -3,6 +3,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from core import views as v
+from core import views_parents as vp
 from core import views_security as sec
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
@@ -53,6 +54,11 @@ urlpatterns = [
     path("skills/", v.skills_bank, name="skills_bank"),
     path("audit/", v.audit_log, name="audit"),
     path("permissions/", v.permissions_page, name="permissions"),
+    path("children/<int:pk>/parents/invite/", vp.invite_create, name="invite_create"),
+    path("children/<int:pk>/parents/<int:uid>/unlink/", vp.parent_unlink, name="parent_unlink"),
+    path("invites/<int:iid>/send/", vp.invite_send, name="invite_send"),
+    path("invites/<int:iid>/revoke/", vp.invite_revoke, name="invite_revoke"),
+    path("invite/<str:token>/", vp.invite_accept, name="invite_accept"),
     path("parent/", v.parent_home, name="parent_home"),
     path("parent/child/<int:pk>/", v.parent_child, name="parent_child"),
     path("parent/child/<int:pk>/report/<int:rid>/", v.parent_report, name="parent_report"),
