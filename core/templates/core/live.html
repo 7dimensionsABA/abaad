@@ -13,6 +13,7 @@
   <div class="phase" id="ph" style="margin-top:12px">{% for k,l in phases %}<button type="button" data-p="{{ k }}">{{ l }}</button>{% endfor %}</div>
   <div class="dots" id="dots"></div>
   <div class="mut" style="text-align:center" id="stat"></div>
+  <div id="plandone" class="plandone" hidden>✓ اكتملت المحاولات المخططة لهذا البرنامج. <button type="button" class="btn sm pri" onclick="LV.next()">البرنامج التالي ←</button> <span class="mut">أو تابع التسجيل إن أردت.</span></div>
   <div class="bigbtns" id="btns"></div>
   <div id="ta-steps" style="display:none"></div>
   <div class="row" style="justify-content:center"><button type="button" class="btn" onclick="LV.undo()">↶ تراجع</button><button type="button" class="btn" onclick="LV.next()">البرنامج التالي ←</button></div>
@@ -124,8 +125,11 @@ var LV=(function(){
     var c=b.seq.filter(function(v){return v==='+'}).length,n=cnt(b),sc=score(b);
     if(ta)document.getElementById('stat').textContent='الخطوات المسجلة '+n+' من '+b.seq.length+(n?(' · مستقل '+c+' · النسبة '+Math.round(c*100/n)+'%'):'');
     else if(g.kind==='num')document.getElementById('stat').textContent=n?('القياسات '+n+' · الأفضل '+sc.txt):'سجّل القياس';
-    else if(g.kind==='assist')document.getElementById('stat').textContent=n?('المحاولات '+n+' · بالمستوى المستهدف '+sc.txt):'ابدأ التسجيل';
-    else document.getElementById('stat').textContent=n?('المحاولات '+n+' · صحيح مستقل '+c+' · النسبة '+Math.round(c*100/n)+'%'):'ابدأ التسجيل';
+    else{var plan=(g.trials&&!ta)?g.trials:0,cn=plan?('المحاولات '+n+' من '+plan):('المحاولات '+n+(n?'':' · حسب الفرص'));
+      if(g.kind==='assist')document.getElementById('stat').textContent=n?(cn+' · بالمستوى المستهدف '+sc.txt):(plan?'0 من '+plan+' — ابدأ التسجيل':'ابدأ التسجيل · حسب الفرص');
+      else document.getElementById('stat').textContent=n?(cn+' · صحيح مستقل '+c+' · النسبة '+Math.round(c*100/n)+'%'):(plan?'0 من '+plan+' — ابدأ التسجيل':'ابدأ التسجيل · حسب الفرص');}
+    var pd=document.getElementById('plandone'),pl=(!ta&&g.kind!=='num'&&g.trials)?g.trials:0;pd.hidden=!(pl&&n>=pl);
+    if(pl&&n===pl&&b._done!==n){b._done=n;if(navigator.vibrate)navigator.vibrate([60,40,60]);toast('اكتملت '+pl+' محاولات لهذا البرنامج');}
     document.getElementById('phint').textContent=g.kind==='assist'?'لكل محاولة اختر مستوى المساعدة الذي احتاجه.':g.kind==='num'?'اكتب كل قياس (زمن، مسافة، تكرار، درجات). تُحفظ أفضل قيمة في الجلسة.':ta?(tr?'التدريب: لكل خطوة مستقل أو بتلقين أو لم ينفذ.':(PH[b.phase]+': لكل خطوة مستقل أو لم ينفذ.')):tr?'التدريب: صحيح مستقل، خطأ، تلقين صحيح، تلقين خاطئ.':(PH[b.phase]+': صحيح أو خطأ فقط.');
     var rows=Object.keys(S.blocks).map(function(k){var x=S.blocks[k],nn=cnt(x);if(!nn)return'';var s2=score(x);return '<tr><td>'+x.title.replace(/</g,'&lt;')+'</td><td>'+PH[x.phase]+'</td><td>'+nn+(x.ta?'/'+x.seq.length+' خطوة':'')+'</td><td>'+(s2?s2.txt:'')+'</td></tr>';}).join('');
     document.getElementById('sum').innerHTML='<tr><th>البرنامج</th><th>المرحلة</th><th>المحاولات</th><th>النسبة</th></tr>'+(rows||'<tr><td colspan="4" class="mut">لا توجد محاولات بعد</td></tr>');
