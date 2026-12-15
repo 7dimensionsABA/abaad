@@ -4,7 +4,7 @@
 <div class="card"><div class="row sb"><h3>{{ a.date|date:"Y-m-d" }} <span class="mut">· {{ a.created_by.name|default:"" }} · {{ r.trials }} محاولة{% if r.no_choice %} · {{ r.no_choice }} بدون اختيار{% endif %}</span></h3>
 <div class="row noprint">{% if r.rows and feat.session_tools %}<button type="button" class="btn sm" onclick="usePref('{{ r.rows.0.name|escapejs }}')">استخدام «{{ r.rows.0.name }}» في لوحة التعزيز</button>{% endif %}
 {% if can.records_delete_any or a.created_by_id == user.id %}<form method="post" action="{% url 'pref_delete' a.pk %}" onsubmit="return confirm('حذف هذا التقييم؟')">{% csrf_token %}<button class="btn sm danger">حذف</button></form>{% endif %}</div></div>
-{% if feat.charts %}<div class="chartbox" style="height:{% widthratio r.rows|length 1 44 %}px;min-height:200px"><canvas data-pref="{{ r.chart|tojson }}"></canvas></div>{% endif %}
+{% if feat.charts %}<div class="chartbox" style="height:300px"><canvas data-pref="{{ r.chart|tojson }}"></canvas></div>{% endif %}
 <table class="t" style="margin-top:8px"><tr><th>الترتيب</th><th>العنصر</th><th>نسبة الاختيار</th><th>اختير / عُرض</th><th>التفضيل</th></tr>
 {% for row in r.rows %}<tr><td>{{ forloop.counter }}</td><td class="row" style="flex-wrap:nowrap">{% if row.img %}<img src="{{ row.img }}" alt="" class="pthumb">{% endif %}<b>{{ row.icon }} {{ row.name }}</b></td><td>{{ row.pct }}%</td><td>{{ row.chosen }} / {{ row.shown }}</td>
 <td><span class="tag {% if row.pct >= 80 %}ok{% elif row.pct >= 50 %}warn{% endif %}">{{ row.level }}</span></td></tr>{% endfor %}</table>

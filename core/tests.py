@@ -697,3 +697,29 @@ class PreferenceTests(Base):
         b = self.kid.preference_assessments.order_by("-id").first()
         self.assertEqual((b.items[0]["img"], b.items[1]["img"]), (img, ""))
         self.assertIsNone(S.preference_due(self.kid))
+
+
+class ProgressWatchTests(Base):
+    def test_children_without_progress(self):
+        from datetime import timedelta
+        now = timezone.now()
+        for i in range(5):
+            TrialRecord.objects.create(goal=self.goal, phase="training", correct=4, incorrect=6, recorded_at=now - timedelta(days=5 - i))
+        plan = BehaviorPlan.objects.create(child=self.kid, behavior="ضرب", measure="freq", intervention_start=timezone.localdate() - timedelta(days=5))
+        for d in (10, 9, 8):
+            BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", phase="baseline", value=5, recorded_at=now - timedelta(days=d))
+        for d in (4, 3, 2):
+            BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", phase="intervention", value=5, recorded_at=now - timedelta(days=d))
+        w = S.progress_watch(Child.objects.filter(pk=self.kid.pk))
+        self.assertEqual(w["skills"][0]["issues"][0][1], "راكد")
+        self.assertIn("لا انخفاض", w["behavior"][0]["issues"][0][1])
+        self.login("sup")
+        r = self.client.get("/progress-watch/")
+        self.assertContains(r, "راكد")
+        self.assertContains(r, plan.behavior)
+
+    def test_progress_watch_needs_charts(self):
+        self.c1.plan = "free"
+        self.c1.save()
+        self.login("sup")
+        self.assertEqual(self.client.get("/progress-watch/").status_code, 402)

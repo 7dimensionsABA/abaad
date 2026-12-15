@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}{% block title %}متابعة التقدم{% endblock %}
+{% block content %}
+<h1>متابعة التقدم</h1>
+<p class="help">الأطفال الذين لا يظهر لديهم تقدم، لمراجعة طريقة التدريس أو الخطة مع الفريق. البيانات من آخر {{ days }} يوماً وما قبلها.</p>
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="kpi"><b>{{ w.skills|length }}</b><span>طفل بلا تقدم في خطة اكتساب المهارات</span></div>
+  <div class="kpi"><b>{{ w.behavior|length }}</b><span>طفل بلا تقدم في خطط خفض المشاكل السلوكية</span></div>
+</div>
+<div class="grid g2">
+<div class="card"><h2>خطط اكتساب المهارات</h2>
+<p class="help">طفل له أهداف نشطة ولا يتحسن فيها أي هدف: راكد، أو يتراجع، أو بلا بيانات حديثة.</p>
+{% for x in w.skills %}<div class="goal"><div class="row sb"><a href="{% url 'child' x.child.pk %}?tab=skills"><b>{{ x.child.name }}</b></a><span class="mut">{{ x.issues|length }} من {{ x.active }} هدف نشط</span></div>
+<table class="t">{% for g,txt,kind in x.issues %}<tr><td><a href="{% url 'child' x.child.pk %}?tab=skills#g{{ g.pk }}">{{ g.title|truncatechars:70 }}</a></td><td style="white-space:nowrap"><span class="tag {{ kind }}">{{ txt }}</span></td></tr>{% endfor %}</table></div>
+{% empty %}<p class="mut">لا يوجد أطفال بلا تقدم في خطط المهارات. 👏</p>{% endfor %}
+</div>
+<div class="card"><h2>خطط خفض المشاكل السلوكية</h2>
+<p class="help">بعد 3 أيام تسجيل على الأقل بعد بدء التدخل: السلوك لم ينخفض 10% أو أكثر عن خط الأساس، أو ارتفع، أو لم يُسجَّل حديثاً.</p>
+{% for x in w.behavior %}<div class="goal"><div class="row sb"><a href="{% url 'child' x.child.pk %}?tab=bip"><b>{{ x.child.name }}</b></a></div>
+<table class="t">{% for p,txt,kind in x.issues %}<tr><td><a href="{% url 'bip_edit' x.child.pk p.pk %}">{{ p.behavior }}</a></td><td style="white-space:nowrap"><span class="tag {{ kind }}">{{ txt }}</span></td></tr>{% endfor %}</table></div>
+{% empty %}<p class="mut">لا يوجد أطفال بلا تقدم في خطط السلوك. 👏</p>{% endfor %}
+</div>
+</div>
+{% endblock %}
