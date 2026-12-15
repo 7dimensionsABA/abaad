@@ -1,23 +1,32 @@
 {% extends "core/base.html" %}{% block title %}متابعة التقدم{% endblock %}
 {% block content %}
 <h1>متابعة التقدم</h1>
-<p class="help">الأطفال الذين لا يظهر لديهم تقدم، لمراجعة طريقة التدريس أو الخطة مع الفريق. البيانات من آخر {{ days }} يوماً وما قبلها.</p>
-<div class="grid g2" style="margin-bottom:16px">
-  <div class="kpi"><b>{{ w.skills|length }}</b><span>طفل بلا تقدم في خطة اكتساب المهارات</span></div>
-  <div class="kpi"><b>{{ w.behavior|length }}</b><span>طفل بلا تقدم في خطط خفض المشاكل السلوكية</span></div>
+<p class="help">تصنيف الأطفال حسب تقدمهم. «حديث» تعني آخر {{ days }} يوماً.</p>
+<div class="tabs" id="wtabs"><a href="#" data-w="skills" class="on">خطط اكتساب المهارات</a><a href="#" data-w="behavior">خطط خفض المشاكل السلوكية</a></div>
+
+<div data-wp="skills">
+<div class="grid g5 wk">{% for g in w.skills %}<a class="kpi" href="#s-{{ g.key }}"><b>{{ g.items|length }}</b><span><span class="tag {{ g.tag }}">{{ g.title }}</span></span></a>{% endfor %}</div>
+{% for g in w.skills %}<div class="card" id="s-{{ g.key }}"><h2><span class="tag {{ g.tag }}">{{ g.title }}</span> <span class="mut">({{ g.items|length }})</span></h2>
+<p class="help">{{ g.help }}</p>
+{% if g.items %}<table class="t"><tr><th>الطفل</th><th>الأهداف النشطة</th><th>تتحسن / أُتقنت</th><th>تفاصيل الأهداف</th></tr>
+{% for x in g.items %}<tr><td><a href="{% url 'child' x.child.pk %}?tab=skills"><b>{{ x.child.name }}</b></a></td><td>{{ x.active }}</td><td>{{ x.improving }}</td>
+<td><details><summary class="mut">عرض {{ x.rows|length }} هدف</summary>{% for gl,txt,kind in x.rows %}<div class="row sb" style="padding:3px 0"><a href="{% url 'child' x.child.pk %}?tab=skills#g{{ gl.pk }}">{{ gl.title|truncatechars:60 }}</a><span class="tag {{ kind }}">{{ txt }}</span></div>{% endfor %}
+{% for gl in x.mastered %}<div class="row sb" style="padding:3px 0"><span>{{ gl.title|truncatechars:60 }}</span><span class="tag ok">أُتقن {{ gl.mastered_at|date:"m-d" }}</span></div>{% endfor %}</details></td></tr>{% endfor %}</table>
+{% else %}<p class="mut">لا يوجد أطفال في هذا التصنيف.</p>{% endif %}</div>{% endfor %}
 </div>
-<div class="grid g2">
-<div class="card"><h2>خطط اكتساب المهارات</h2>
-<p class="help">طفل له أهداف نشطة ولا يتحسن فيها أي هدف: راكد، أو يتراجع، أو بلا بيانات حديثة.</p>
-{% for x in w.skills %}<div class="goal"><div class="row sb"><a href="{% url 'child' x.child.pk %}?tab=skills"><b>{{ x.child.name }}</b></a><span class="mut">{{ x.issues|length }} من {{ x.active }} هدف نشط</span></div>
-<table class="t">{% for g,txt,kind in x.issues %}<tr><td><a href="{% url 'child' x.child.pk %}?tab=skills#g{{ g.pk }}">{{ g.title|truncatechars:70 }}</a></td><td style="white-space:nowrap"><span class="tag {{ kind }}">{{ txt }}</span></td></tr>{% endfor %}</table></div>
-{% empty %}<p class="mut">لا يوجد أطفال بلا تقدم في خطط المهارات. 👏</p>{% endfor %}
-</div>
-<div class="card"><h2>خطط خفض المشاكل السلوكية</h2>
-<p class="help">بعد 3 أيام تسجيل على الأقل بعد بدء التدخل: السلوك لم ينخفض 10% أو أكثر عن خط الأساس، أو ارتفع، أو لم يُسجَّل حديثاً.</p>
-{% for x in w.behavior %}<div class="goal"><div class="row sb"><a href="{% url 'child' x.child.pk %}?tab=bip"><b>{{ x.child.name }}</b></a></div>
-<table class="t">{% for p,txt,kind in x.issues %}<tr><td><a href="{% url 'bip_edit' x.child.pk p.pk %}">{{ p.behavior }}</a></td><td style="white-space:nowrap"><span class="tag {{ kind }}">{{ txt }}</span></td></tr>{% endfor %}</table></div>
-{% empty %}<p class="mut">لا يوجد أطفال بلا تقدم في خطط السلوك. 👏</p>{% endfor %}
-</div>
+
+<div data-wp="behavior" style="display:none">
+<div class="grid g5 wk">{% for g in w.behavior %}<a class="kpi" href="#b-{{ g.key }}"><b>{{ g.items|length }}</b><span><span class="tag {{ g.tag }}">{{ g.title }}</span></span></a>{% endfor %}</div>
+{% for g in w.behavior %}<div class="card" id="b-{{ g.key }}"><h2><span class="tag {{ g.tag }}">{{ g.title }}</span> <span class="mut">({{ g.items|length }})</span></h2>
+<p class="help">{{ g.help }}</p>
+{% if g.items %}<table class="t"><tr><th>الطفل</th><th>السلوك المستهدف</th><th>التغير</th><th></th></tr>
+{% for x in g.items %}<tr><td><a href="{% url 'child' x.child.pk %}?tab=behavior"><b>{{ x.child.name }}</b></a></td><td>{{ x.plan.behavior }}</td><td><span class="tag {{ g.tag }}">{{ x.text }}</span></td>
+<td><a class="btn sm" href="{% url 'bip_edit' x.child.pk x.plan.pk %}">الخطة</a></td></tr>{% endfor %}</table>
+{% else %}<p class="mut">لا توجد خطط في هذا التصنيف.</p>{% endif %}</div>{% endfor %}
 </div>
 {% endblock %}
+{% block js %}<script>
+(function(){function show(w){document.querySelectorAll('#wtabs a').forEach(function(a){a.classList.toggle('on',a.dataset.w===w)});document.querySelectorAll('[data-wp]').forEach(function(p){p.style.display=p.dataset.wp===w?'':'none'});try{localStorage.setItem('abaad_watch_tab',w)}catch(e){}}
+document.querySelectorAll('#wtabs a').forEach(function(a){a.onclick=function(e){e.preventDefault();show(a.dataset.w);};});
+var w;try{w=localStorage.getItem('abaad_watch_tab')}catch(e){}if(w==='behavior')show(w);})();
+</script>{% endblock %}

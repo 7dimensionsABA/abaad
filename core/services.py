@@ -255,50 +255,89 @@ def preference_results(items, trials):
             "chart": {"labels": [r["name"] for r in out], "values": [r["pct"] for r in out]}}
 
 
+SKILL_GROUPS = [
+    ("good", "يتقدمون بشكل ملحوظ", "أغلب الأهداف ذات البيانات الحديثة تتحسن أو أُتقنت، ولا يوجد هدف راكد أو متراجع.", "ok"),
+    ("partial", "تقدم جزئي", "بعض الأهداف تتحسن وبعضها راكد أو متراجع.", "p"),
+    ("none", "لا يتقدمون", "لا يوجد هدف يتحسن، وتوجد أهداف راكدة أو متراجعة.", "bad"),
+    ("early", "قيد المتابعة (بيانات قليلة)", "أقل من 4 تسجيلات للأهداف، لا يمكن الحكم بعد.", ""),
+    ("stale", "بلا بيانات حديثة", "أهداف نشطة لم يُسجَّل لها شيء في الفترة الأخيرة.", "warn"),
+]
+BEHAVIOR_GROUPS = [
+    ("good", "انخفاض ملحوظ", "انخفض السلوك 30% أو أكثر عن خط الأساس.", "ok"),
+    ("partial", "انخفاض بسيط", "انخفض السلوك بين 10% و30%.", "p"),
+    ("none", "لا انخفاض أو ارتفاع", "لم ينخفض السلوك 10% أو ارتفع بعد التدخل.", "bad"),
+    ("early", "قيد المتابعة", "قبل التدخل، أو أقل من 3 أيام تسجيل بعد بدء التدخل.", ""),
+    ("stale", "بلا تسجيل حديث", "لم يُسجَّل هذا السلوك في الفترة الأخيرة.", "warn"),
+]
+
+
 def progress_watch(children, days=14):
-    """الأطفال الذين لا يظهر لديهم تقدم: في خطة اكتساب المهارات (لا هدف نشط يتحسن) وفي خطط خفض السلوك (لا انخفاض بعد التدخل)."""
-    since = timezone.localdate() - timedelta(days=days)
-    skills, behavior = [], []
+    """تصنيف الأطفال حسب التقدم في خطط اكتساب المهارات وفي خطط خفض المشاكل السلوكية."""
+    today = timezone.localdate()
+    since = today - timedelta(days=days)
+    skills = {k: [] for k, *_ in SKILL_GROUPS}
+    behavior = {k: [] for k, *_ in BEHAVIOR_GROUPS}
     for c in children.prefetch_related("goals", "behavior_plans"):
         active = [g for g in c.goals.all() if g.status == "active"]
+        mastered_recent = [g for g in c.goals.all() if g.status == "mastered" and g.mastered_at and g.mastered_at >= today - timedelta(days=30)]
         if active:
-            issues, improving = [], 0
+            rows, imp, bad, stale, early = [], 0, 0, 0, 0
             for g in active:
                 st = goal_status(g)
-                recent = g.trials.filter(recorded_at__date__gte=since).exists()
-                if st["mastery"] or st["trend"] == "up":
-                    improving += 1
-                if not recent:
-                    issues.append((g, "بلا بيانات منذ %d يوماً" % days, "bad"))
+                if not g.trials.filter(recorded_at__date__gte=since).exists():
+                    stale += 1
+                    rows.append((g, "بلا بيانات منذ %d يوماً" % days, "warn"))
+                elif st["mastery"]:
+                    imp += 1
+                    rows.append((g, "حقق معيار الإتقان", "ok"))
+                elif st["trend"] == "up":
+                    imp += 1
+                    rows.append((g, "يتحسن", "ok"))
                 elif st["stagnant"]:
-                    issues.append((g, "راكد", "warn"))
+                    bad += 1
+                    rows.append((g, "راكد", "warn"))
                 elif st["trend"] == "down":
-                    issues.append((g, "يتراجع", "bad"))
-                elif st["n"] < 3:
-                    issues.append((g, "بيانات قليلة", ""))
-            if not improving and issues:
-                skills.append({"child": c, "active": len(active), "issues": issues})
-        plans = []
+                    bad += 1
+                    rows.append((g, "يتراجع", "bad"))
+                else:
+                    early += 1
+                    rows.append((g, "بيانات قليلة" if st["n"] < 4 else "مستقر", ""))
+            recent = len(active) - stale
+            imp += len(mastered_recent)
+            if recent == 0:
+                key = "stale"
+            elif imp and not bad and imp * 2 >= recent:
+                key = "good"
+            elif imp:
+                key = "partial"
+            elif bad:
+                key = "none"
+            else:
+                key = "early"
+            skills[key].append({"child": c, "active": len(active), "improving": imp, "mastered": mastered_recent, "rows": rows})
         for p in c.behavior_plans.all():
             recs = c.behavior_records.filter(behavior=p.behavior)
             if not recs.exists():
                 continue
+            item = {"child": c, "plan": p, "text": "", "change": None}
             if not recs.filter(recorded_at__date__gte=since).exists():
-                plans.append((p, "لا تسجيل منذ %d يوماً" % days, "bad"))
+                item["text"] = "لا تسجيل منذ %d يوماً" % days
+                behavior["stale"].append(item)
                 continue
-            if not p.intervention_start:
+            ch = plan_chart(p) if p.intervention_start else None
+            n_int = sum(1 for v in ch["intervention"] if v is not None) if ch else 0
+            if not ch or n_int < 3 or ch["change"] is None:
+                item["text"] = "قبل التدخل" if not p.intervention_start else "%d يوم تسجيل بعد التدخل" % n_int
+                behavior["early"].append(item)
                 continue
-            ch = plan_chart(p)
-            n_int = sum(1 for v in ch["intervention"] if v is not None)
-            if n_int < 3 or ch["change"] is None:
-                continue
-            if ch["change"] >= 10:
-                plans.append((p, "ارتفع %d%% بعد التدخل" % ch["change"], "bad"))
-            elif ch["change"] > -10:
-                plans.append((p, "لا انخفاض واضح (%+d%%)" % ch["change"], "warn"))
-        if plans:
-            behavior.append({"child": c, "issues": plans})
-    return {"skills": skills, "behavior": behavior}
+            item["change"] = ch["change"]
+            item["text"] = "%+d%% عن خط الأساس" % ch["change"]
+            key = "good" if ch["change"] <= -30 else ("partial" if ch["change"] <= -10 else "none")
+            behavior[key].append(item)
+    for v in behavior.values():
+        v.sort(key=lambda x: (x["change"] if x["change"] is not None else 0))
+    return {"skills": [{"key": k, "title": t, "help": h, "tag": tg, "items": skills[k]} for k, t, h, tg in SKILL_GROUPS],
+            "behavior": [{"key": k, "title": t, "help": h, "tag": tg, "items": behavior[k]} for k, t, h, tg in BEHAVIOR_GROUPS]}
 
 
 PREF_EVERY_DAYS = 30
