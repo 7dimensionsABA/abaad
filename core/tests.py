@@ -1889,3 +1889,17 @@ class MailBackendTests(TestCase):
         self.assertEqual(d["sender"], {"email": "info@abadc.com.sa", "name": "أبعاد"})
         self.assertEqual(d["to"], [{"email": "a@b.com"}])
         self.assertEqual(captured["key"], "k")
+
+class GoalFormPickerTests(Base):
+    def test_single_picker_with_assessment_group_first(self):
+        from .models import Assessment, AssessmentItem
+        dom = SkillDomain.objects.create(name="التواصل التعبيري")
+        sk = Skill.objects.create(domain=dom, name="يسمي الأشياء المألوفة", targets_hint="كرة\nسيارة")
+        a = Assessment.objects.create(child=self.kid)
+        AssessmentItem.objects.create(assessment=a, skill=sk, status="unknown")
+        self.login("th")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        html = r.content.decode()
+        self.assertNotIn('name="skill"', html)
+        self.assertEqual(html.count('name="bank_skill"'), 1)
+        self.assertLess(html.index("لا يعرفها حسب آخر تقييم"), html.index("التواصل التعبيري\""))
