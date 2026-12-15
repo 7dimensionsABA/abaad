@@ -1960,3 +1960,49 @@ class GoalUnitsTests(Base):
         from django.core.management import call_command
         call_command("seed_skills", stdout=open("/dev/null", "w"))
         self.assertGreaterEqual(Skill.objects.filter(domain__center=None).exclude(targets_hint="").count(), 150)
+
+
+class IndependentAssessmentTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.d_aba = SkillDomain.objects.create(name="التواصل", discipline="aba")
+        self.s_aba = Skill.objects.create(domain=self.d_aba, name="يسمي الألوان")
+        self.d_edu = SkillDomain.objects.create(name="قراءة تجريبية", discipline="edu", standard="معيار اللغة")
+        self.s_edu = Skill.objects.create(domain=self.d_edu, name="يقرأ كلمات تجريبية", targets_hint="أ\nب")
+
+    def test_each_discipline_has_its_own_assessment(self):
+        from .models import Assessment
+        self.login("th")
+        self.client.post(f"/children/{self.kid.pk}/assessment/new/", {f"s{self.s_aba.pk}": "unknown", f"s{self.s_edu.pk}": "unknown"})
+        self.client.post(f"/children/{self.kid.pk}/assessment/new/?d=edu", {f"s{self.s_edu.pk}": "unknown"})
+        a_aba = Assessment.objects.get(discipline="aba")
+        a_edu = Assessment.objects.get(discipline="edu")
+        self.assertEqual(list(a_aba.items.values_list("skill_id", flat=True)), [self.s_aba.pk])  # لا يخلط مهارات المنهج
+        self.assertEqual(list(a_edu.items.values_list("skill_id", flat=True)), [self.s_edu.pk])
+        # فتح تقييم سابق يبقى في تخصصه حتى لو طُلب تخصص آخر
+        r = self.client.get(f"/children/{self.kid.pk}/assessment/{a_aba.pk}/?d=edu")
+        self.assertContains(r, "يسمي الألوان")
+        self.assertNotContains(r, "يقرأ كلمات تجريبية")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=assessment")
+        titles = [g["key"] for g in r.context["agroups"] if g["latest"]]
+        self.assertEqual(sorted(titles), ["aba", "edu"])
+        self.assertContains(r, "تقييم المنهج التعليمي")
+        self.assertContains(r, "معيار اللغة")
+        # مهارات «لا يعرف» من التقييمين تظهر عند إضافة هدف
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        names = {s.name for s in r.context["unknown_skills"]}
+        self.assertEqual(names, {"يسمي الألوان", "يقرأ كلمات تجريبية"})
+
+    def test_standard_shown_on_goal(self):
+        Goal.objects.create(child=self.kid, title="الحروف", skill=self.s_edu, discipline="edu")
+        self.login("th")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        self.assertContains(r, "📘 معيار اللغة")
+
+    def test_seed_curriculum_bank_with_standards(self):
+        from django.core.management import call_command
+        call_command("seed_skills", stdout=open("/dev/null", "w"))
+        d = SkillDomain.objects.get(center=None, name="التربية الإسلامية", discipline="edu")
+        self.assertEqual(d.standard, "معيار التربية الإسلامية")
+        letters = Skill.objects.get(domain__center=None, name="يسمي الحروف الهجائية")
+        self.assertEqual(len(letters.target_list), 28)
