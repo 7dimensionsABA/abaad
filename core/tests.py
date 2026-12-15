@@ -1603,7 +1603,7 @@ class StaffInviteTests(Base):
         inv, link = self.invite()
         path = link.split("testserver")[-1]
         self.client.logout()
-        r = self.client.post(path, {"username": "th", "password1": PW, "password2": PW})
+        r = self.client.post(path, {"username": "SUP", "password1": PW, "password2": PW})
         self.assertContains(r, "مستخدم من قبل", status_code=400)
         r = self.client.post(path, {"username": "newone", "password1": "123", "password2": "123"})
         self.assertEqual(r.status_code, 400)
