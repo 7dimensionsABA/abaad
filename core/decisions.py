@@ -9,6 +9,8 @@ from statistics import mean, pstdev
 
 from django.utils import timezone
 
+from .models import value_pct
+
 # العتبات المستخدمة في القواعد
 BASELINE_MIN = 3          # أقل عدد جلسات لخط الأساس
 BASELINE_STABLE_RANGE = 20  # الفرق بين أعلى وأقل نقطة في خط أساس مستقر
@@ -36,6 +38,10 @@ def session_points(goal):
         if p is None:
             p = groups[key] = {"date": timezone.localtime(r.recorded_at).date(), "phase": r.phase, "session": r.session_id,
                                "c": 0, "i": 0, "pc": 0, "pi": 0}
+        if r.value is not None:
+            better = (lambda a, b: a < b) if goal.direction == "down" else (lambda a, b: a > b)
+            if p.get("value") is None or better(r.value, p["value"]):
+                p["value"] = r.value
         p["c"] += r.correct
         p["i"] += r.incorrect
         p["pc"] += r.prompted_correct
@@ -48,6 +54,9 @@ def session_points(goal):
         p["pct"] = round(p["c"] * 100 / t, 1)
         p["assisted"] = round((p["c"] + p["pc"]) * 100 / t, 1)
         p["prompted"] = round((p["pc"] + p["pi"]) * 100 / t, 1)
+        if goal.kind == "num":
+            p["pct"] = p["assisted"] = value_pct(p.get("value"), goal.target_value, goal.direction)
+            p["prompted"] = 0
         out.append(p)
     return out
 
@@ -81,6 +90,31 @@ def goal_decisions(goal, today=None, points=None):
     """اقتراحات القرار لهدف واحد، مرتبة من الأهم. الأهداف المتقنة والمتوقفة بلا اقتراحات."""
     if goal.status != "active":
         return []
+    out = _goal_decisions(goal, today, points)
+    if goal.phase != "baseline" and goal.kind != "ta":
+        out = _sort(out + target_decisions(goal))
+    return out
+
+
+def target_decisions(goal):
+    """الأهداف الفرعية تُتقن مستقلة: اقتراح تعليم كل هدف فرعي وصل المعيار، ثم الهدف كله عند إتقان كل فروعه."""
+    from .services import target_rows
+    rows = target_rows(goal)
+    out = []
+    for x in rows:
+        if x["met"]:
+            out.append(_s("target_mastered", "ok", f"الهدف الفرعي «{x['t'].title}» حقق معيار الإتقان",
+                          f"آخر {goal.mastery_sessions} جلسات عليه {goal.mastery_pct}% فأكثر.",
+                          ["علّمه متقناً ليختفي من الجلسة الحية وتركّز على الباقي", "أدرجه في اختبارات الاحتفاظ لاحقاً"],
+                          action={"action": "target_master", "target": x["t"].pk, "label": f"تعليم «{x['t'].title}» كمتقن"}))
+    if rows and all(x["t"].status == "mastered" for x in rows):
+        out.append(_s("all_targets", "ok", "كل الأهداف الفرعية متقنة",
+                      "أُتقنت جميع الأهداف الفرعية لهذا الهدف.", ["علّم الهدف كمتقن", "أضف أهدافاً فرعية جديدة إن لزم"],
+                      action={"action": "master", "label": "تعليم الهدف كمتقن"}))
+    return out
+
+
+def _goal_decisions(goal, today=None, points=None):
     today = today or timezone.localdate()
     pts = session_points(goal) if points is None else points
     out = []
@@ -167,7 +201,7 @@ def goal_decisions(goal, today=None, points=None):
                           ["استخدم تلقيناً أقوى مؤقتاً ثم خفّفه تدريجياً", "تأكد من انتباه الطفل قبل التعليمة",
                            "راجع وضوح التعليمة والمثير"]))
         avg_trials = mean(p["total"] for p in last3)
-        if avg_trials < MIN_TRIALS:
+        if avg_trials < MIN_TRIALS and goal.kind not in ("num", "ta"):
             out.append(_s("few_trials", "info", f"عدد المحاولات قليل (متوسط {round(avg_trials, 1)} في الجلسة)",
                           "المحاولات القليلة تجعل النسبة تقفز كثيراً بين الجلسات.",
                           ["زد المحاولات إلى 10 في الجلسة على الأقل إن أمكن"]))

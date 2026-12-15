@@ -289,3 +289,10 @@ img,video{max-width:100%;height:auto}
 .dec form{display:inline}.dec .da{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap}
 .notebox{width:100%;min-height:460px;font:inherit;line-height:1.9;padding:12px;border:1px solid var(--line);border-radius:10px}
 .noteview{white-space:pre-wrap;line-height:1.9}
+/* مستوى المساعدة والقياس الرقمي في الجلسة الحية */
+.bigbtns.asgrid{grid-template-columns:repeat(3,1fr)}.b-as{border:0;border-radius:14px;padding:12px 8px;color:#fff;font:inherit;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.b-as bdi{font-size:26px}.b-as span{font-size:12px}.b-as.a5{background:#16794a}.b-as.a4{background:#2f9e68}.b-as.a3{background:#7aa83a}.b-as.a2{background:#c9a227}.b-as.a1{background:#d9822b}.b-as.a0{background:#c0392b}
+.dots i.a5{background:#16794a}.dots i.a4{background:#2f9e68}.dots i.a3{background:#7aa83a}.dots i.a2{background:#c9a227}.dots i.a1{background:#d9822b}.dots i.a0{background:#c0392b}
+.dots i.nv{width:auto;height:auto;border-radius:8px;padding:2px 8px;background:#e6f2ef;color:#1f7a6d;font-style:normal;font-weight:700;font-size:13px}
+.numin{display:flex;gap:8px;grid-column:1/-1}.numin input{flex:1;font-size:22px;text-align:center}
+.tdet table td form{display:inline}

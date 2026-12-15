@@ -17,7 +17,7 @@ from . import services as S
 from . import permissions as P
 from .access import active_children_count, audit, get_child, platform_required, require_perm, requires, staff_required, upgrade_page, visible_children
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
-from .models import (CHAINING, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
+from .models import (ASSIST_LEVELS, CHAINING, DIRECTIONS, DISCIPLINES, SPEECH_LEVELS, UNITS, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
                      IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite)
 
@@ -158,7 +158,11 @@ def _domains(center):
 def assessment_edit(request, pk, aid=None):
     child = get_child(request, pk)
     a = get_object_or_404(child.assessments, pk=aid) if aid else None
-    domains = _domains(request.center)
+    disc = request.GET.get("d") if request.GET.get("d") in dict(DISCIPLINES) else (request.user.discipline or "aba")
+    avail = set(_domains(request.center).values_list("discipline", flat=True))
+    if disc not in avail:
+        disc = "aba"
+    domains = _domains(request.center).filter(discipline=disc)
     if request.method == "POST":
         with transaction.atomic():
             if not a:
@@ -186,6 +190,7 @@ def assessment_edit(request, pk, aid=None):
         below_todo = sum(1 for _, st, _ in below if st == "na")
         rows.append({"domain": d, "skills": skills, "done": done, "below": len(below), "below_todo": below_todo})
     return render(request, "core/assessment_form.html", {"child": child, "a": a, "rows": rows, "nav": "children",
+                                                         "disc": disc, "discs": [(k, l) for k, l in DISCIPLINES if k in avail],
                                                          "months": months,
                                                          "below_todo": sum(r["below_todo"] for r in rows)})
 
@@ -194,7 +199,8 @@ def assessment_edit(request, pk, aid=None):
 def _skills_ctx(child):
     goals = []
     for g in child.goals.prefetch_related("targets").select_related("skill"):
-        goals.append({"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g), "decs": DEC.goal_decisions(g)})
+        goals.append({"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g), "decs": DEC.goal_decisions(g),
+                      "trows": S.target_rows(g)})
     latest = child.assessments.first()
     unknown_skills = []
     if latest:
@@ -206,9 +212,16 @@ def _skills_ctx(child):
         unknown_skills.sort(key=lambda sk: (sk.age_min_months is None, sk.age_min_months or 0))
     sessions = (child.sessions.select_related("therapist", "note_doc").annotate(n_blocks=Count("trials"))
                 .filter(n_blocks__gt=0)[:15])
+    bank = []
+    for d in SkillDomain.objects.filter(Q(center=child.center) | Q(center__isnull=True)).prefetch_related("skills"):
+        bank.append({"d": d, "skills": [{"id": s.pk, "name": s.name, "kind": s.kind, "unit": s.unit, "direction": s.direction,
+                                         "targets": s.targets_hint} for s in d.skills.all()]})
+    disc_used = sorted({x["g"].discipline for x in goals})
     return {"goals": goals, "iep": child.ieps.filter(is_active=True).first(), "iep_form": IEPForm(),
             "unknown_skills": unknown_skills, "phases": PHASES, "sessions": sessions, "goal_kinds": GOAL_KINDS,
-            "chaining": CHAINING}
+            "chaining": CHAINING, "disciplines": DISCIPLINES, "units": UNITS, "directions": DIRECTIONS,
+            "assist_levels": ASSIST_LEVELS, "speech_levels": SPEECH_LEVELS, "bank": bank,
+            "disc_used": [(k, l) for k, l in DISCIPLINES if k in disc_used]}
 
 
 @require_POST
@@ -233,7 +246,8 @@ def iep_create(request, pk):
 @requires("goals_manage")
 def goal_create(request, pk):
     child = get_child(request, pk)
-    skill = Skill.objects.filter(pk=request.POST.get("skill") or 0).first()
+    skill = Skill.objects.filter(Q(domain__center=request.center) | Q(domain__center__isnull=True),
+                                 pk=request.POST.get("skill") or request.POST.get("bank_skill") or 0).first()
     title = request.POST.get("title", "").strip() or (skill.name if skill else "")
     if not title:
         messages.error(request, "اكتب نص الهدف")
@@ -251,8 +265,29 @@ def goal_create(request, pk):
         mastery_sessions = min(20, max(1, int(request.POST.get("mastery_sessions") or 3)))
     except ValueError:
         mastery_pct, mastery_sessions = 80, 3
+    disc = request.POST.get("discipline")
+    if disc not in dict(DISCIPLINES):
+        disc = (skill.domain.discipline if skill else "") or request.user.discipline or "aba"
+    extra = {"discipline": disc}
+    if kind == "num":
+        try:
+            extra["target_value"] = float(request.POST.get("target_value") or "")
+        except ValueError:
+            messages.error(request, "القياس الرقمي يحتاج قيمة مستهدفة (مثلاً 30 ثانية أو 10 أمتار)")
+            return redirect(f"/children/{child.pk}/?tab=skills")
+        extra["unit"] = request.POST.get("unit") if request.POST.get("unit") in dict(UNITS) else ""
+        extra["direction"] = "down" if request.POST.get("direction") == "down" else "up"
+        mastery_pct = 100  # الإتقان = الوصول للقيمة المستهدفة
+    elif kind == "assist":
+        try:
+            extra["assist_target"] = min(5, max(1, int(request.POST.get("assist_target") or 5)))
+        except ValueError:
+            extra["assist_target"] = 5
+    if request.POST.get("speech_level") in dict(SPEECH_LEVELS):
+        extra["speech_level"] = request.POST["speech_level"]
     g = Goal.objects.create(child=child, iep=child.ieps.filter(is_active=True).first(), skill=skill, title=title, kind=kind,
-                            chaining=chaining, mastery_pct=mastery_pct, mastery_sessions=mastery_sessions, created_by=request.user)
+                            chaining=chaining, mastery_pct=mastery_pct, mastery_sessions=mastery_sessions, created_by=request.user,
+                            **extra)
     for i, t in enumerate(steps):
         Target.objects.create(goal=g, title=t[:300], order=i)
     audit(request, "goal_create", g)
@@ -273,6 +308,23 @@ def goal_update(request, gid):
         g.status, g.mastered_at = "active", None
     elif act == "pause":
         g.status = "paused"
+    elif act == "level" and request.POST.get("speech_level") in dict(SPEECH_LEVELS):
+        g.speech_level = request.POST["speech_level"]
+    elif act in ("target_master", "target_activate"):
+        t = get_object_or_404(g.targets, pk=request.POST.get("target") or 0)
+        t.status, t.mastered_at = ("mastered", timezone.localdate()) if act == "target_master" else ("active", None)
+        t.save(update_fields=["status", "mastered_at"])
+    elif act == "add_targets":
+        have = set(g.targets.values_list("title", flat=True))
+        n = g.targets.count()
+        new = []
+        for x in request.POST.get("targets", "").splitlines():
+            x = x.strip()[:300]
+            if x and x not in have and x not in new:
+                new.append(x)
+        for i, t in enumerate(new[:100]):
+            Target.objects.create(goal=g, title=t, order=n + i)
+        messages.success(request, f"أُضيف {len(new)} هدف فرعي" if new else "لا توجد أهداف فرعية جديدة")
     elif act == "delete" and P.can(request, "goals_delete"):
         audit(request, "goal_delete", g)
         cid = g.child_id
@@ -304,9 +356,14 @@ def live_session(request, pk):
     goal_qs = child.goals.filter(status__in=["active", "mastered"])
     if existing:
         goal_qs = child.goals.filter(Q(status__in=["active", "mastered"]) | Q(pk__in=[e["goal"] for e in existing]))
+    used_targets = {e["target"] for e in existing if e["target"]}
     goals = [{"id": g.id, "title": g.title, "phase": g.phase, "chart": S.goal_chart(g), "kind": g.kind,
               "chaining": g.get_chaining_display() if g.kind == "ta" else "",
-              "targets": [{"id": t.id, "title": t.title} for t in g.targets.all()]}
+              "discipline": g.get_discipline_display(), "unit": g.get_unit_display() if g.unit else "",
+              "direction": g.direction, "target_value": g.target_value, "assist_target": g.assist_target,
+              "level": g.get_speech_level_display() if g.speech_level else "",
+              "targets": [{"id": t.id, "title": t.title} for t in g.targets.all()
+                          if g.kind == "ta" or t.status == "active" or t.id in used_targets]}
              for g in goal_qs.prefetch_related("targets").distinct()]
     session_data = None
     if sess:
@@ -314,6 +371,7 @@ def live_session(request, pk):
                         "notes": sess.notes, "blocks": existing,
                         "label": timezone.localtime(sess.started_at).strftime("%Y-%m-%d %H:%M")}
     return render(request, "core/live.html", {"child": child, "goals": goals, "phases": PHASES, "sess": sess,
+                                              "assist_levels": [{"v": v, "l": l} for v, l in ASSIST_LEVELS],
                                               "session_data": session_data,
                                               "tools_key": f"abaad_tools_{child.pk}",
                                               "board_cards": _board_cards(request, child)})
@@ -373,17 +431,14 @@ def live_save(request, pk):
             g = child.goals.filter(pk=b.get("goal")).first()
             if not g:
                 continue
-            seq = [s for s in b.get("seq", []) if s in ("+", "-", "P+", "P-")]
-            if not seq:
-                continue
+            raw = [str(s) for s in b.get("seq", []) if s]
             phase = b.get("phase") if b.get("phase") in dict(PHASES) else g.phase
-            if phase != "training":
-                seq = [s for s in seq if s in ("+", "-")]
+            counts = S.score_sequence(g, raw, phase)
+            if not counts:
+                continue
             target = None if g.kind == "ta" else g.targets.filter(pk=b.get("target") or 0).first()
-            rec = TrialRecord(
-                session=sess, goal=g, target=target, phase=phase,
-                correct=seq.count("+"), incorrect=seq.count("-"), prompted_correct=seq.count("P+"),
-                prompted_incorrect=seq.count("P-"), sequence=" ".join(seq)[:500], recorded_by=request.user)
+            rec = TrialRecord(session=sess, goal=g, target=target, phase=phase, recorded_by=request.user,
+                              level=g.speech_level, **counts)
             if recorded_at:
                 rec.recorded_at = recorded_at
             rec.save()
@@ -898,10 +953,11 @@ def export_xlsx(request, pk):
     ws = wb.active
     ws.title = "المهارات"
     ws.sheet_view.rightToLeft = True
-    ws.append(["التاريخ", "الهدف", "المرحلة", "صحيح", "خطأ", "تلقين صحيح", "تلقين خاطئ", "النسبة %", "بواسطة"])
-    for r in TrialRecord.objects.filter(goal__child=child).select_related("goal", "recorded_by").order_by("recorded_at"):
-        ws.append([timezone.localtime(r.recorded_at).strftime("%Y-%m-%d %H:%M"), r.goal.title, r.get_phase_display(), r.correct, r.incorrect,
-                   r.prompted_correct, r.prompted_incorrect, r.pct, r.recorded_by.name if r.recorded_by else ""])
+    ws.append(["التاريخ", "الهدف", "الهدف الفرعي", "التخصص", "المرحلة", "صحيح", "خطأ", "تلقين صحيح", "تلقين خاطئ", "النسبة %", "القيمة", "بواسطة"])
+    for r in TrialRecord.objects.filter(goal__child=child).select_related("goal", "target", "recorded_by").order_by("recorded_at"):
+        ws.append([timezone.localtime(r.recorded_at).strftime("%Y-%m-%d %H:%M"), r.goal.title, r.target.title if r.target else "",
+                   r.goal.get_discipline_display(), r.get_phase_display(), r.correct, r.incorrect,
+                   r.prompted_correct, r.prompted_incorrect, r.pct, r.value, r.recorded_by.name if r.recorded_by else ""])
     ws2 = wb.create_sheet("السلوك")
     ws2.sheet_view.rightToLeft = True
     ws2.append(["التاريخ", "السلوك", "المرحلة", "النوع", "القيمة", "زمن الملاحظة", "قبل", "بعد", "ملاحظات", "بواسطة"])

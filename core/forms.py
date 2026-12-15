@@ -126,7 +126,7 @@ class StaffForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["username", "display_name", "email", "phone", "role", "branch", "is_active"]
+        fields = ["username", "display_name", "email", "phone", "role", "discipline", "branch", "is_active"]
 
     def __init__(self, *a, allow_platform=False, center=None, **kw):
         super().__init__(*a, **kw)
@@ -160,7 +160,7 @@ class DomainForm(forms.ModelForm):
 
     class Meta:
         model = SkillDomain
-        fields = ["name", "order"]
+        fields = ["name", "discipline", "order"]
 
 
 class DevelopmentalHistoryForm(forms.ModelForm):

@@ -64,7 +64,7 @@
   </div>
 </div>{% endif %}
 </div>
-{{ goals|json_script:"goals-data" }}{{ board_cards|json_script:"board-data" }}{{ session_data|json_script:"session-data" }}
+{{ goals|json_script:"goals-data" }}{{ assist_levels|json_script:"assist-data" }}{{ board_cards|json_script:"board-data" }}{{ session_data|json_script:"session-data" }}
 {% endblock %}
 {% block js %}{% if feat.session_tools %}<script src="{% static 'core/board.js' %}"></script>{% endif %}<script>
 var LV=(function(){
@@ -80,6 +80,12 @@ var LV=(function(){
   function key(){var g=G[S.cur];return g.id+':'+(ts.value||'');}
   function isTA(g){return g.kind==='ta'&&g.targets.length>0;}
   function cnt(b){return b.seq.filter(function(v){return v}).length;}
+  var AL=JSON.parse(document.getElementById('assist-data').textContent);
+  function gOf(b){return G.filter(function(x){return x.id===b.goal})[0]||{};}
+  function score(b){var g=gOf(b),v=b.seq.filter(function(x){return x});if(!v.length)return null;
+    if(g.kind==='num'){var n=v.map(function(x){return parseFloat(String(x).slice(1))}).filter(function(x){return !isNaN(x)});if(!n.length)return null;var best=g.direction==='down'?Math.min.apply(null,n):Math.max.apply(null,n);return{val:best,txt:best+' '+(g.unit||''),pct:null};}
+    if(g.kind==='assist'){var ok=v.filter(function(x){return +String(x).slice(1)>=g.assist_target}).length;var p=Math.round(ok*100/v.length);return{pct:p,txt:p+'%'};}
+    var c=v.filter(function(x){return x==='+'}).length,pp=Math.round(c*100/v.length);return{pct:pp,txt:pp+'%'};}
   function blk(){var k=key();if(!S.blocks[k]){var g=G[S.cur];S.blocks[k]=isTA(g)?{goal:g.id,target:null,phase:g.phase,ta:true,seq:g.targets.map(function(){return null}),title:g.title}:{goal:g.id,target:ts.value||null,phase:g.phase,seq:[],title:g.title+(ts.value?' — '+ts.options[ts.selectedIndex].text:'')};}return S.blocks[k];}
   function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
   function targets(){var g=G[S.cur];ts.innerHTML='';if(g.targets.length&&!isTA(g)){document.getElementById('tgt-wrap').style.display='';g.targets.forEach(function(t){var o=document.createElement('option');o.value=t.id;o.textContent=t.title;ts.appendChild(o);});}else document.getElementById('tgt-wrap').style.display='none';}
@@ -90,7 +96,7 @@ var LV=(function(){
     w.style.display=showChart?'':'none';btn.textContent=showChart?'📈 إخفاء الرسم البياني':'📈 إظهار الرسم البياني';
     if(!showChart||!window.AbaadCharts)return;
     var g=G[S.cur],d=JSON.parse(JSON.stringify(g.chart||{labels:[],values:[],phases:[],criterion:80}));
-    var b=blk();if(cnt(b)&&!SD){var c=b.seq.filter(function(v){return v==='+'}).length;d.labels.push('الآن');d.values.push(Math.round(c*100/cnt(b)));d.phases.push(b.phase);}
+    var b=blk(),sc=score(b);if(sc&&!SD){d.labels.push('الآن');d.values.push(sc.val!==undefined?sc.val:sc.pct);d.phases.push(b.phase);}
     document.getElementById('chart-empty').style.display=d.values.length?'none':'';
     document.querySelector('#chart-wrap .chartbox').style.display=d.values.length?'':'none';
     if(d.values.length)AbaadCharts.goal(document.getElementById('live-chart'),d);
@@ -100,19 +106,28 @@ var LV=(function(){
     document.querySelectorAll('#ph button').forEach(function(x){x.classList.toggle('on',x.dataset.p===b.phase);x.disabled=cnt(b)>0&&x.dataset.p!==b.phase;});
     var tr=b.phase==='training',g=G[S.cur],ta=!!b.ta;
     document.getElementById('btns').style.display=ta?'none':'';document.getElementById('dots').style.display=ta?'none':'';
-    var tw=document.getElementById('ta-steps'),ti=document.getElementById('ta-info');tw.style.display=ta?'':'none';ti.style.display=ta?'':'none';
+    var tw=document.getElementById('ta-steps'),ti=document.getElementById('ta-info');tw.style.display=ta?'':'none';
+    var info=(g.discipline?g.discipline:'')+(g.level?' · المستوى: '+g.level:'')+(g.kind==='num'?' · الهدف '+g.target_value+' '+(g.unit||'')+(g.direction==='down'?' (الأقل أفضل)':''):'')+(g.kind==='assist'?' · المستهدف: '+((AL.filter(function(a){return a.v===g.assist_target})[0]||{}).l||''):'');
+    ti.style.display=(ta||g.kind==='num'||g.kind==='assist'||g.level)?'':'none';if(!ta)ti.textContent=info;
     if(ta){ti.textContent='تحليل مهمة · '+(g.chaining||'')+' — سجّل نتيجة كل خطوة.';
       var opts=[['+','مستقل','c']].concat(tr?[['P+','بتلقين','pc']]:[]).concat([['-','لم ينفذ','x']]);
       tw.innerHTML=g.targets.map(function(t,i){return '<div class="tastep"><span>'+(i+1)+'. '+t.title.replace(/</g,'&lt;')+'</span><span class="row">'+opts.map(function(o){return '<button type="button" class="btn sm'+(b.seq[i]===o[0]?' on-'+o[2]:'')+'" data-i="'+i+'" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+'</span></div>';}).join('');
       tw.querySelectorAll('button').forEach(function(x){x.onclick=function(){var i=+x.dataset.i;b.seq[i]=b.seq[i]===x.dataset.v?null:x.dataset.v;if(navigator.vibrate)navigator.vibrate(20);persist();render();};});}
-    document.getElementById('btns').innerHTML='<button type="button" class="b-yes" data-v="+"><bdi dir="ltr">+</bdi><span>صحيح (+)</span></button><button type="button" class="b-no" data-v="-"><bdi dir="ltr">−</bdi><span>خطأ (−)</span></button>'+(tr?'<button type="button" class="b-py" data-v="P+"><bdi dir="ltr">P+</bdi><span>تلقين صحيح</span></button><button type="button" class="b-pn" data-v="P-"><bdi dir="ltr">P−</bdi><span>تلقين خاطئ</span></button>':'');
-    document.querySelectorAll('#btns button').forEach(function(x){x.onclick=function(){b.seq.push(x.dataset.v);if(navigator.vibrate)navigator.vibrate(30);persist();render();};});
-    document.getElementById('dots').innerHTML=b.seq.map(function(v){return '<i class="'+({'+':'c','-':'x','P+':'pc','P-':'px'})[v]+'"></i>';}).join('');
-    var c=b.seq.filter(function(v){return v==='+'}).length,n=cnt(b);
+    var bt=document.getElementById('btns');
+    if(g.kind==='assist')bt.innerHTML=AL.map(function(a){return '<button type="button" class="b-as a'+a.v+'" data-v="A'+a.v+'"><bdi dir="ltr">'+a.v+'</bdi><span>'+a.l+'</span></button>';}).join('');
+    else if(g.kind==='num')bt.innerHTML='<div class="numin"><input type="number" step="any" inputmode="decimal" id="numv" placeholder="القيمة '+(g.unit?'('+g.unit+')':'')+'"><button type="button" class="btn pri" id="numadd">إضافة القياس</button></div>';
+    else bt.innerHTML='<button type="button" class="b-yes" data-v="+"><bdi dir="ltr">+</bdi><span>صحيح (+)</span></button><button type="button" class="b-no" data-v="-"><bdi dir="ltr">−</bdi><span>خطأ (−)</span></button>'+(tr?'<button type="button" class="b-py" data-v="P+"><bdi dir="ltr">P+</bdi><span>تلقين صحيح</span></button><button type="button" class="b-pn" data-v="P-"><bdi dir="ltr">P−</bdi><span>تلقين خاطئ</span></button>':'');
+    bt.classList.toggle('asgrid',g.kind==='assist');
+    document.querySelectorAll('#btns button[data-v]').forEach(function(x){x.onclick=function(){b.seq.push(x.dataset.v);if(navigator.vibrate)navigator.vibrate(30);persist();render();};});
+    var na=document.getElementById('numadd');if(na){var ni=document.getElementById('numv');var add=function(){var v=parseFloat(ni.value);if(isNaN(v)||v<0){toast('اكتب قيمة صحيحة',false);return;}b.seq.push('#'+v);persist();render();setTimeout(function(){var e=document.getElementById('numv');if(e)e.focus();},0);};na.onclick=add;ni.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();add();}};}
+    document.getElementById('dots').innerHTML=b.seq.map(function(v){v=String(v);if(v[0]==='#')return '<i class="nv">'+v.slice(1)+'</i>';if(v[0]==='A')return '<i class="a'+v[1]+'"></i>';return '<i class="'+({'+':'c','-':'x','P+':'pc','P-':'px'})[v]+'"></i>';}).join('');
+    var c=b.seq.filter(function(v){return v==='+'}).length,n=cnt(b),sc=score(b);
     if(ta)document.getElementById('stat').textContent='الخطوات المسجلة '+n+' من '+b.seq.length+(n?(' · مستقل '+c+' · النسبة '+Math.round(c*100/n)+'%'):'');
+    else if(g.kind==='num')document.getElementById('stat').textContent=n?('القياسات '+n+' · الأفضل '+sc.txt):'سجّل القياس';
+    else if(g.kind==='assist')document.getElementById('stat').textContent=n?('المحاولات '+n+' · بالمستوى المستهدف '+sc.txt):'ابدأ التسجيل';
     else document.getElementById('stat').textContent=n?('المحاولات '+n+' · صحيح مستقل '+c+' · النسبة '+Math.round(c*100/n)+'%'):'ابدأ التسجيل';
-    document.getElementById('phint').textContent=ta?(tr?'التدريب: لكل خطوة مستقل أو بتلقين أو لم ينفذ.':(PH[b.phase]+': لكل خطوة مستقل أو لم ينفذ.')):tr?'التدريب: صحيح مستقل، خطأ، تلقين صحيح، تلقين خاطئ.':(PH[b.phase]+': صحيح أو خطأ فقط.');
-    var rows=Object.keys(S.blocks).map(function(k){var x=S.blocks[k],nn=cnt(x);if(!nn)return'';var cc=x.seq.filter(function(v){return v==='+'}).length;return '<tr><td>'+x.title.replace(/</g,'&lt;')+'</td><td>'+PH[x.phase]+'</td><td>'+nn+(x.ta?'/'+x.seq.length+' خطوة':'')+'</td><td>'+Math.round(cc*100/nn)+'%</td></tr>';}).join('');
+    document.getElementById('phint').textContent=g.kind==='assist'?'لكل محاولة اختر مستوى المساعدة الذي احتاجه.':g.kind==='num'?'اكتب كل قياس (زمن، مسافة، تكرار، درجات). تُحفظ أفضل قيمة في الجلسة.':ta?(tr?'التدريب: لكل خطوة مستقل أو بتلقين أو لم ينفذ.':(PH[b.phase]+': لكل خطوة مستقل أو لم ينفذ.')):tr?'التدريب: صحيح مستقل، خطأ، تلقين صحيح، تلقين خاطئ.':(PH[b.phase]+': صحيح أو خطأ فقط.');
+    var rows=Object.keys(S.blocks).map(function(k){var x=S.blocks[k],nn=cnt(x);if(!nn)return'';var s2=score(x);return '<tr><td>'+x.title.replace(/</g,'&lt;')+'</td><td>'+PH[x.phase]+'</td><td>'+nn+(x.ta?'/'+x.seq.length+' خطوة':'')+'</td><td>'+(s2?s2.txt:'')+'</td></tr>';}).join('');
     document.getElementById('sum').innerHTML='<tr><th>البرنامج</th><th>المرحلة</th><th>المحاولات</th><th>النسبة</th></tr>'+(rows||'<tr><td colspan="4" class="mut">لا توجد محاولات بعد</td></tr>');
     drawChart();
   }

@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import decisions as D
-from .models import PHASES, BehaviorRecord
+from .models import ASSIST_LEVELS, PHASES, BehaviorRecord
 from .services import MEASURE_LABEL, UNIT, behavior_daily
 
 PHASE_LABEL = dict(PHASES)
@@ -16,7 +16,15 @@ def _goal_blocks(sess):
     """تجميع سجلات الجلسة حسب الهدف."""
     blocks = OrderedDict()
     for r in sess.trials.select_related("goal", "target").order_by("recorded_at", "id"):
-        b = blocks.setdefault(r.goal_id, {"goal": r.goal, "phase": r.phase, "c": 0, "i": 0, "pc": 0, "pi": 0, "targets": []})
+        b = blocks.setdefault(r.goal_id, {"goal": r.goal, "phase": r.phase, "c": 0, "i": 0, "pc": 0, "pi": 0, "targets": [],
+                                          "values": [], "levels": [], "tstats": OrderedDict()})
+        if r.value is not None:
+            b["values"].append(r.value)
+        b["levels"] += [int(x[1]) for x in r.sequence.split() if len(x) == 2 and x[0] == "A" and x[1].isdigit()]
+        if r.target:
+            ts = b["tstats"].setdefault(r.target.title, [0, 0])
+            ts[0] += r.correct
+            ts[1] += r.total
         b["c"] += r.correct
         b["i"] += r.incorrect
         b["pc"] += r.prompted_correct
@@ -101,7 +109,19 @@ def draft_note(sess, with_decisions=True):
         pct = round(b["c"] * 100 / t, 1)
         unit = "خطوة" if g.kind == "ta" else "محاولة"
         parts = [f"{t} {unit}", f"صحيح مستقل {b['c']} ({pct:g}%)"]
-        if b["pc"] or b["pi"]:
+        if g.kind == "num" and b["values"]:
+            best = min(b["values"]) if g.direction == "down" else max(b["values"])
+            u = g.get_unit_display() if g.unit else ""
+            parts = [f"{t} قياس", f"أفضل قيمة {best:g} {u}".strip(), f"الهدف {g.target_value:g} {u}".strip() if g.target_value is not None else ""]
+            parts = [x for x in parts if x]
+            pct = (100.0 if (best <= g.target_value if g.direction == "down" else best >= g.target_value) else 0) if g.target_value else 0
+        elif g.kind == "assist":
+            names = dict(ASSIST_LEVELS)
+            common = Counter(b["levels"]).most_common(1)
+            parts = [f"{t} محاولة", f"بالمستوى المستهدف أو أعلى {b['c']} ({pct:g}%)"]
+            if common:
+                parts.append(f"المستوى الأكثر: {names.get(common[0][0], '')}")
+        elif b["pc"] or b["pi"]:
             parts.append(f"صحيح بتلقين {b['pc']}")
             if b["pi"]:
                 parts.append(f"خطأ رغم التلقين {b['pi']}")
@@ -109,10 +129,13 @@ def draft_note(sess, with_decisions=True):
             parts.append(f"خطأ {b['i']}")
         title = g.title + (f" ({'، '.join(b['targets'][:4])})" if b["targets"] and g.kind != "ta" else "")
         cmp, pts = _compare(g, sess, pct)
-        line = f"- {title} — {PHASE_LABEL.get(b['phase'], b['phase'])}: " + "، ".join(parts) + "."
+        lvl = f" · المستوى: {g.get_speech_level_display()}" if g.speech_level else ""
+        line = f"- {title} — {PHASE_LABEL.get(b['phase'], b['phase'])}{lvl}: " + "، ".join(parts) + "."
+        if len(b["tstats"]) > 1:
+            line += " الأهداف الفرعية: " + "، ".join(f"{k} {round(v[0] * 100 / v[1])}%" for k, v in b["tstats"].items() if v[1]) + "."
         if cmp:
             line += f" {cmp}."
-        if pct >= g.mastery_pct:
+        if g.kind != "num" and pct >= g.mastery_pct or g.kind == "num" and pct >= 100:
             line += f" وصل معيار الإتقان ({g.mastery_pct}%) في هذه الجلسة."
         lines.append(line)
         if with_decisions:
