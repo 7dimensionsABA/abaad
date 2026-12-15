@@ -156,7 +156,14 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").strip()
 if EMAIL_HOST.endswith("gmail.com"):  # كلمة مرور تطبيق Google تُعرض بمسافات، والخادم يريدها بدونها
     EMAIL_HOST_PASSWORD = EMAIL_HOST_PASSWORD.replace(" ", "")
 EMAIL_TIMEOUT = 20  # لا تعلق الصفحة إذا لم يرد خادم البريد
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+# المنفذ 465 يستخدم SSL مباشرة، و587 يستخدم STARTTLS
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "1" if EMAIL_PORT == 465 else "0").strip() == "1"
+EMAIL_USE_TLS = not EMAIL_USE_SSL and os.environ.get("EMAIL_USE_TLS", "1").strip() == "1"
+# بديل عبر HTTPS إذا منعت الاستضافة منافذ SMTP: مفتاح Brevo يكفي
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "").strip() or EMAIL_HOST_USER or "no-reply@abadc.com.sa"
-if not EMAIL_HOST:
+if BREVO_API_KEY and "test" not in sys.argv:
+    EMAIL_BACKEND = "core.mail_backends.BrevoBackend"
+    EMAIL_HOST = EMAIL_HOST or "api.brevo.com"  # يفعّل الإرسال التلقائي في الصفحات
+elif not EMAIL_HOST:
     EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend" if "test" in sys.argv else "django.core.mail.backends.console.EmailBackend"
