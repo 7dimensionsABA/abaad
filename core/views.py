@@ -17,13 +17,13 @@ from .access import audit, get_child, platform_required, require_perm, requires,
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (CHAINING, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
-                     IOARecord, MonthlyReport, Session, Skill, SkillDomain, Target, TrialRecord, User)
+                     IOARecord, MonthlyReport, PreferenceAssessment, Session, Skill, SkillDomain, Target, TrialRecord, User)
 
 TABS = [("info", "تفاصيل الطفل"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
-        ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات")]
+        ("prefs", "تقييم التفضيلات"), ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات")]
 # ميزة الباقة التي يحتاجها كل قسم
-TAB_FEATURE = {"assessment": "assessment", "behavior": "behavior", "bip": "behavior", "reports": "reports", "ioa": "ioa"}
+TAB_FEATURE = {"assessment": "assessment", "behavior": "behavior", "bip": "behavior", "reports": "reports", "ioa": "ioa", "prefs": "assessment"}
 
 
 @login_required
@@ -90,6 +90,7 @@ def child_detail(request, pk):
     if tab not in dict(tabs):
         tab = "skills"
     ctx = {"child": child, "tab": tab, "tabs": tabs, "nav": "children",
+           "pref_due": S.preference_due(child) if P.has_feature(request.center, "assessment") else None,
            "others": visible_children(request).filter(is_active=True).only("id", "name")}
     if tab == "assessment":
         ctx.update(_assessment_ctx(child))
@@ -104,6 +105,12 @@ def child_detail(request, pk):
         ctx["this_month"] = timezone.localdate().strftime("%Y-%m")
     elif tab == "ioa":
         ctx.update(_ioa_ctx(request, child))
+    elif tab == "prefs":
+        prefs = []
+        for a in child.preference_assessments.select_related("created_by")[:20]:
+            prefs.append({"a": a, "r": S.preference_results(a.items, a.trials)})
+        ctx["prefs"] = prefs
+        ctx["tools_key"] = f"abaad_tools_{child.pk}"
     elif tab == "notes":
         ctx["notes"] = child.child_notes.select_related("author")
     else:
@@ -627,6 +634,59 @@ def ioa_save(request, pk):
     audit(request, "ioa_save", child, f"{rec.agreement}%")
     messages.success(request, f"✓ نسبة الاتفاق {rec.agreement}%" + ("" if rec.agreement >= 80 else " — أقل من 80%، راجع تعريف السلوك أو طريقة التسجيل مع الفريق"))
     return redirect(f"/children/{child.pk}/?tab=ioa")
+
+
+@requires("sessions_record", feature="assessment")
+def pref_new(request, pk):
+    child = get_child(request, pk)
+    last = child.preference_assessments.first()
+    return render(request, "core/pref_run.html", {"child": child, "nav": "children",
+                                                  "last_items": last.items if last else []})
+
+
+@require_POST
+@requires("sessions_record", feature="assessment")
+def pref_save(request, pk):
+    child = get_child(request, pk)
+    try:
+        d = json.loads(request.body)
+    except ValueError:
+        return JsonResponse({"ok": False}, status=400)
+    items = []
+    for i in d.get("items") or []:
+        if not (isinstance(i, dict) and str(i.get("name", "")).strip()):
+            continue
+        img = str(i.get("img") or "")
+        if not (img.startswith("data:image/jpeg;base64,") or img.startswith("data:image/png;base64,")) or len(img) > 200_000:
+            img = ""
+        items.append({"name": str(i["name"]).strip()[:60], "img": img})
+    if not 2 <= len(items) <= 12:
+        return JsonResponse({"ok": False, "error": "من عنصرين إلى 12 عنصراً"}, status=400)
+    n = len(items)
+    trials = []
+    for t in d.get("trials") or []:
+        if (isinstance(t, list) and len(t) == 3 and all(isinstance(x, int) for x in t[:2]) and 0 <= t[0] < n and 0 <= t[1] < n
+                and t[0] != t[1] and (t[2] is None or t[2] in (t[0], t[1]))):
+            trials.append([t[0], t[1], t[2]])
+    if not trials:
+        return JsonResponse({"ok": False, "error": "لا توجد محاولات"}, status=400)
+    a = PreferenceAssessment.objects.create(child=child, items=items, trials=trials[:500], notes=(d.get("notes") or "")[:2000],
+                                            created_by=request.user)
+    audit(request, "preference_save", child, f"{n} items")
+    r = S.preference_results(items, trials)
+    return JsonResponse({"ok": True, "id": a.pk, "top": r["rows"][0]["name"] if r["rows"] else ""})
+
+
+@require_POST
+@requires("sessions_record", feature="assessment")
+def pref_delete(request, aid):
+    a = get_object_or_404(PreferenceAssessment, pk=aid, child__in=visible_children(request))
+    if not (P.can(request, "records_delete_any") or a.created_by_id == request.user.id):
+        raise PermissionDenied
+    cid = a.child_id
+    audit(request, "preference_delete", a.child)
+    a.delete()
+    return redirect(f"/children/{cid}/?tab=prefs")
 
 
 @require_POST

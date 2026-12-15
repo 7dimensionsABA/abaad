@@ -22,6 +22,13 @@ function plan(cv){
   if(d.base_mean!==null)ann.b={type:'line',scaleID:'y',value:d.base_mean,borderColor:'#94a3b8',borderDash:[3,3],borderWidth:1,label:{display:true,content:'متوسط خط الأساس',position:'start',font:{size:10}}};
   new Chart(cv,{type:'line',data:{labels:d.labels,datasets:[{label:'خط الأساس',data:d.baseline,borderColor:'#64748b',backgroundColor:'#64748b',pointRadius:4,spanGaps:false},{label:'التدخل',data:d.intervention,borderColor:'#1f7a6d',backgroundColor:'#1f7a6d',pointRadius:4,spanGaps:false}]},options:{animation:false,plugins:{legend:{position:'bottom'},annotation:{annotations:ann}},scales:{y:{beginAtZero:true,title:{display:true,text:d.unit}}}}});
 }
+function pref(cv,data){
+  var d=data||JSON.parse(cv.getAttribute('data-pref'));
+  var col=d.values.map(function(v){return v>=80?'#1f9d55':(v>=50?'#d99a1e':'#94a3b8')});
+  return new Chart(cv,{type:'bar',data:{labels:d.labels,datasets:[{label:'نسبة الاختيار %',data:d.values,backgroundColor:col,borderRadius:6}]},
+    options:{indexAxis:'y',animation:false,maintainAspectRatio:false,plugins:{legend:{display:false},annotation:{annotations:{h:{type:'line',scaleID:'x',value:80,borderColor:'#1f9d55',borderDash:[5,4],borderWidth:1.5,label:{display:true,content:'80% تفضيل عالٍ',position:'start',font:{size:10}}}}}},
+      scales:{x:{min:0,max:100,title:{display:true,text:'% مرات الاختيار من مرات العرض'}},y:{ticks:{font:{size:14}}}}}});
+}
 function draw(cv){if(cv._drawn||!window.Chart)return;cv._drawn=true;if(cv.hasAttribute('data-goal'))goal(cv);}
 var SKEY='abaad_charts_open';
 function opened(){try{return JSON.parse(localStorage.getItem(SKEY)||'{}')}catch(e){return{}}}
@@ -38,8 +45,9 @@ function setupDetails(){
 function syncAll(){var b=document.getElementById('charts-all');if(!b)return;var ds=[].slice.call(document.querySelectorAll('details.chartdet'));if(!ds.length){b.style.display='none';return;}b.textContent=ds.every(function(d){return d.open})?'إخفاء كل الرسوم البيانية':'إظهار كل الرسوم البيانية';}
 window.AbaadCharts={
   goal:function(cv,data){if(data)cv.setAttribute('data-goal',JSON.stringify(data));if(cv._chart){cv._chart.destroy();}cv._drawn=false;draw(cv);},
+  pref:function(cv,data){return pref(cv,data);},
   toggleAll:function(){var ds=[].slice.call(document.querySelectorAll('details.chartdet'));var open=!ds.every(function(d){return d.open});ds.forEach(function(d){d.open=open;});}
 };
-function init(){if(!window.Chart)return;Chart.defaults.maintainAspectRatio=false;document.querySelectorAll('canvas[data-goal]:not([data-lazy])').forEach(draw);setupDetails();document.querySelectorAll('canvas[data-beh]').forEach(beh);document.querySelectorAll('canvas[data-plan]').forEach(plan);}
+function init(){if(!window.Chart)return;Chart.defaults.maintainAspectRatio=false;document.querySelectorAll('canvas[data-goal]:not([data-lazy])').forEach(draw);setupDetails();document.querySelectorAll('canvas[data-beh]').forEach(beh);document.querySelectorAll('canvas[data-plan]').forEach(plan);document.querySelectorAll('canvas[data-pref]').forEach(function(c){pref(c)});}
 if(document.readyState!=='loading')init();else document.addEventListener('DOMContentLoaded',init);
 })();
