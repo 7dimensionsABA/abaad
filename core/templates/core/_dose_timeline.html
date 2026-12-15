@@ -1,0 +1,24 @@
+{% load abaad %}{% with sv=d.services %}{% if sv.rows %}
+<div class="dose">
+  <div class="dose-kpis">
+    <div><b>{{ sv.current_weekly|floatformat:"-1" }}</b><span>ساعة أسبوعياً حالياً</span></div>
+    <div><b>{{ sv.total_hours|default:"—" }}</b><span>ساعة تراكمية تقديرياً</span></div>
+    <div><b>{{ sv.n_current }}</b><span>خدمة حالية</span></div>
+    <div><b>{{ sv.n_past }}</b><span>خدمة سابقة</span></div>
+  </div>
+  {% if sv.timeline %}<div class="tl">
+    <div class="tl-axis">{% for t in sv.timeline.ticks %}<span style="right:{{ t.pos }}%">{{ t.label }}</span>{% endfor %}<span class="now" style="left:0">اليوم</span></div>
+    {% for r in sv.rows %}{% if r.start %}<div class="tl-row">
+      <div class="tl-name">{{ r.kind }}{% if r.provider %}<small>{{ r.provider }}</small>{% endif %}</div>
+      <div class="tl-track"><div class="tl-bar l{{ r.level }}{% if r.current %} cur{% endif %}" style="right:{{ r.left }}%;width:{{ r.width }}%">
+        {% if r.weekly_hours %}{{ r.weekly_hours|floatformat:"-1" }} س/أسبوع{% endif %}</div></div>
+    </div>{% endif %}{% endfor %}
+    <div class="tl-legend"><span><i class="l1"></i>جرعة خفيفة</span><span><i class="l2"></i>متوسطة</span><span><i class="l3"></i>مرتفعة</span><span><i class="l4"></i>مكثفة</span><span><i class="l0"></i>غير محددة</span><span><i class="cur-i"></i>مستمرة</span></div>
+  </div>{% endif %}
+  <table class="dose-t"><tr><th>الخدمة</th><th>الفترة</th><th>الجرعة</th><th>تراكمي</th><th>المكان</th></tr>
+  {% for r in sv.rows %}<tr><td><b>{{ r.kind }}</b>{% if r.provider %}<br><span class="mut">{{ r.provider }}</span>{% endif %}</td>
+    <td>{{ r.start|default:"—" }} ← {% if r.current %}مستمرة{% else %}{{ r.end|default:"—" }}{% endif %}{% if r.months %}<br><span class="mut">{{ r.months|months }}</span>{% endif %}</td>
+    <td>{% if r.sessions %}{{ r.sessions }} جلسة × {{ r.minutes|default:"?" }} د{% endif %}{% if r.weekly_hours %}{% if r.sessions %}<br>{% endif %}<b>{{ r.weekly_hours|floatformat:"-1" }}</b> ساعة/أسبوع{% endif %}{% if not r.sessions and not r.weekly_hours %}—{% endif %}</td>
+    <td>{% if r.total_hours %}≈ {{ r.total_hours }} ساعة{% else %}—{% endif %}</td><td>{{ r.setting|default:"—" }}</td></tr>
+  {% if r.end_reason or r.outcome %}<tr class="sub"><td colspan="5">{% if r.end_reason %}سبب التوقف: {{ r.end_reason }}. {% endif %}{{ r.outcome }}</td></tr>{% endif %}{% endfor %}</table>
+</div>{% endif %}{% endwith %}

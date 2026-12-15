@@ -737,7 +737,10 @@ class ServiceRecord(models.Model):
     setting = models.CharField("مكان التقديم", max_length=10, choices=SETTINGS, blank=True)
     start_date = models.DateField("تاريخ البدء", null=True, blank=True)
     end_date = models.DateField("تاريخ الانتهاء", null=True, blank=True, help_text="فارغ = الخدمة مستمرة حالياً")
-    hours_per_week = models.DecimalField("ساعات أسبوعياً", max_digits=4, decimal_places=1, null=True, blank=True)
+    sessions_per_week = models.PositiveSmallIntegerField("عدد الجلسات أسبوعياً", null=True, blank=True)
+    session_minutes = models.PositiveSmallIntegerField("مدة الجلسة (دقيقة)", null=True, blank=True)
+    hours_per_week = models.DecimalField("ساعات أسبوعياً", max_digits=4, decimal_places=1, null=True, blank=True,
+                                         help_text="تُحسب تلقائياً من عدد الجلسات ومدتها إذا تُركت فارغة")
     end_reason = models.CharField("سبب التوقف", max_length=150, blank=True)
     outcome = models.TextField("النتائج والملاحظات", blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -748,6 +751,15 @@ class ServiceRecord(models.Model):
     @property
     def current(self):
         return self.end_date is None or self.end_date >= date.today()
+
+    @property
+    def weekly_hours(self):
+        """جرعة الخدمة الأسبوعية بالساعات."""
+        if self.hours_per_week is not None:
+            return float(self.hours_per_week)
+        if self.sessions_per_week and self.session_minutes:
+            return round(self.sessions_per_week * self.session_minutes / 60, 1)
+        return None
 
 
 class FamilyGoal(models.Model):
@@ -902,6 +914,25 @@ class ChildShare(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     ended_at = models.DateTimeField(null=True, blank=True)
     ended_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class InitialReport(models.Model):
+    """التقرير الأولي: مسودة تُولَّد من بيانات الطفل (الخدمات والتقييم والسلوك والتفضيلات)، يعدّلها الأخصائي ويعتمدها المشرف.
+    data: لقطة من البيانات وقت التوليد حتى لا يتغير التقرير المعتمد مع تغير البيانات لاحقاً."""
+    STATUSES = [("draft", "مسودة"), ("approved", "معتمد")]
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="initial_reports")
+    title = models.CharField("عنوان التقرير", max_length=150, default="التقرير الأولي")
+    sections = models.JSONField(default=dict, blank=True)
+    data = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="draft")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-created_at"]

@@ -1,3 +1,10 @@
+<div class="card"><h2>التقرير الأولي</h2>
+<p class="help">يُولَّد من بيانات الطفل: التشخيصات، والخدمات السابقة والحالية بجرعتها، ونتائج التقييم، والسلوك، والمعززات، مع أهداف مقترحة. يعدّله الأخصائي ويعتمده المشرف، ثم يظهر لولي الأمر. لا تخرج أي بيانات من المنصة لصياغته.</p>
+{% if can.reports_edit %}<form method="post" action="{% url 'initial_new' child.pk %}">{% csrf_token %}<button class="btn pri">توليد تقرير أولي جديد</button></form>{% endif %}
+{% if initial_reports %}<table class="t" style="margin-top:12px"><tr><th>التقرير</th><th>التاريخ</th><th>الحالة</th><th></th></tr>
+{% for r in initial_reports %}<tr><td>{{ r.title }}</td><td>{{ r.created_at|date:"Y-m-d" }}</td><td>{% if r.status == 'approved' %}<span class="tag ok">معتمد — {{ r.approved_by.name }}</span>{% else %}<span class="tag warn">مسودة</span>{% endif %}</td>
+<td class="row">{% if can.reports_edit %}<a class="btn sm" href="{% url 'initial_report' child.pk r.pk %}">فتح</a>{% endif %}<a class="btn sm" target="_blank" href="{% url 'initial_print' child.pk r.pk %}">طباعة</a></td></tr>{% endfor %}</table>{% endif %}
+</div>
 <div class="card"><h2>التقرير الشهري</h2>
 <p class="help">يُولَّد التقرير من بيانات الشهر (الجلسات، الأهداف، السلوك)، ثم يُراجع ويُعتمد. التقارير المعتمدة فقط تظهر لولي الأمر.</p>
 {% if can.reports_edit %}<form method="get" action="{% url 'report' child.pk %}" class="row"><input type="month" name="month" value="{{ this_month }}" style="max-width:200px"><button class="btn pri">فتح / توليد التقرير</button></form>{% endif %}

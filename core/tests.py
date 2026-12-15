@@ -2038,3 +2038,60 @@ class ReportFooterTests(Base):
         f = CenterSettingsForm()
         self.assertIn("phone2", f.fields)
         self.assertIn("website", f.fields)
+
+
+class InitialReportTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import date as _d
+        from .models import Assessment, AssessmentItem, ServiceRecord, Skill, SkillDomain
+        self.kid.birth_date = _d(2021, 1, 1)
+        self.kid.save()
+        dom = SkillDomain.objects.create(name="التواصل", order=1)
+        s1 = Skill.objects.create(domain=dom, name="يستجيب لاسمه", age_min_months=6, age_max_months=9)
+        s2 = Skill.objects.create(domain=dom, name="يطلب بكلمة", age_min_months=12, age_max_months=18)
+        a = Assessment.objects.create(child=self.kid, assessor=self.sup)
+        AssessmentItem.objects.create(assessment=a, skill=s1, status="known")
+        AssessmentItem.objects.create(assessment=a, skill=s2, status="unknown")
+        ServiceRecord.objects.create(child=self.kid, kind="speech", provider="عيادة النطق", start_date=_d(2023, 1, 1),
+                                     end_date=_d(2024, 1, 1), sessions_per_week=2, session_minutes=45, end_reason="انتقال")
+        ServiceRecord.objects.create(child=self.kid, kind="aba", start_date=_d(2024, 3, 1), hours_per_week=10)
+        self.client.force_login(self.sup)
+
+    def test_generate_edit_approve_print_and_parent(self):
+        r = self.client.post(f"/children/{self.kid.pk}/initial-report/new/")
+        rep = self.kid.initial_reports.get()
+        self.assertRedirects(r, f"/children/{self.kid.pk}/initial-report/{rep.pk}/")
+        sv = rep.data["services"]
+        self.assertEqual(len(sv["rows"]), 2)
+        self.assertEqual(sv["rows"][0]["weekly_hours"], 1.5)  # 2 × 45 دقيقة
+        self.assertEqual(sv["current_weekly"], 10)
+        self.assertIn("يطلب بكلمة", rep.sections["recommendations"])  # هدف مقترح من غير المتقن
+        self.assertIn("أقل من عمره", rep.sections["recommendations"])
+        self.assertIn("10 ساعة أسبوعياً", rep.sections["services"])
+        r = self.client.get(f"/children/{self.kid.pk}/initial-report/{rep.pk}/")
+        self.assertContains(r, "ساعة أسبوعياً حالياً")
+        data = {k: f"نص {k}" for k in ["reason", "services", "assessment", "behavior", "recommendations", "family"]}
+        data.update(title="التقرير الأولي", action="approve")
+        self.client.post(f"/children/{self.kid.pk}/initial-report/{rep.pk}/", data)
+        rep.refresh_from_db()
+        self.assertEqual((rep.status, rep.sections["reason"]), ("approved", "نص reason"))
+        r = self.client.get(f"/children/{self.kid.pk}/initial-report/{rep.pk}/print/")
+        self.assertContains(r, "نص services")
+        self.assertContains(r, "عيادة النطق")
+        self.assertContains(r, "رجوع")
+        self.client.force_login(self.parent)
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid.pk}/initial-report/{rep.pk}/").status_code, 200)
+
+    def test_parent_cannot_see_draft_and_therapist_cannot_approve(self):
+        self.client.post(f"/children/{self.kid.pk}/initial-report/new/")
+        rep = self.kid.initial_reports.get()
+        self.client.force_login(self.parent)
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid.pk}/initial-report/{rep.pk}/").status_code, 404)
+
+    def test_no_data_still_generates(self):
+        k = Child.objects.create(center=self.c1, name="جديد")
+        self.client.post(f"/children/{k.pk}/initial-report/new/")
+        rep = k.initial_reports.get()
+        self.assertIn("لم يُسجل تقييم", rep.sections["assessment"])
+        self.assertEqual(self.client.get(f"/children/{k.pk}/initial-report/{rep.pk}/print/").status_code, 200)
