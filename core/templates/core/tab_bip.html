@@ -1,7 +1,7 @@
 <div class="card"><div class="row sb"><h2>خطط خفض المشاكل السلوكية</h2>{% if can.bip_edit %}<a class="btn pri" href="{% url 'bip_new' child.pk %}">+ خطة جديدة</a>{% endif %}</div>
-<p class="help">كل خطة تشمل: تحديد السلوك، القياس وخط الأساس (يُسحب من «تسجيل وتقييم المشاكل السلوكية»)، التقييم الوظيفي، الهدف، استراتيجيات التدخل، السلامة والمتابعة، والرسم البياني لخط الأساس والتدخل. التسجيل يستمر بعد التدخل من نفس قسم التسجيل.</p>
-<table class="t"><tr><th>السلوك</th><th>القياس</th><th>بدء التدخل</th><th>الحالة</th><th>آخر تحديث</th><th></th></tr>
+<p class="help">لكل سلوك مستهدف خطة خاصة به، وتُنشأ مسودتها تلقائياً عند أول تسجيل للسلوك. كل خطة تشمل: تحديد السلوك، القياس وخط الأساس (يُسحب من «تسجيل وتقييم المشاكل السلوكية»)، التقييم الوظيفي، الهدف، استراتيجيات التدخل، السلامة والمتابعة، والرسم البياني لخط الأساس والتدخل. التسجيل قبل التدخل وبعده من قسم «تسجيل وتقييم المشاكل السلوكية»، وتسجيل ABC قبل التدخل فقط.</p>
+<table class="t"><tr><th>السلوك المستهدف</th><th>القياس</th><th>بدء التدخل</th><th>الحالة</th><th>آخر تحديث</th><th></th></tr>
 {% for p in plans %}<tr><td><b>{{ p.behavior }}</b></td><td>{{ p.get_measure_display }}</td><td>{{ p.intervention_start|default:"—" }}</td>
 <td>{% if p.status == 'approved' %}<span class="tag ok">معتمدة — {{ p.approved_by.name }}</span>{% else %}<span class="tag warn">مسودة</span>{% endif %}</td>
-<td>{{ p.updated_at|date:"Y-m-d" }} {{ p.updated_by.name }}</td><td><a class="btn sm" href="{% url 'bip_edit' child.pk p.pk %}">فتح</a></td></tr>
+<td>{{ p.updated_at|date:"Y-m-d" }} {{ p.updated_by.name }}</td><td><a class="btn sm" href="{% url 'bip_edit' child.pk p.pk %}">فتح الخطة</a> <a class="btn sm" href="{% url 'child' child.pk %}?tab=behavior&b={{ p.behavior|urlencode }}">تسجيل</a></td></tr>
 {% empty %}<tr><td colspan="6" class="mut">لا توجد خطط لهذا الطفل.</td></tr>{% endfor %}</table></div>

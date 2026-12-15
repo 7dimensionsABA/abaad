@@ -53,11 +53,19 @@ class BehaviorPlanForm(forms.ModelForm):
             **{f: forms.Textarea(attrs={"rows": 3}) for f in ["definition", "examples", "baseline_summary", "fba_summary", "goal_text", "antecedent_strategies", "replacement_behavior", "consequence_strategies", "reinforcers", "crisis_plan", "team"]},
         }
 
-    def __init__(self, *a, **kw):
+    def __init__(self, *a, child=None, **kw):
+        self.child = child
         super().__init__(*a, **kw)
         if self.instance and self.instance.pk:
             self.fields["fn"].initial = self.instance.function_list
         self.fields["behavior"].widget.attrs["list"] = "behavior-names"
+
+    def clean_behavior(self):
+        b = (self.cleaned_data.get("behavior") or "").strip()
+        child = self.child or (self.instance.child if self.instance and self.instance.child_id else None)
+        if child and child.behavior_plans.filter(behavior=b).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("لهذا السلوك خطة خاصة به بالفعل. لكل سلوك مستهدف خطة واحدة.")
+        return b
 
 
 class CenterSettingsForm(forms.ModelForm):

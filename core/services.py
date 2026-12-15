@@ -126,6 +126,12 @@ def behavior_daily(records, measure):
     return out
 
 
+def behavior_phase_for(child, behavior):
+    """المرحلة الافتراضية للتسجيل: «بعد التدخل» إذا بدأ التدخل في خطة هذا السلوك."""
+    p = child.behavior_plans.filter(behavior=behavior).first()
+    return "intervention" if p and p.intervention_start and p.intervention_start <= timezone.localdate() else "baseline"
+
+
 def split_phases(daily, start):
     base = [v for d, v in daily if not start or d < start]
     inter = [v for d, v in daily if start and d >= start]
@@ -136,10 +142,10 @@ def mean(xs):
     return round(sum(xs) / len(xs), 2) if xs else None
 
 
-def baseline_summary(child, behavior, measure, start):
-    recs = child.behavior_records.filter(behavior=behavior)
-    daily = behavior_daily(recs, measure)
-    base = [(d, v) for d, v in daily if not start or d < start]
+def baseline_summary(child, behavior, measure, start=None):
+    """ملخص خط الأساس من التسجيلات المعلَّمة «قبل التدخل»."""
+    recs = child.behavior_records.filter(behavior=behavior, phase="baseline")
+    base = behavior_daily(recs, measure)
     if not base:
         return None
     vals = [v for _, v in base]
@@ -176,16 +182,20 @@ def fba_text(records):
 
 
 def plan_chart(plan):
+    """خط الأساس والتدخل حسب مرحلة كل تسجيل (قبل التدخل / بعد التدخل)."""
     recs = plan.child.behavior_records.filter(behavior=plan.behavior)
-    daily = behavior_daily(recs, plan.measure)
-    base, inter = split_phases(daily, plan.intervention_start)
+    bd = behavior_daily(recs.filter(phase="baseline"), plan.measure)
+    idd = behavior_daily(recs.filter(phase="intervention"), plan.measure)
+    points = sorted([(d, 0, v) for d, v in bd] + [(d, 1, v) for d, v in idd])
+    base, inter = [v for _, _, v in bd], [v for _, _, v in idd]
     bm, im = mean(base), mean(inter)
     change = round((im - bm) * 100 / bm) if bm and im is not None else None
+    first_int = next((i for i, (_, ph, _) in enumerate(points) if ph == 1), None)
     return {
-        "labels": [str(d) for d, _ in daily],
-        "baseline": [v if not plan.intervention_start or d < plan.intervention_start else None for d, v in daily],
-        "intervention": [v if plan.intervention_start and d >= plan.intervention_start else None for d, v in daily],
-        "split": len(base) if plan.intervention_start and base and inter else None,
+        "labels": [str(d) for d, _, _ in points],
+        "baseline": [v if ph == 0 else None for _, ph, v in points],
+        "intervention": [v if ph == 1 else None for _, ph, v in points],
+        "split": first_int if first_int else None,
         "goal": plan.goal_value,
         "base_mean": bm, "int_mean": im, "change": change, "unit": UNIT[plan.measure],
     }

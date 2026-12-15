@@ -11,7 +11,9 @@ function goal(cv){
 }
 function beh(cv){
   var d=JSON.parse(cv.getAttribute('data-beh'));
-  new Chart(cv,{type:d.measure==='int'?'line':'line',data:{labels:d.labels,datasets:[{label:d.name+' ('+d.mlabel+')',data:d.values,borderColor:'#c2410c',backgroundColor:'#c2410c',pointRadius:4,tension:0}]},options:{animation:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,title:{display:true,text:d.unit}}}}});
+  var ds=d.baseline?[{label:'قبل التدخل',data:d.baseline,borderColor:'#64748b',backgroundColor:'#64748b',pointRadius:4,spanGaps:false,tension:0},{label:'بعد التدخل',data:d.intervention,borderColor:'#1f7a6d',backgroundColor:'#1f7a6d',pointRadius:4,spanGaps:false,tension:0}].filter(function(x){return x.data.some(function(v){return v!==null})}):[{label:d.name+' ('+d.mlabel+')',data:d.values,borderColor:'#c2410c',backgroundColor:'#c2410c',pointRadius:4,tension:0}];
+  var ann={};var k=d.baseline?d.intervention.findIndex(function(v){return v!==null}):-1;if(k>0)ann.ph={type:'line',scaleID:'x',value:k-0.5,borderColor:'#333',borderWidth:2,label:{display:true,content:'بدء التدخل',position:'start'}};
+  new Chart(cv,{type:'line',data:{labels:d.labels,datasets:ds},options:{animation:false,plugins:{legend:{display:ds.length>1,position:'bottom'},annotation:{annotations:ann}},scales:{y:{beginAtZero:true,title:{display:true,text:d.unit}}}}});
 }
 function plan(cv){
   var d=JSON.parse(cv.getAttribute('data-plan'));var ann={};

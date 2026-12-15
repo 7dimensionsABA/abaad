@@ -69,8 +69,9 @@ class Command(BaseCommand):
             for d in range(28):
                 day = now - timedelta(days=28 - d)
                 base = 7 if d < 14 else max(1, 7 - (d - 13) // 2)
-                BehaviorRecord.objects.create(child=fahd, behavior="نوبة غضب", measure="freq", value=base + random.choice([-1, 0, 1]), observation_minutes=120, recorded_by=th, recorded_at=day)
-                if d % 2 == 0:
+                BehaviorRecord.objects.create(child=fahd, behavior="نوبة غضب", measure="freq", value=base + random.choice([-1, 0, 1]), observation_minutes=120, recorded_by=th, recorded_at=day,
+                                              phase="baseline" if d < 14 else "intervention")
+                if d % 2 == 0 and d < 14:
                     BehaviorRecord.objects.create(child=fahd, behavior="نوبة غضب", measure="abc", value=1, antecedent=random.choice([ants[0], ants[0], ants[1], ants[4]]),
                                                   consequence=random.choice([cons[2], cons[2], cons[3], cons[0]]), setting="الحصة", recorded_by=th, recorded_at=day + timedelta(minutes=5))
             txt, top = S.fba_text(fahd.behavior_records.all())

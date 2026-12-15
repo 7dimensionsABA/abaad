@@ -324,12 +324,24 @@ def _behavior_ctx(request, child):
     charts = []
     for name in names:
         br = recs.filter(behavior=name)
-        for m in sorted(set(br.values_list("measure", flat=True))):
-            d = S.behavior_daily(br, m)
+        for m in sorted(set(br.values_list("measure", flat=True)) - {"abc"}):
+            bd = S.behavior_daily(br.filter(phase="baseline"), m)
+            idd = S.behavior_daily(br.filter(phase="intervention"), m)
+            pts = sorted([(x, 0, v) for x, v in bd] + [(x, 1, v) for x, v in idd])
             charts.append({"name": name, "measure": m, "mlabel": dict(MEASURES)[m], "unit": S.UNIT[m],
-                           "labels": [str(x) for x, _ in d], "values": [v for _, v in d]})
-    fba, top = S.fba_text(recs.filter(behavior=sel)) if sel else (None, [])
-    return {"names": names, "sel": sel, "log": log[:200], "flt": flt, "charts": charts, "fba": fba,
+                           "labels": [str(x) for x, _, _ in pts], "values": [v for _, _, v in pts],
+                           "baseline": [v if ph == 0 else None for _, ph, v in pts],
+                           "intervention": [v if ph == 1 else None for _, ph, v in pts]})
+    fba, top = S.fba_text(recs.filter(behavior=sel, phase="baseline")) if sel else (None, [])
+    targets = []
+    for p in child.behavior_plans.all():
+        pr = recs.filter(behavior=p.behavior)
+        targets.append({"p": p, "phase": S.behavior_phase_for(child, p.behavior),
+                        "n_base": pr.filter(phase="baseline").count(), "n_int": pr.filter(phase="intervention").count(),
+                        "n_abc": pr.filter(measure="abc").count()})
+    phase_map = {n: S.behavior_phase_for(child, n) for n in names}
+    return {"names": names, "sel": sel, "log": log[:200], "flt": flt, "charts": charts, "fba": fba, "targets": targets,
+            "phase_map": phase_map, "sel_phase": phase_map.get(sel, "baseline"),
             "measures": MEASURES, "antecedents": list(S.ANTECEDENTS), "consequences": list(S.CONSEQUENCES),
             "preset_measure": request.GET.get("m", "freq")}
 
@@ -352,7 +364,10 @@ def behavior_save(request, pk):
             return float(d.get(k) or 0)
         except (TypeError, ValueError):
             return 0.0
-    r = BehaviorRecord(child=child, behavior=name, measure=m, value=num("value"), observation_minutes=num("minutes"),
+    phase = d.get("phase") if d.get("phase") in ("baseline", "intervention") else S.behavior_phase_for(child, name)
+    if m == "abc" and phase != "baseline":
+        return JsonResponse({"ok": False, "error": "تسجيل ABC متاح قبل التدخل فقط"}, status=400)
+    r = BehaviorRecord(child=child, behavior=name, measure=m, phase=phase, value=num("value"), observation_minutes=num("minutes"),
                        intervals_total=int(num("int_total")), intervals_yes=int(num("int_yes")),
                        antecedent=(d.get("antecedent") or "")[:300], consequence=(d.get("consequence") or "")[:300],
                        setting=(d.get("setting") or "")[:200], notes=(d.get("notes") or "")[:2000], recorded_by=request.user)
@@ -361,8 +376,16 @@ def behavior_save(request, pk):
     if m == "abc":
         r.value = 1
     r.save()
+    # لكل سلوك مستهدف خطة خاصة به: أول تسجيل لسلوك جديد ينشئ مسودة خطته
+    plan = child.behavior_plans.filter(behavior=name).first()
+    if not plan:
+        plan = BehaviorPlan.objects.create(child=child, behavior=name, measure=m if m != "abc" else "freq", updated_by=request.user)
+        audit(request, "bip_auto_create", name)
+    if phase == "intervention" and not plan.intervention_start:
+        plan.intervention_start = timezone.localdate()
+        plan.save(update_fields=["intervention_start"])
     audit(request, "behavior_save", child, name)
-    return JsonResponse({"ok": True, "id": r.pk})
+    return JsonResponse({"ok": True, "id": r.pk, "plan": plan.pk, "phase": phase})
 
 
 @require_POST
@@ -382,6 +405,13 @@ def behavior_delete(request, rid):
 def bip_edit(request, pk, plan_id=None):
     child = get_child(request, pk)
     plan = get_object_or_404(child.behavior_plans, pk=plan_id) if plan_id else None
+    if not plan:
+        want = (request.POST.get("behavior") or request.GET.get("b") or "").strip()
+        existing = child.behavior_plans.filter(behavior=want).first() if want else None
+        if existing:
+            if request.method == "POST":
+                messages.error(request, f"للسلوك «{want}» خطة خاصة به بالفعل. هذه خطته.")
+            return redirect("bip_edit", pk=child.pk, plan_id=existing.pk)
     approver = P.can_approve(request)
     if request.method == "POST" or not plan:
         require_perm(request, "bip_edit")
@@ -397,21 +427,24 @@ def bip_edit(request, pk, plan_id=None):
         if locked:
             messages.error(request, "الخطة معتمدة، لا يعدّلها إلا المشرف")
             return redirect("bip_edit", pk=child.pk, plan_id=plan.pk)
-        form = BehaviorPlanForm(request.POST, instance=plan)
+        old_name = plan.behavior if plan else None
+        form = BehaviorPlanForm(request.POST, instance=plan, child=child)
         if form.is_valid():
             p = form.save(commit=False)
+            if old_name and p.behavior != old_name:
+                child.behavior_records.filter(behavior=old_name).update(behavior=p.behavior)
             p.child = child
             p.functions = ",".join(form.cleaned_data.get("fn") or [])
             p.updated_by = request.user
             if act == "pull_baseline":
-                s = S.baseline_summary(child, p.behavior, p.measure, p.intervention_start)
+                s = S.baseline_summary(child, p.behavior, p.measure)
                 if s:
                     p.baseline_summary = s
                     messages.success(request, "✓ سُحب خط الأساس من بيانات التسجيل")
                 else:
-                    messages.error(request, "لا توجد بيانات تسجيل لهذا السلوك بنفس طريقة القياس قبل تاريخ بدء التدخل")
+                    messages.error(request, "لا توجد تسجيلات «قبل التدخل» لهذا السلوك بنفس طريقة القياس")
             elif act == "suggest_fba":
-                txt, top = S.fba_text(child.behavior_records.filter(behavior=p.behavior))
+                txt, top = S.fba_text(child.behavior_records.filter(behavior=p.behavior, phase="baseline"))
                 if txt:
                     p.fba_summary, p.functions = txt, ",".join(top)
                     messages.success(request, "✓ اقتُرحت الوظيفة من سجلات ABC")
@@ -433,7 +466,7 @@ def bip_edit(request, pk, plan_id=None):
             audit(request, "bip_" + act, p.behavior)
             return redirect("bip_edit", pk=child.pk, plan_id=p.pk)
     else:
-        form = BehaviorPlanForm(instance=plan, initial={"behavior": request.GET.get("b", "")} if not plan else None)
+        form = BehaviorPlanForm(instance=plan, child=child, initial={"behavior": request.GET.get("b", "")} if not plan else None)
     if locked:
         for f in form.fields.values():
             f.disabled = True
@@ -517,9 +550,9 @@ def export_xlsx(request, pk):
                    r.prompted_correct, r.prompted_incorrect, r.pct, r.recorded_by.name if r.recorded_by else ""])
     ws2 = wb.create_sheet("السلوك")
     ws2.sheet_view.rightToLeft = True
-    ws2.append(["التاريخ", "السلوك", "النوع", "القيمة", "زمن الملاحظة", "قبل", "بعد", "ملاحظات", "بواسطة"])
+    ws2.append(["التاريخ", "السلوك", "المرحلة", "النوع", "القيمة", "زمن الملاحظة", "قبل", "بعد", "ملاحظات", "بواسطة"])
     for r in child.behavior_records.select_related("recorded_by").order_by("recorded_at"):
-        ws2.append([timezone.localtime(r.recorded_at).strftime("%Y-%m-%d %H:%M"), r.behavior, r.get_measure_display(), r.value,
+        ws2.append([timezone.localtime(r.recorded_at).strftime("%Y-%m-%d %H:%M"), r.behavior, r.get_phase_display(), r.get_measure_display(), r.value,
                     r.observation_minutes, r.antecedent, r.consequence, r.notes, r.recorded_by.name if r.recorded_by else ""])
     resp = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     resp["Content-Disposition"] = f'attachment; filename="child-{child.pk}.xlsx"'

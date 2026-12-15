@@ -132,6 +132,7 @@ class AnalyticsTests(Base):
         start = timezone.localdate() - timedelta(days=2)
         for d in range(8):
             BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", value=5 if d < 5 else 1,
+                                          phase="baseline" if d < 5 else "intervention",
                                           recorded_at=timezone.now() - timedelta(days=7 - d))
         BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="abc", antecedent=list(S.ANTECEDENTS)[0],
                                       consequence=list(S.CONSEQUENCES)[2])
@@ -144,14 +145,53 @@ class AnalyticsTests(Base):
         self.assertEqual(top[0], "esc")
 
 
+class BehaviorPhaseTests(Base):
+    def rec(self, **kw):
+        self.login("th")
+        body = {"behavior": "ضرب", "measure": "freq", "value": 2}
+        body.update(kw)
+        return self.client.post(f"/api/children/{self.kid.pk}/behavior/", json.dumps(body), content_type="application/json")
+
+    def test_first_record_creates_the_behaviors_own_plan(self):
+        r = self.rec()
+        self.assertTrue(r.json()["ok"])
+        self.rec(value=3)
+        self.assertEqual(BehaviorPlan.objects.filter(child=self.kid, behavior="ضرب").count(), 1)
+        self.assertEqual(BehaviorRecord.objects.filter(phase="baseline").count(), 2)
+
+    def test_abc_only_before_intervention(self):
+        self.assertTrue(self.rec(measure="abc", antecedent="طلب مهمة").json()["ok"])
+        r = self.rec(measure="abc", antecedent="طلب مهمة", phase="intervention")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(BehaviorRecord.objects.filter(measure="abc").count(), 1)
+
+    def test_intervention_record_sets_start_and_becomes_default(self):
+        self.rec()
+        self.rec(phase="intervention", value=1)
+        plan = BehaviorPlan.objects.get(behavior="ضرب")
+        self.assertEqual(plan.intervention_start, timezone.localdate())
+        self.assertEqual(self.rec(value=1).json()["phase"], "intervention")
+        ch = S.plan_chart(plan)
+        self.assertEqual((ch["base_mean"], ch["int_mean"]), (2, 2))  # يوم واحد: 1+1 بعد التدخل
+
+    def test_second_plan_for_same_behavior_goes_to_existing(self):
+        self.rec()
+        plan = BehaviorPlan.objects.get()
+        self.login("th")
+        r = self.client.post(f"/children/{self.kid.pk}/bip/new/", {"behavior": "ضرب", "measure": "freq", "action": "save"})
+        self.assertRedirects(r, f"/children/{self.kid.pk}/bip/{plan.pk}/", fetch_redirect_response=False)
+        self.assertEqual(BehaviorPlan.objects.count(), 1)
+
+
 class WorkflowTests(Base):
     def test_behavior_record_and_plan_approval_lock(self):
         self.login("th")
         r = self.client.post(f"/api/children/{self.kid.pk}/behavior/", json.dumps({"behavior": "ضرب", "measure": "int", "int_total": 10, "int_yes": 4}), content_type="application/json")
         self.assertTrue(r.json()["ok"])
         self.assertEqual(BehaviorRecord.objects.get().value, 40)
-        r = self.client.post(f"/children/{self.kid.pk}/bip/new/", {"behavior": "ضرب", "measure": "int", "action": "pull_baseline"})
-        plan = BehaviorPlan.objects.get()
+        plan = BehaviorPlan.objects.get()  # أُنشئت خطة السلوك تلقائياً مع أول تسجيل
+        self.client.post(f"/children/{self.kid.pk}/bip/{plan.pk}/", {"behavior": "ضرب", "measure": "int", "action": "pull_baseline"})
+        plan.refresh_from_db()
         self.assertIn("خط الأساس", plan.baseline_summary)
         self.client.post(f"/children/{self.kid.pk}/bip/{plan.pk}/", {"behavior": "ضرب", "measure": "int", "action": "approve"})
         plan.refresh_from_db()
