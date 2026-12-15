@@ -1,4 +1,5 @@
 """نقل الأطفال بين المراكز أو مشاركتهم: طلب المركز وموافقة ولي الأمر، أو طلب ولي الأمر برمز المركز وقبول المركز."""
+import logging
 from datetime import date
 
 from django.conf import settings
@@ -134,6 +135,7 @@ def transfer_send(request, tid):
                 send_mail("طلب نقل ملف طفلك على منصة أبعاد", text, settings.DEFAULT_FROM_EMAIL, [tr.email])
                 ctx["sent_now"] = True
             except Exception:  # noqa: BLE001
+                logging.getLogger("core").exception("email send failed")
                 messages.error(request, "تعذر الإرسال بالبريد. أرسل الرابط عبر واتساب أو انسخه.")
         audit(request, "child_transfer_send", tr.from_child.name.split()[0], via or "")
     return render(request, "core/transfer_send.html", ctx)

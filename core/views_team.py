@@ -1,4 +1,5 @@
 """دعوة الأخصائيين والمشرفين للانضمام لفريق المركز: المركز يدعو، والأخصائي ينشئ حسابه بنفسه."""
+import logging
 import re
 from datetime import timedelta
 
@@ -58,6 +59,7 @@ def issue(request, inv, via):
             send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, [inv.email])
             sent_now = True
         except Exception:  # noqa: BLE001 — نعرض الرابط بدل الفشل
+            logging.getLogger("core").exception("email send failed")
             failed = True
     audit(request, "staff_invite_send", inv.name, via)
     return {"inv": inv, "via": via, "link": link, "sent_now": sent_now, "failed": failed,
