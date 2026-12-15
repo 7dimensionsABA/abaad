@@ -1,5 +1,6 @@
 {% load static %}<!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123c36">
 <title>{% block title %}أبعاد{% endblock %} — أبعاد</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%231f7a6d%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2220%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22Arial%22%3Eأ%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="{% static 'core/app.css' %}">
@@ -9,9 +10,10 @@
 {% block head %}{% endblock %}
 </head><body>
 {% if user.is_authenticated %}
-<div class="top"><b>أبعاد</b><button type="button" onclick="document.querySelector('.side').classList.toggle('open')">القائمة</button></div>
+<div class="top"><b>أبعاد{% if center %}<span class="cn">{{ center.name }}</span>{% endif %}</b><button type="button" id="navbtn" aria-controls="sidenav" aria-expanded="false" aria-label="فتح القائمة"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>القائمة</button></div>
+<div class="navback" id="navback"></div>
 <div class="layout">
-<nav class="side">
+<nav class="side" id="sidenav">
   <div class="brand">أبعاد</div>
   <div class="cname">{% if center %}{{ center.name }}{% elif user.is_platform %}إدارة المنصة{% endif %}</div>
   {% if center and not user.is_parent %}
@@ -55,6 +57,27 @@ function toast(t,ok){var e=document.getElementById('toast');e.textContent=t;e.st
 function csrf(){var m=document.cookie.match(/csrftoken=([^;]+)/);return m?m[1]:'';}
 function postJSON(url,data){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},credentials:'same-origin',body:JSON.stringify(data)}).then(function(r){return r.json().catch(function(){return{ok:false}})});}
 (function(){function flush(){var q;try{q=JSON.parse(localStorage.getItem('abaad_queue')||'[]')}catch(e){return}if(!q.length||!navigator.onLine)return;postJSON(q[0].url,q[0].data).then(function(j){if(j.ok){q.shift();localStorage.setItem('abaad_queue',JSON.stringify(q));toast('✓ أُرسلت جلسة كانت محفوظة على الجهاز');flush();}}).catch(function(){});}window.addEventListener('online',flush);{% if user.is_authenticated %}setTimeout(flush,1500);{% endif %}})();
+(function(){
+  var side=document.getElementById('sidenav'),btn=document.getElementById('navbtn'),back=document.getElementById('navback');
+  function setNav(open){if(!side)return;side.classList.toggle('open',open);back&&back.classList.toggle('open',open);
+    if(btn){btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'إغلاق القائمة':'فتح القائمة');}
+    document.documentElement.style.overflow=open?'hidden':'';}
+  if(btn)btn.addEventListener('click',function(){setNav(!side.classList.contains('open'));});
+  if(back)back.addEventListener('click',function(){setNav(false);});
+  if(side)side.addEventListener('click',function(e){if(e.target.closest('a'))setNav(false);});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')setNav(false);});
+  window.addEventListener('resize',function(){if(window.innerWidth>900)setNav(false);});
+  // الجداول: تمرير أفقي داخل إطارها على الشاشات الصغيرة
+  window.wrapTables=function(root){(root||document).querySelectorAll('table').forEach(function(t){
+    if(t.closest('.tscroll')||t.closest('.print-only')||t.classList.contains('noscroll'))return;
+    var w=document.createElement('div');w.className='tscroll';
+    var cols=0,r=t.rows&&t.rows[0];if(r){for(var i=0;i<r.cells.length;i++)cols+=r.cells[i].colSpan||1;}
+    if(cols>=4)w.classList.add('wide');if(cols>=7)w.classList.add('xl');
+    t.parentNode.insertBefore(w,t);w.appendChild(t);});};
+  wrapTables();
+  // التبويب النشط يظهر في الشاشة
+  document.querySelectorAll('.tabs a.on').forEach(function(a){try{a.scrollIntoView({block:'nearest',inline:'center'});}catch(e){}});
+})();
 if(window.Chart){Chart.defaults.font.family=getComputedStyle(document.body).fontFamily;Chart.defaults.maintainAspectRatio=false;}
 </script>
 {% block js %}{% endblock %}
