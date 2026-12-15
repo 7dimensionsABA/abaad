@@ -498,3 +498,42 @@ class PreferenceAssessment(models.Model):
 
     class Meta:
         ordering = ["-date", "-id"]
+
+
+class CommBoard(models.Model):
+    """لوحة تواصل خاصة بكل طفل (للأطفال غير الناطقين)."""
+    child = models.OneToOneField(Child, on_delete=models.CASCADE, related_name="comm_board")
+    cols = models.PositiveSmallIntegerField("عدد الأعمدة", default=3)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class CommCard(models.Model):
+    """بطاقة: صورة + كلمة + صوت مسجّل اختياري. التصنيف يحدد اللون (مفتاح Fitzgerald)."""
+    CATEGORIES = [("person", "أشخاص"), ("action", "أفعال"), ("thing", "أشياء"), ("describe", "صفات ومشاعر"),
+                  ("social", "كلمات اجتماعية"), ("other", "أخرى")]
+    board = models.ForeignKey(CommBoard, on_delete=models.CASCADE, related_name="cards")
+    label = models.CharField("الكلمة", max_length=60)
+    category = models.CharField("التصنيف", max_length=10, choices=CATEGORIES, default="thing")
+    image = models.TextField("الصورة", blank=True, help_text="data URL مصغّرة")
+    audio = models.TextField("الصوت المسجّل", blank=True, help_text="data URL")
+    order = models.PositiveIntegerField(default=0)
+    hidden = models.BooleanField("مخفية", default=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+
+class CommEvent(models.Model):
+    """ضغطة الطفل على بطاقة أثناء الجلسة: مستقلة أو بتلقين."""
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="comm_events")
+    session = models.ForeignKey(Session, null=True, blank=True, on_delete=models.SET_NULL, related_name="comm_events")
+    card = models.ForeignKey(CommCard, null=True, blank=True, on_delete=models.SET_NULL, related_name="events")
+    label = models.CharField(max_length=60)
+    independent = models.BooleanField(default=True)
+    at = models.DateTimeField(default=timezone.now)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["at"]

@@ -17,7 +17,7 @@ from .access import audit, get_child, platform_required, require_perm, requires,
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (CHAINING, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
-                     IOARecord, MonthlyReport, PreferenceAssessment, Session, Skill, SkillDomain, Target, TrialRecord, User)
+                     IOARecord, MonthlyReport, PreferenceAssessment, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent)
 
 TABS = [("info", "تفاصيل الطفل"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
@@ -291,7 +291,16 @@ def live_session(request, pk):
                         "label": timezone.localtime(sess.started_at).strftime("%Y-%m-%d %H:%M")}
     return render(request, "core/live.html", {"child": child, "goals": goals, "phases": PHASES, "sess": sess,
                                               "session_data": session_data,
-                                              "tools_key": f"abaad_tools_{child.pk}"})
+                                              "tools_key": f"abaad_tools_{child.pk}",
+                                              "board_cards": _board_cards(request, child)})
+
+
+def _board_cards(request, child):
+    if not P.has_feature(request.center, "session_tools"):
+        return []
+    from .views_board import board_for, cards_json
+    b = board_for(child)
+    return {"cols": b.cols, "cards": cards_json(b)}
 
 
 def _can_edit_session(request, sess):
@@ -335,6 +344,7 @@ def live_save(request, pk):
             except (TypeError, ValueError):
                 pass
         n = 0
+        n_comm = 0
         for b in data.get("blocks", []):
             g = child.goals.filter(pk=b.get("goal")).first()
             if not g:
@@ -354,8 +364,26 @@ def live_save(request, pk):
                 rec.recorded_at = recorded_at
             rec.save()
             n += 1
-    audit(request, action, child, f"{n} blocks")
-    return JsonResponse({"ok": True, "session": sess.pk, "blocks": n})
+        # ضغطات لوحة التواصل في هذه الجلسة
+        comm = data.get("comm") if isinstance(data.get("comm"), list) else []
+        board = getattr(child, "comm_board", None) if comm else None
+        for e in comm[:2000]:
+            if not isinstance(e, dict):
+                continue
+            card = board.cards.filter(pk=e.get("card") or 0).first() if board else None
+            label = (str(e.get("label") or (card.label if card else ""))).strip()[:60]
+            if not label:
+                continue
+            ev = CommEvent(child=child, session=sess, card=card, label=label, independent=bool(e.get("independent", True)),
+                           recorded_by=request.user)
+            try:
+                ev.at = datetime.fromtimestamp(int(e["t"]) / 1000, tz=timezone.get_current_timezone())
+            except (KeyError, TypeError, ValueError, OverflowError, OSError):
+                pass
+            ev.save()
+            n_comm += 1
+    audit(request, action, child, f"{n} blocks, {n_comm} board taps")
+    return JsonResponse({"ok": True, "session": sess.pk, "blocks": n, "comm": n_comm})
 
 
 # ---------------------------------------------------------------- السلوك

@@ -167,3 +167,29 @@ details summary{cursor:pointer;font-weight:700}
 .pcard:active{transform:scale(.96);border-color:var(--p);background:var(--p2)}
 .pcard .pi{font-size:90px;line-height:1}.pcard .pn{font-size:22px;font-weight:800}
 @media(max-width:640px){.pcard{min-height:160px}.pcard .pi{font-size:64px}}
+
+/* لوحة التواصل */
+.cboard{background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px}
+.cboard:fullscreen,.cboard.pseudo-full{display:flex;flex-direction:column;padding:16px;background:#fff;overflow:auto}
+.cboard.pseudo-full{position:fixed;inset:0;z-index:999;border-radius:0}
+.cstrip{display:flex;align-items:center;gap:8px;min-height:84px;border:2px dashed #cbd5e1;border-radius:14px;padding:6px 8px;margin-bottom:10px;background:#f8fafc}
+.cstrip .words{display:flex;gap:6px;flex:1;overflow-x:auto;align-items:center}
+.cstrip .w{display:flex;flex-direction:column;align-items:center;font-weight:700;font-size:14px;min-width:64px}
+.cstrip .w img{width:52px;height:52px;object-fit:contain;border-radius:8px}
+.cstrip .w span.e{font-size:30px}
+.cstrip button{font-size:26px;min-width:56px;height:56px;border-radius:12px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.cgrid{display:grid;gap:10px}
+.ccard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:4px solid #e2e8f0;border-radius:16px;background:#fff;padding:8px;cursor:pointer;font-family:inherit;font-weight:800;font-size:18px;min-height:120px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .1s}
+.ccard:active{transform:scale(.95)}
+.ccard img{width:100%;max-width:150px;aspect-ratio:1;object-fit:contain;border-radius:10px}
+.ccard .ph{font-size:56px;line-height:1.2}
+.ccard.c-person{border-color:#facc15;background:#fffbea}
+.ccard.c-action{border-color:#22c55e;background:#f0fdf4}
+.ccard.c-thing{border-color:#fb923c;background:#fff7ed}
+.ccard.c-describe{border-color:#3b82f6;background:#eff6ff}
+.ccard.c-social{border-color:#ec4899;background:#fdf2f8}
+.ccard.c-other{border-color:#94a3b8}
+.ccard.hid{opacity:.4}
+.cboard:fullscreen .ccard,.cboard.pseudo-full .ccard{font-size:24px;min-height:150px}
+.cmode{display:flex;gap:6px;align-items:center}
+.cmode button.on{background:var(--p);color:#fff;border-color:var(--p)}

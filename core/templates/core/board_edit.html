@@ -1,0 +1,77 @@
+{% extends "core/base.html" %}{% load static %}{% block title %}لوحة التواصل — {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>لوحة التواصل: {{ child.name }}</h1>
+<div class="row"><a class="btn" href="{% url 'live' child.pk %}#tools">فتح في الجلسة الحية</a><a class="btn" href="{% url 'child' child.pk %}?tab=skills">رجوع</a></div></div>
+<p class="help">لوحة خاصة بهذا الطفل: صورة + كلمة لكل بطاقة. عند الضغط تُنطق الكلمة بالصوت المسجّل إن وُجد، وإلا بصوت الجهاز. ألوان الإطار حسب التصنيف (مفتاح Fitzgerald) لتساعد الطفل على بناء الجملة. ابدأ ببطاقتين أو ثلاث وأظهر غيرها تدريجياً.</p>
+<div class="grid g2">
+<div class="card" id="editor">
+  <h2 id="ed-title">بطاقة جديدة</h2>
+  <p><label>الكلمة</label><input id="ed-label" maxlength="60" placeholder="مثال: ماء، أريد، بابا، ساعدني"></p>
+  <p><label>التصنيف (يحدد لون الإطار)</label><select id="ed-cat">{% for k,l in categories %}<option value="{{ k }}"{% if k == 'thing' %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></p>
+  <div class="row" style="align-items:flex-start">
+    <div id="ed-prev" style="width:140px"></div>
+    <div style="flex:1">
+      <label class="btn sm" style="cursor:pointer">📷 صورة (تصوير أو من الجهاز)<input type="file" id="ed-file" accept="image/*" style="display:none"></label>
+      <button type="button" class="btn sm" onclick="ED.noImg()">إزالة الصورة</button>
+      <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="ed-rec" onclick="ED.rec()">🎙️ تسجيل الصوت</button><button type="button" class="btn sm" id="ed-play" onclick="ED.play()">▶ استماع</button><button type="button" class="btn sm" onclick="ED.noAud()">حذف التسجيل</button></div>
+      <p class="help" id="ed-aud-st" style="margin-top:6px"></p>
+      <label style="display:flex;gap:6px;align-items:center;font-weight:600;margin-top:6px"><input type="checkbox" id="ed-hidden" style="width:auto"> مخفية من لوحة الطفل حالياً</label>
+    </div>
+  </div>
+  <div class="row" style="margin-top:12px"><button type="button" class="btn pri" onclick="ED.save()">حفظ البطاقة</button><button type="button" class="btn" onclick="ED.reset()">بطاقة جديدة</button><button type="button" class="btn danger" id="ed-del" onclick="ED.del()" style="display:none">حذف</button></div>
+</div>
+<div class="card">
+  <div class="row sb"><h2 style="margin:0">البطاقات <span class="mut" id="n-cards"></span></h2>
+  <div class="row"><label style="margin:0">الأعمدة</label><select id="cols" style="max-width:80px">{% for n in "23456" %}<option value="{{ n }}"{% if board.cols|stringformat:"d" == n %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div></div>
+  <p class="help">اضغط على بطاقة لتعديلها. الأسهم تغيّر ترتيبها.</p>
+  <div id="list"></div>
+  <p class="help" id="voice-st"></p>
+</div>
+</div>
+{{ cards|json_script:"cards-data" }}
+{% endblock %}
+{% block js %}<script src="{% static 'core/board.js' %}"></script><script>
+var ED=(function(){
+  var URL='{% url "board_card_save" child.pk %}',C=JSON.parse(document.getElementById('cards-data').textContent),cur=null,img='',aud=null,audChanged=false,mr=null,chunks=[],tmr=null;
+  var $=function(i){return document.getElementById(i)};
+  function prev(){$('ed-prev').innerHTML=BoardKit.cardHtml({id:0,label:$('ed-label').value||'…',cat:$('ed-cat').value,image:img,hidden:false},' disabled');
+    $('ed-aud-st').textContent=aud?'✓ يوجد تسجيل صوتي لهذه البطاقة':(cur&&cur.audio&&!audChanged?'✓ يوجد تسجيل صوتي محفوظ':'بدون تسجيل: سيُستخدم صوت الجهاز');}
+  function list(){
+    $('n-cards').textContent='('+C.length+')';
+    $('list').innerHTML=C.length?'<div class="cgrid" style="grid-template-columns:repeat(3,1fr)">'+C.map(function(c,i){return '<div>'+BoardKit.cardHtml(c)+'<div class="row" style="justify-content:center;margin-top:4px"><button type="button" class="btn sm" data-mv="'+i+'" data-d="-1" aria-label="قبل">→</button><button type="button" class="btn sm" data-mv="'+i+'" data-d="1" aria-label="بعد">←</button></div></div>';}).join('')+'</div>':'<p class="mut">لا توجد بطاقات بعد. أضف أول بطاقة من النموذج.</p>';
+    $('list').querySelectorAll('.ccard').forEach(function(b){b.onclick=function(){edit(+b.dataset.id)};});
+    $('list').querySelectorAll('[data-mv]').forEach(function(b){b.onclick=function(){var i=+b.dataset.mv,j=i+(+b.dataset.d);if(j<0||j>=C.length)return;var t=C[i];C[i]=C[j];C[j]=t;list();postJSON(URL,{order:C.map(function(c){return c.id})});};});
+  }
+  function edit(id){var c=C.filter(function(x){return x.id===id})[0];if(!c)return;cur=c;img=c.image||'';aud=null;audChanged=false;
+    $('ed-title').textContent='تعديل: '+c.label;$('ed-label').value=c.label;$('ed-cat').value=c.cat;$('ed-hidden').checked=!!c.hidden;$('ed-del').style.display='';prev();window.scrollTo({top:0,behavior:'smooth'});}
+  function reset(){cur=null;img='';aud=null;audChanged=false;$('ed-title').textContent='بطاقة جديدة';$('ed-label').value='';$('ed-hidden').checked=false;$('ed-del').style.display='none';prev();}
+  $('ed-label').oninput=prev;$('ed-cat').onchange=prev;
+  $('ed-file').onchange=function(){var f=this.files[0];this.value='';if(!f)return;BoardKit.shrink(f,256).then(function(d){img=d;prev();}).catch(function(){toast('تعذر قراءة الصورة',false)});};
+  $('cols').onchange=function(){postJSON(URL,{cols:+this.value}).then(function(j){toast(j.ok?'✓ حُفظ عدد الأعمدة':'تعذر الحفظ',j.ok)});};
+  $('voice-st').textContent='';setTimeout(function(){$('voice-st').textContent=BoardKit.hasArabicVoice()?'✓ يوجد صوت عربي على هذا الجهاز للنطق الآلي.':'لا يوجد صوت عربي للنطق الآلي على هذا الجهاز؛ سجّل صوتاً لكل بطاقة.';},800);
+  reset();list();
+  return {
+    reset:reset,
+    noImg:function(){img='';prev();},
+    noAud:function(){aud='';audChanged=true;prev();},
+    rec:function(){
+      if(mr&&mr.state==='recording'){mr.stop();return;}
+      if(!navigator.mediaDevices||!window.MediaRecorder){toast('المتصفح لا يدعم التسجيل',false);return;}
+      navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
+        chunks=[];mr=new MediaRecorder(st);mr.ondataavailable=function(e){if(e.data.size)chunks.push(e.data)};
+        mr.onstop=function(){clearTimeout(tmr);st.getTracks().forEach(function(t){t.stop()});$('ed-rec').textContent='🎙️ تسجيل الصوت';
+          var b=new Blob(chunks,{type:mr.mimeType||'audio/webm'}),r=new FileReader();r.onload=function(){aud=r.result;audChanged=true;prev();toast('✓ سُجّل الصوت — احفظ البطاقة');};r.readAsDataURL(b);};
+        mr.start();$('ed-rec').textContent='⏹ إيقاف (حتى 8 ثوانٍ)';tmr=setTimeout(function(){if(mr.state==='recording')mr.stop();},8000);
+      }).catch(function(){toast('اسمح للمتصفح باستخدام الميكروفون',false)});
+    },
+    play:function(){var c={id:cur?cur.id:0,label:$('ed-label').value,audio:!!(aud||(cur&&cur.audio&&!audChanged)),audioData:aud||null};if(!c.label&&!c.audio){toast('اكتب الكلمة أولاً',false);return;}BoardKit.speak(c);},
+    save:function(){
+      var d={id:cur?cur.id:null,label:$('ed-label').value,cat:$('ed-cat').value,hidden:$('ed-hidden').checked,image:img};
+      if(audChanged)d.audio=aud||'';
+      postJSON(URL,d).then(function(j){if(!j.ok){toast(j.error||'تعذر الحفظ',false);return;}
+        var i=C.findIndex(function(x){return x.id===j.card.id});if(i<0)C.push(j.card);else C[i]=j.card;list();toast('✓ حُفظت البطاقة');reset();});
+    },
+    del:function(){if(!cur||!confirm('حذف بطاقة «'+cur.label+'»؟'))return;postJSON('/api/cards/'+cur.id+'/delete/',{}).then(function(j){if(j.ok){C=C.filter(function(x){return x.id!==cur.id});list();reset();toast('حُذفت البطاقة');}});}
+  };
+})();
+</script>{% endblock %}
