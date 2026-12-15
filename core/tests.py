@@ -1185,6 +1185,6 @@ class PasswordResetTests(Base):
         self.assertFalse(AuditLog.objects.filter(action="password_reset_request").exists())
 
     def test_logged_in_user_goes_to_change(self):
-        self.client.login(username="th", password=PW)
+        self.client.force_login(self.th)
         r = self.client.get("/password-reset/")
         self.assertRedirects(r, "/password/", fetch_redirect_response=False)
