@@ -13,6 +13,7 @@ from .permissions import PLAN_CHOICES
 
 PHASES = [("baseline", "خط الأساس"), ("training", "التدريب"), ("maintenance", "المحافظة")]
 MEASURES = [("freq", "التكرار"), ("dur", "المدة"), ("int", "الفواصل الزمنية"), ("abc", "ABC")]
+BEHAVIOR_PHASES = [("baseline", "قبل التدخل"), ("intervention", "بعد التدخل")]
 FUNCTIONS = [("att", "الانتباه"), ("esc", "الهروب/التجنب"), ("tan", "الحصول على شيء ملموس"), ("sen", "حسي/آلي")]
 
 
@@ -257,6 +258,7 @@ class BehaviorRecord(models.Model):
     child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="behavior_records")
     behavior = models.CharField("السلوك", max_length=200)
     measure = models.CharField("نوع التسجيل", max_length=5, choices=MEASURES)
+    phase = models.CharField("المرحلة", max_length=12, choices=BEHAVIOR_PHASES, default="baseline")
     value = models.FloatField("القيمة", default=0, help_text="التكرار: عدد المرات / المدة: دقائق / الفواصل: نسبة % / ABC: 1")
     observation_minutes = models.FloatField("زمن الملاحظة (دقيقة)", default=0)
     intervals_total = models.PositiveIntegerField(default=0)

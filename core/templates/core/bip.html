@@ -12,7 +12,7 @@
 <p><label>{{ form.examples.label }}</label>{{ form.examples }}</p>
 
 <div class="sec">2. القياس وخط الأساس</div>
-<div class="grid g2"><p><label>{{ form.measure.label }}</label>{{ form.measure }}</p><p><label>{{ form.intervention_start.label }}</label>{{ form.intervention_start }}<span class="helptext">البيانات قبله = خط الأساس، وبعده = التدخل.</span></p></div>
+<div class="grid g2"><p><label>{{ form.measure.label }}</label>{{ form.measure }}</p><p><label>{{ form.intervention_start.label }}</label>{{ form.intervention_start }}<span class="helptext">يُضبط تلقائياً عند أول تسجيل «بعد التدخل». بعده يكون التسجيل الافتراضي «بعد التدخل» ويُغلق تسجيل ABC.</span></p></div>
 <div class="row noprint" style="margin-bottom:10px">{% if not locked %}<button class="btn pri" name="action" value="pull_baseline">سحب خط الأساس من التسجيل</button>{% endif %}
 {% if plan %}<a class="btn" href="{% url 'child' child.pk %}?tab=behavior&b={{ plan.behavior|urlencode }}&m={{ plan.measure }}">تسجيل بيانات جديدة لهذا السلوك</a>{% endif %}</div>
 <p><label>{{ form.baseline_summary.label }}</label>{{ form.baseline_summary }}</p>
@@ -50,7 +50,7 @@
 <div class="kpi"><b>{{ chart.int_mean|default_if_none:"-" }}</b><span>متوسط بعد التدخل</span></div>
 <div class="kpi"><b>{% if chart.change is not None %}{% if chart.change > 0 %}+{% endif %}{{ chart.change }}%{% else %}-{% endif %}</b><span>نسبة التغير</span></div>
 <div class="kpi"><b>{{ chart.goal|default_if_none:"-" }}</b><span>الهدف ({{ chart.unit }})</span></div></div>
-{% if chart.labels %}<div class="chartbox lg"><canvas data-plan="{{ chart|tojson }}"></canvas></div>{% else %}<p class="mut">لا توجد بيانات تسجيل لـ«{{ plan.behavior }}» بطريقة {{ plan.get_measure_display }} بعد.</p>{% endif %}
+{% if chart.labels %}<div class="chartbox lg"><canvas data-plan="{{ chart|tojson }}"></canvas></div>{% else %}<p class="mut">لا توجد بيانات تسجيل لـ«{{ plan.behavior }}» بطريقة {{ plan.get_measure_display }} بعد.</p>{% if plan %}<p class="noprint"><a class="btn sm" href="{% url 'child' child.pk %}?tab=behavior&b={{ plan.behavior|urlencode }}">تسجيل بيانات هذا السلوك</a></p>{% endif %}{% endif %}
 </div>{% endif %}
 
 <div class="card row noprint">
