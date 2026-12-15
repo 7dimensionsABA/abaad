@@ -754,7 +754,7 @@ class ServiceRecord(models.Model):
 
     @property
     def weekly_hours(self):
-        """جرعة الخدمة الأسبوعية بالساعات."""
+        """ساعات الخدمة أسبوعياً."""
         if self.hours_per_week is not None:
             return float(self.hours_per_week)
         if self.sessions_per_week and self.session_minutes:

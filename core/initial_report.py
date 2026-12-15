@@ -9,7 +9,7 @@ from . import arabic as A
 from .models import FUNCTIONS, MEASURES, Diagnosis, ServiceRecord
 
 SECTIONS = [
-    ("reason", "سبب الإحالة والهدف من التقرير"),
+    ("reason", "سبب الإحالة"),
     ("services", "الخدمات التأهيلية السابقة والحالية"),
     ("assessment", "نتائج التقييم: نقاط القوة والاحتياج"),
     ("behavior", "السلوك والمعززات"),
@@ -33,7 +33,7 @@ def _weeks(start, end):
     return max(0, (end - start).days) / 7
 
 
-# ---------------------------------------------------------------- الخدمات: خط زمني بالجرعة
+# ---------------------------------------------------------------- الخدمات: خط زمني بالساعات الأسبوعية
 def services_data(child, today=None):
     today = today or date.today()
     rows = []
@@ -161,9 +161,7 @@ def draft_sections(d):
 
     dx = _join([x["name"] + (f" ({x['level']})" if x["level"] else "") + (f" بتاريخ {x['date']}" if x["date"] else "") for x in d["diagnoses"]]) or c["diagnosis"]
     s["reason"] = (f"{first}{' عمره ' + c['age'] if c['age'] else ''}"
-                   + (f"، شُخّص بـ{dx}" if dx else "") + ". "
-                   "يهدف هذا التقرير إلى وصف مستواه الحالي في المهارات والسلوك، وتحديد احتياجاته، "
-                   "واقتراح أهداف وتوصيات تبنى عليها الخطة الفردية.")
+                   + (f"، شُخّص بـ{dx}" if dx else "") + ".")
 
     if sv["rows"]:
         cur = [r for r in sv["rows"] if r["current"]]
@@ -172,7 +170,7 @@ def draft_sections(d):
                  + (f"، بإجمالي تقديري يقارب {sv['total_hours']} ساعة" if sv["total_hours"] else "") + "."]
         if cur:
             parts.append("يتلقى حالياً: " + _join([r["kind"] + (f" ({r['weekly_hours']:g} ساعة أسبوعياً)" if r["weekly_hours"] else "") for r in cur])
-                         + (f"، بجرعة أسبوعية إجمالية {sv['current_weekly']:g} ساعة." if sv["current_weekly"] else "."))
+                         + (f"، بإجمالي {sv['current_weekly']:g} ساعة أسبوعياً." if sv["current_weekly"] else "."))
         if past:
             parts.append("ومن الخدمات السابقة: " + _join([r["kind"] + (f" لمدة {A.months(r['months'])}" if r["months"] else "")
                                                          + (f" (توقفت: {r['end_reason']})" if r["end_reason"] else "") for r in past]) + ".")
@@ -213,7 +211,7 @@ def draft_sections(d):
     if a and a["suggested"]:
         rec.append("يُقترح أن تبدأ الخطة بالأهداف التالية:")
         rec += [f"- {g['skill']} ({g['domain']}){' — أقل من عمره' if g['below_age'] else ''}" for g in a["suggested"]]
-    rec.append("الجرعة المقترحة: [يحددها الأخصائي: عدد الساعات أسبوعياً ومكان الخدمة].")
+    rec.append("عدد الساعات المقترح أسبوعياً ومكان الخدمة: [يحددها الأخصائي].")
     s["recommendations"] = "\n".join(rec)
 
     fam = ["متابعة الأهداف المنزلية التي يسندها الأخصائي وتسجيلها من بوابة ولي الأمر."]

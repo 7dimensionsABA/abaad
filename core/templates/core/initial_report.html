@@ -2,7 +2,7 @@
 {% block content %}
 <div class="row sb"><h1>{{ rep.title }} — {{ child.name }}</h1><div class="row"><a class="btn" target="_blank" href="{% url 'initial_print' child.pk rep.pk %}">معاينة / طباعة</a><a class="btn" href="{% url 'child' child.pk %}?tab=reports">رجوع</a></div></div>
 <p>{% if rep.status == 'approved' %}<span class="tag ok">معتمد — {{ rep.approved_by.name }} · {{ rep.approved_at|date:"Y-m-d" }}</span>{% else %}<span class="tag warn">مسودة</span>{% endif %} <span class="mut">البيانات محدّثة حتى {{ d.generated }}</span></p>
-<div class="card"><h2>الخدمات وجرعتها</h2>
+<div class="card"><h2>الخدمات وساعاتها الأسبوعية</h2>
 <p class="help">يُبنى من «السجل النمائي والخدمات» في ملف الطفل. لكل خدمة: عدد الجلسات أسبوعياً ومدتها أو الساعات الأسبوعية، وتاريخ البدء والانتهاء.</p>
 {% include "core/_dose_timeline.html" %}{% if not d.services.rows %}<p class="mut">لا توجد خدمات مسجلة. <a href="{% url 'child' child.pk %}?tab=history">أضفها من تبويب السجل والخدمات</a> ثم اضغط «تحديث البيانات».</p>{% endif %}
 </div>

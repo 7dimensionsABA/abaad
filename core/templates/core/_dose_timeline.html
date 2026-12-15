@@ -13,9 +13,9 @@
       <div class="tl-track"><div class="tl-bar l{{ r.level }}{% if r.current %} cur{% endif %}" style="right:{{ r.left }}%;width:{{ r.width }}%">
         {% if r.weekly_hours %}{{ r.weekly_hours|floatformat:"-1" }} س/أسبوع{% endif %}</div></div>
     </div>{% endif %}{% endfor %}
-    <div class="tl-legend"><span><i class="l1"></i>جرعة خفيفة</span><span><i class="l2"></i>متوسطة</span><span><i class="l3"></i>مرتفعة</span><span><i class="l4"></i>مكثفة</span><span><i class="l0"></i>غير محددة</span><span><i class="cur-i"></i>مستمرة</span></div>
+    <div class="tl-legend"><span>الساعات أسبوعياً:</span><span><i class="l1"></i>قليلة</span><span><i class="l2"></i>متوسطة</span><span><i class="l3"></i>مرتفعة</span><span><i class="l4"></i>مكثفة</span><span><i class="l0"></i>غير محددة</span><span><i class="cur-i"></i>مستمرة</span></div>
   </div>{% endif %}
-  <table class="dose-t"><tr><th>الخدمة</th><th>الفترة</th><th>الجرعة</th><th>تراكمي</th><th>المكان</th></tr>
+  <table class="dose-t"><tr><th>الخدمة</th><th>الفترة</th><th>الساعات أسبوعياً</th><th>تراكمي</th><th>المكان</th></tr>
   {% for r in sv.rows %}<tr><td><b>{{ r.kind }}</b>{% if r.provider %}<br><span class="mut">{{ r.provider }}</span>{% endif %}</td>
     <td>{{ r.start|default:"—" }} ← {% if r.current %}مستمرة{% else %}{{ r.end|default:"—" }}{% endif %}{% if r.months %}<br><span class="mut">{{ r.months|months }}</span>{% endif %}</td>
     <td>{% if r.sessions %}{{ r.sessions }} جلسة × {{ r.minutes|default:"?" }} د{% endif %}{% if r.weekly_hours %}{% if r.sessions %}<br>{% endif %}<b>{{ r.weekly_hours|floatformat:"-1" }}</b> ساعة/أسبوع{% endif %}{% if not r.sessions and not r.weekly_hours %}—{% endif %}</td>
