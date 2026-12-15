@@ -7,7 +7,7 @@ from django.utils import timezone
 from . import services as S
 from . import permissions as P
 from .models import (BehaviorPlan, BehaviorRecord, Branch, Center, Child, Goal, IOARecord, MonthlyReport, Skill, SkillDomain, Target,
-                     TrialRecord, User)
+                     ParentConsent, ParentInvite, TrialRecord, User)
 
 PW = "Test-Pass-12345"
 
@@ -486,3 +486,113 @@ class LogoTests(Base):
         self.client.post("/settings/", {"name": "مركز 1", "remove_logo": "on"})
         self.c1.refresh_from_db()
         self.assertEqual(self.c1.logo, "")
+
+
+class ParentInviteTests(Base):
+    def invite(self, **kw):
+        self.login("sup")
+        data = {"name": "أم الطفل", "phone": "0551234567", "relation": "mother"}
+        data.update(kw)
+        self.client.post(f"/children/{self.kid.pk}/parents/invite/", data)
+        return ParentInvite.objects.filter(child=self.kid).order_by("-pk").first()
+
+    def send(self, inv, via="whatsapp"):
+        r = self.client.post(f"/invites/{inv.pk}/send/", {"via": via})
+        self.assertEqual(r.status_code, 200)
+        import re
+        return re.search(r"/invite/([\w-]+)/", r.content.decode()).group(1), r
+
+    def accept(self, token, **kw):
+        self.client.logout()
+        data = {"digits": "4567", "password1": "Parent-Pass-2468", "password2": "Parent-Pass-2468", "consent": "1"}
+        data.update(kw)
+        return self.client.post(f"/invite/{token}/", data)
+
+    def test_phone_is_normalized(self):
+        from .invites import normalize_phone
+        self.assertEqual(normalize_phone("055 123 4567"), "966551234567")
+        self.assertEqual(normalize_phone("+966551234567"), "966551234567")
+        self.assertEqual(normalize_phone("٠٥٥١٢٣٤٥٦٧"), "966551234567")
+        self.assertEqual(normalize_phone("abc"), "")
+
+    def test_full_flow_whatsapp_activation_consent_and_phone_login(self):
+        inv = self.invite()
+        self.assertEqual((inv.phone, inv.state), ("966551234567", "unsent"))
+        token, r = self.send(inv)
+        self.assertIn("https://wa.me/966551234567?text=", r.content.decode())
+        inv.refresh_from_db()
+        self.assertNotEqual(inv.token_hash, token)  # الرمز لا يُخزّن كما هو
+        r = self.accept(token)
+        self.assertRedirects(r, "/parent/", fetch_redirect_response=False)
+        u = User.objects.get(phone="966551234567")
+        self.assertEqual((u.role, u.center, u.display_name), ("parent", self.c1, "أم الطفل"))
+        self.assertIn(self.kid, u.parent_children.all())
+        self.assertEqual(ParentConsent.objects.get(user=u).child, self.kid)
+        inv.refresh_from_db()
+        self.assertEqual(inv.status, "accepted")
+        self.assertEqual(self.client.get(f"/invite/{token}/").status_code, 404)  # لمرة واحدة
+        self.client.logout()
+        r = self.client.post("/login/", {"username": "0551234567", "password": "Parent-Pass-2468"})
+        self.assertEqual(r.status_code, 302)  # الدخول برقم الجوال
+        self.assertEqual(int(self.client.session["_auth_user_id"]), u.pk)
+
+    def test_resend_invalidates_old_link(self):
+        inv = self.invite()
+        old, _ = self.send(inv)
+        new, _ = self.send(inv)
+        self.client.logout()
+        self.assertEqual(self.client.get(f"/invite/{old}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/invite/{new}/").status_code, 200)
+
+    def test_email_invite_sends_mail_when_smtp_configured(self):
+        from django.core import mail
+        inv = self.invite(phone="", email="mom@example.com")
+        with self.settings(EMAIL_HOST="smtp.example.com", EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            token, r = self.send(inv, via="email")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(f"/invite/{token}/", mail.outbox[0].body)
+        r = self.accept(token, digits="")
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(User.objects.filter(email="mom@example.com", role="parent").exists())
+
+    def test_wrong_digits_locks_after_five_attempts(self):
+        inv = self.invite()
+        token, _ = self.send(inv)
+        for _ in range(4):
+            self.assertEqual(self.accept(token, digits="0000").status_code, 400)
+        self.assertEqual(self.accept(token, digits="0000").status_code, 410)
+        inv.refresh_from_db()
+        self.assertEqual(inv.status, "revoked")
+        self.assertFalse(User.objects.filter(phone="966551234567").exists())
+
+    def test_expired_and_consent_required(self):
+        inv = self.invite()
+        token, _ = self.send(inv)
+        self.assertEqual(self.accept(token, consent="").status_code, 400)
+        ParentInvite.objects.filter(pk=inv.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(self.accept(token).status_code, 410)
+
+    def test_sibling_links_existing_parent_without_invite(self):
+        self.parent.phone = "0551234567"
+        self.parent.save()
+        sib = Child.objects.create(center=self.c1, name="أخ")
+        self.login("sup")
+        self.client.post(f"/children/{sib.pk}/parents/invite/", {"name": "ولي", "phone": "+966 55 123 4567"})
+        self.assertIn(self.parent, sib.parents.all())
+        self.assertFalse(ParentInvite.objects.filter(child=sib).exists())
+
+    def test_unlink_deactivates_parent_without_children(self):
+        self.login("sup")
+        self.client.post(f"/children/{self.kid.pk}/parents/{self.parent.pk}/unlink/")
+        self.parent.refresh_from_db()
+        self.assertFalse(self.parent.is_active)
+        self.assertNotIn(self.parent, self.kid.parents.all())
+
+    def test_permissions_and_isolation(self):
+        self.login("th")  # الأخصائي لا يملك صلاحية الدعوة افتراضياً
+        self.assertEqual(self.client.post(f"/children/{self.kid.pk}/parents/invite/", {"name": "x", "phone": "0550000000"}).status_code, 403)
+        inv = self.invite()
+        self.client.logout()
+        self.login("other")
+        self.assertEqual(self.client.post(f"/invites/{inv.pk}/send/", {"via": "link"}).status_code, 404)
+        self.assertEqual(self.client.post(f"/children/{self.kid.pk}/parents/invite/", {"name": "x", "phone": "0550000000"}).status_code, 404)

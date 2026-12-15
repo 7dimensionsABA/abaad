@@ -108,6 +108,8 @@ def child_detail(request, pk):
         ctx["notes"] = child.child_notes.select_related("author")
     else:
         ctx["sessions"] = child.sessions.select_related("therapist")[:15]
+        from .views_parents import parents_ctx
+        ctx.update(parents_ctx(request, child))
     return render(request, "core/child.html", ctx)
 
 

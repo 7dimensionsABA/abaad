@@ -1,4 +1,4 @@
-<div class="grid g2">
+{% load abaad %}<div class="grid g2">
 <div class="card"><div class="row sb"><h2>{{ child.name }}</h2>{% if can.children_manage %}<a class="btn sm" href="{% url 'child_edit' child.pk %}">تعديل</a>{% endif %}</div>
 <table class="t">
 <tr><th>رقم الطفل</th><td>{{ child.code|default:"—" }}</td></tr>
@@ -14,4 +14,35 @@
 <table class="t"><tr><th>التاريخ</th><th>الأخصائي</th><th>المكان</th><th>البرامج</th></tr>
 {% for s in sessions %}<tr><td>{{ s.started_at|date:"Y-m-d H:i" }}</td><td>{{ s.therapist.name }}</td><td>{{ s.get_location_display }}</td><td>{{ s.trials.count }}</td></tr>
 {% empty %}<tr><td colspan="4" class="mut">لا توجد جلسات بعد. ابدأ من «بدء الجلسة الحية».</td></tr>{% endfor %}</table></div>
+</div>
+
+<div class="card" id="parents">
+<div class="row sb"><h2>أولياء الأمور</h2></div>
+{% if not portal_on %}<p class="mut">بوابة ولي الأمر غير متاحة في باقة المركز الحالية.</p>{% else %}
+<table class="t"><tr><th>الاسم</th><th>الجوال / البريد</th><th>الحالة</th><th></th></tr>
+{% for u in parents %}<tr><td><b>{{ u.name }}</b></td><td dir="ltr" style="text-align:right">{{ u.phone }}{% if u.phone and u.email %} · {% endif %}{{ u.email }}</td>
+<td>{% if not u.is_active %}<span class="tag bad">موقوف</span>{% else %}<span class="tag ok">مفعّل</span>{% endif %}{% with c=consents|get:u.pk %}{% if c %} <span class="mut">وافق {{ c.accepted_at|date:"Y-m-d" }}</span>{% endif %}{% endwith %}</td>
+<td class="noprint">{% if can_invite %}<form method="post" action="{% url 'parent_unlink' child.pk u.pk %}" onsubmit="return confirm('فك ربط {{ u.name|escapejs }} بهذا الطفل؟')">{% csrf_token %}<button class="btn sm danger">فك الربط</button></form>{% endif %}</td></tr>
+{% endfor %}
+{% for inv in invites %}<tr{% if request.GET.new_invite == inv.pk|stringformat:"d" %} style="background:#f1f8f6"{% endif %}><td>{{ inv.name }} <span class="mut">({{ inv.get_relation_display }})</span></td>
+<td dir="ltr" style="text-align:right">{{ inv.phone }}{% if inv.phone and inv.email %} · {% endif %}{{ inv.email }}</td>
+<td><span class="tag {% if inv.state == 'expired' %}bad{% else %}warn{% endif %}">{{ inv.state_label }}</span>{% if inv.sent_at %} <span class="mut">{{ inv.get_sent_via_display }} {{ inv.sent_at|date:"m-d H:i" }}</span>{% endif %}</td>
+<td class="noprint">{% if can_invite %}<div class="row">
+{% if inv.phone %}<form method="post" action="{% url 'invite_send' inv.pk %}">{% csrf_token %}<button class="btn sm pri" name="via" value="whatsapp">{% if inv.sent_at %}إعادة {% endif %}واتساب</button></form>{% endif %}
+{% if inv.email %}<form method="post" action="{% url 'invite_send' inv.pk %}">{% csrf_token %}<button class="btn sm pri" name="via" value="email">{% if inv.sent_at %}إعادة {% endif %}بريد</button></form>{% endif %}
+<form method="post" action="{% url 'invite_send' inv.pk %}">{% csrf_token %}<button class="btn sm" name="via" value="link">رابط</button></form>
+<form method="post" action="{% url 'invite_revoke' inv.pk %}" onsubmit="return confirm('إلغاء الدعوة؟')">{% csrf_token %}<button class="btn sm danger">إلغاء</button></form>
+</div>{% endif %}</td></tr>
+{% endfor %}
+{% if not parents and not invites %}<tr><td colspan="4" class="mut">لا يوجد ولي أمر مرتبط بهذا الطفل.</td></tr>{% endif %}
+</table>
+{% if can_invite %}<details style="margin-top:12px"{% if not parents and not invites %} open{% endif %}><summary>+ دعوة ولي أمر</summary>
+<form method="post" action="{% url 'invite_create' child.pk %}" style="margin-top:10px">{% csrf_token %}
+<div class="grid g2"><p><label>الاسم</label><input name="name" required value="{% if not parents and not invites %}{{ child.guardian_name }}{% endif %}"></p>
+<p><label>الصفة</label><select name="relation">{% for k,l in relations %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>الجوال</label><input name="phone" inputmode="tel" dir="ltr" placeholder="05XXXXXXXX" value="{% if not parents and not invites %}{{ child.guardian_phone }}{% endif %}"></p>
+<p><label>البريد الإلكتروني (اختياري)</label><input name="email" type="email" dir="ltr"></p></div>
+<p class="help">إن كان لولي الأمر حساب في المركز (لأخ أو أخت) يُربط مباشرة بدون دعوة. وإلا تُنشأ دعوة صالحة 72 ساعة بعد الإرسال، يفعّل بها حسابه بنفسه ويوافق على معالجة البيانات.</p>
+<button class="btn pri">إنشاء الدعوة</button></form></details>{% endif %}
+{% endif %}
 </div>

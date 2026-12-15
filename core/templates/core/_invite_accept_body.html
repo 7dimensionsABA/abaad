@@ -1,0 +1,24 @@
+<div class="login" style="max-width:480px">
+  <div class="brand">أبعاد</div>
+  {% if invalid %}
+    <h2 style="text-align:center">الرابط غير صالح</h2>
+    <p class="mut" style="text-align:center">{% if locked %}أُقفلت الدعوة بعد محاولات تحقق خاطئة متكررة.{% else %}انتهت صلاحية الرابط أو استُخدم من قبل.{% endif %} اطلب من المركز إرسال دعوة جديدة.</p>
+    <p style="text-align:center"><a class="btn" href="{% url 'login' %}">صفحة الدخول</a></p>
+  {% elif logged_in %}
+    <h2 style="text-align:center">أنت مسجّل الدخول بحساب آخر</h2>
+    <p class="mut" style="text-align:center">سجّل الخروج أولاً ثم افتح الرابط مرة أخرى لتفعيل حساب ولي الأمر.</p>
+    <form method="post" action="{% url 'logout' %}" style="text-align:center">{% csrf_token %}<button class="btn">تسجيل الخروج</button></form>
+  {% else %}
+    <p style="text-align:center">مرحباً <b>{{ inv.name }}</b>،<br>يدعوك <b>{{ inv.center.name }}</b> لمتابعة تقدم <b>{{ first }}</b>.</p>
+    {% if errors %}<ul class="msgs">{% for e in errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
+    <form method="post">{% csrf_token %}
+      {% if ask_digits %}<p><label>آخر 4 أرقام من رقم جوالك</label><input name="digits" inputmode="numeric" maxlength="4" dir="ltr" required autocomplete="off"></p>{% endif %}
+      <p><label>اختر كلمة المرور</label><input type="password" name="password1" required autocomplete="new-password"><span class="helptext">10 أحرف على الأقل</span></p>
+      <p><label>أعد كتابة كلمة المرور</label><input type="password" name="password2" required autocomplete="new-password"></p>
+      <div class="card" style="background:#f6f8f9;font-size:14px;margin:10px 0">{{ consent }}</div>
+      <p><label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" name="consent" value="1" required style="width:auto;margin-top:4px"> أوافق على معالجة بيانات طفلي كما هو موضح أعلاه</label></p>
+      <button class="btn pri" style="width:100%;justify-content:center">تفعيل الحساب</button>
+    </form>
+    <p class="help" style="text-align:center;margin-top:10px">بعد التفعيل تدخل برقم جوالك{% if inv.email %} أو بريدك{% endif %} وكلمة المرور.</p>
+  {% endif %}
+</div>

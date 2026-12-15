@@ -3,6 +3,7 @@
 القيم الحساسة تُقرأ من متغيرات البيئة (انظر README.md و .env.example).
 """
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -119,6 +120,7 @@ FORMAT_MODULE_PATH = ["config.formats"]
 AUTHENTICATION_BACKENDS = [
     "axes.backends.AxesStandaloneBackend",  # يجب أن يكون الأول
     "django.contrib.auth.backends.ModelBackend",
+    "core.backends.PhoneEmailBackend",  # الدخول برقم الجوال أو البريد
 ]
 # قفل الدخول بعد 5 محاولات خاطئة لنفس اسم المستخدم من نفس العنوان لمدة ساعة
 from datetime import timedelta  # noqa: E402
@@ -144,3 +146,13 @@ LOGGING = {
         "core": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
+
+# البريد: إذا ضُبط EMAIL_HOST تُرسل دعوات أولياء الأمور تلقائياً، وإلا يفتح برنامج البريد برسالة جاهزة
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "no-reply@abadc.com.sa")
+if not EMAIL_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend" if "test" in sys.argv else "django.core.mail.backends.console.EmailBackend"
