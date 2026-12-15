@@ -176,6 +176,8 @@ class SkillDomain(models.Model):
     name = models.CharField("المجال", max_length=150)
     order = models.PositiveIntegerField("الترتيب", default=0)
     discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, default="aba")
+    standard = models.CharField("المعيار المرتبط", max_length=150, blank=True,
+                                help_text="مثل معيار من معايير التعلم المبكر النمائية")
 
     class Meta:
         verbose_name = "مجال مهارات"
@@ -231,6 +233,7 @@ class Assessment(models.Model):
     assessor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     notes = models.TextField("ملاحظات", blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, default="aba")
 
     class Meta:
         ordering = ["-date", "-id"]

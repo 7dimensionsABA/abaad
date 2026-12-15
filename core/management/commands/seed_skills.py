@@ -3,7 +3,7 @@ from django.core.management.base import BaseCommand
 
 from core.models import Skill, SkillDomain
 from core.skill_ages import SKILL_AGES
-from core.skill_bank_extra import DISCIPLINE_BANK, HINTS
+from core.skill_bank_extra import DISCIPLINE_BANK, EDU_STANDARDS, HINTS
 
 BANK = {
     'التواصل الاستقبالي': [
@@ -321,6 +321,9 @@ class Command(BaseCommand):
         for disc, domains in DISCIPLINE_BANK.items():
             for i, (dom, skills) in enumerate(domains.items()):
                 d, _ = SkillDomain.objects.get_or_create(center=None, name=dom, discipline=disc, defaults={"order": base + i})
+                if EDU_STANDARDS.get(dom) and not d.standard:
+                    d.standard = EDU_STANDARDS[dom]
+                    d.save(update_fields=["standard"])
                 for j, (name, kind, unit, direction, targets) in enumerate(skills):
                     sk, created = Skill.objects.get_or_create(domain=d, name=name, defaults={
                         "order": j, "kind": kind, "unit": unit, "direction": direction, "targets_hint": "\n".join(targets)})
