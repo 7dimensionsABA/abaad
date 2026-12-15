@@ -1933,7 +1933,7 @@ class GoalUnitsTests(Base):
         self.assertEqual([c.n_goals for c in r.context["children"] if c.pk == self.kid.pk], [4])
         r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
         self.assertContains(r, "إجمالي الأهداف (شاملة الفرعية)")
-        self.assertEqual(r.context["units"]["total"], 7)
+        self.assertEqual(r.context["gunits"]["total"], 7)
 
     def test_master_goal_masters_its_targets(self):
         g = self.make()

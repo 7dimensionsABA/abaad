@@ -224,12 +224,12 @@ def _skills_ctx(child):
         bank.append({"d": d, "skills": [{"id": s.pk, "name": s.name, "kind": s.kind, "unit": s.unit, "direction": s.direction,
                                          "targets": s.targets_hint} for s in d.skills.all()]})
     disc_used = sorted({x["g"].discipline for x in goals})
-    units = S.goal_units([x["g"] for x in goals])
+    gunits = S.goal_units([x["g"] for x in goals])
     return {"goals": goals, "iep": child.ieps.filter(is_active=True).first(), "iep_form": IEPForm(),
             "unknown_skills": unknown_skills, "phases": PHASES, "sessions": sessions, "goal_kinds": GOAL_KINDS,
             "chaining": CHAINING, "disciplines": DISCIPLINES, "units": UNITS, "directions": DIRECTIONS,
             "assist_levels": ASSIST_LEVELS, "speech_levels": SPEECH_LEVELS, "bank": bank,
-            "disc_used": [(k, l) for k, l in DISCIPLINES if k in disc_used], "units": units}
+            "disc_used": [(k, l) for k, l in DISCIPLINES if k in disc_used], "gunits": gunits}
 
 
 @require_POST
