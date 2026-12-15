@@ -147,12 +147,19 @@ def assessment_edit(request, pk, aid=None):
         messages.success(request, "تم حفظ التقييم. الفئات المكتملة تظهر في جدول «تقييم الطفل» والمهارات التي لا يعرفها جاهزة لتحويلها لأهداف.")
         return redirect(f"/children/{child.pk}/?tab=assessment")
     current = {i.skill_id: i.status for i in a.items.all()} if a else {}
+    months = child.age_months
     rows = []
     for d in domains:
-        skills = [(s, current.get(s.id, "na")) for s in d.skills.all()]
-        done = sum(1 for _, st in skills if st != "na")
-        rows.append({"domain": d, "skills": skills, "done": done})
-    return render(request, "core/assessment_form.html", {"child": child, "a": a, "rows": rows, "nav": "children"})
+        # داخل كل مجال: من الفئة العمرية الأصغر للأكبر، والمهارات بلا عمر نمائي في الآخر
+        ordered = sorted(d.skills.all(), key=lambda s: (s.age_min_months is None, s.age_min_months or 0, s.order, s.id))
+        skills = [(s, current.get(s.id, "na"), s.below_age(months)) for s in ordered]
+        done = sum(1 for _, st, _ in skills if st != "na")
+        below = [x for x in skills if x[2]]
+        below_todo = sum(1 for _, st, _ in below if st == "na")
+        rows.append({"domain": d, "skills": skills, "done": done, "below": len(below), "below_todo": below_todo})
+    return render(request, "core/assessment_form.html", {"child": child, "a": a, "rows": rows, "nav": "children",
+                                                         "months": months,
+                                                         "below_todo": sum(r["below_todo"] for r in rows)})
 
 
 # ---------------------------------------------------------------- المهارات
@@ -165,6 +172,10 @@ def _skills_ctx(child):
     if latest:
         have = set(child.goals.values_list("skill_id", flat=True))
         unknown_skills = [i.skill for i in latest.items.filter(status="unknown").select_related("skill") if i.skill_id not in have]
+        months = child.age_months
+        for sk in unknown_skills:
+            sk.below = sk.below_age(months)
+        unknown_skills.sort(key=lambda sk: (sk.age_min_months is None, sk.age_min_months or 0))
     sessions = (child.sessions.select_related("therapist").annotate(n_blocks=Count("trials"))
                 .filter(n_blocks__gt=0)[:15])
     return {"goals": goals, "iep": child.ieps.filter(is_active=True).first(), "iep_form": IEPForm(),

@@ -2,6 +2,7 @@
 from django.core.management.base import BaseCommand
 
 from core.models import Skill, SkillDomain
+from core.skill_ages import SKILL_AGES
 
 BANK = {
     'التواصل الاستقبالي': [
@@ -304,5 +305,10 @@ class Command(BaseCommand):
         for i, (dom, skills) in enumerate(BANK.items()):
             d, _ = SkillDomain.objects.get_or_create(center=None, name=dom, defaults={"order": i})
             for j, s in enumerate(skills):
-                Skill.objects.get_or_create(domain=d, name=s, defaults={"order": j})
-        self.stdout.write(self.style.SUCCESS("تم إنشاء بنك المهارات"))
+                sk, _ = Skill.objects.get_or_create(domain=d, name=s, defaults={"order": j})
+                age = SKILL_AGES.get(s)
+                # الفئة العمرية تُضبط مرة واحدة، ولا تُستبدل إذا عدّلها مدير المنصة
+                if age and sk.age_min_months is None and sk.age_max_months is None:
+                    sk.age_min_months, sk.age_max_months = age
+                    sk.save(update_fields=["age_min_months", "age_max_months"])
+        self.stdout.write(self.style.SUCCESS("تم تحديث بنك المهارات والفئات العمرية"))

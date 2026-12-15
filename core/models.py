@@ -140,6 +140,13 @@ class Child(models.Model):
         t = date.today()
         return t.year - self.birth_date.year - ((t.month, t.day) < (self.birth_date.month, self.birth_date.day))
 
+    @property
+    def age_months(self):
+        if not self.birth_date:
+            return None
+        t = date.today()
+        return (t.year - self.birth_date.year) * 12 + t.month - self.birth_date.month - (t.day < self.birth_date.day)
+
 
 class SkillDomain(models.Model):
     center = models.ForeignKey(Center, null=True, blank=True, on_delete=models.CASCADE, verbose_name="المركز (فارغ = عام لكل المراكز)")
@@ -159,6 +166,23 @@ class Skill(models.Model):
     domain = models.ForeignKey(SkillDomain, on_delete=models.CASCADE, related_name="skills", verbose_name="المجال")
     name = models.CharField("المهارة", max_length=300)
     order = models.PositiveIntegerField("الترتيب", default=0)
+    age_min_months = models.PositiveSmallIntegerField("العمر النمائي من (شهر)", null=True, blank=True)
+    age_max_months = models.PositiveSmallIntegerField("العمر النمائي إلى (شهر)", null=True, blank=True)
+
+    @property
+    def age_label(self):
+        """الفئة العمرية المقترحة: بالأشهر حتى سنتين، وبالسنوات بعدها."""
+        lo, hi = self.age_min_months, self.age_max_months
+        if lo is None or hi is None:
+            return ""
+        if hi <= 24:
+            return f"{lo}–{hi} شهراً"
+        f = lambda m: f"{m // 12}" if m % 12 == 0 else f"{m / 12:.1f}".rstrip("0").rstrip(".")
+        return f"{f(lo)}–{f(hi)} سنوات" if lo >= 12 else f"{lo} شهراً–{f(hi)} سنوات"
+
+    def below_age(self, months):
+        """المهارة لفئة عمرية أقل من عمر الطفل: يجب تقييمها للتحقق من اكتمال الأساس النمائي."""
+        return months is not None and self.age_max_months is not None and self.age_max_months <= months
 
     class Meta:
         verbose_name = "مهارة"

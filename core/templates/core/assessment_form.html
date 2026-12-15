@@ -4,12 +4,17 @@
 <form method="post">{% csrf_token %}
 <div class="card row"><label style="margin:0">تاريخ التقييم</label><input type="date" name="date" value="{% if a %}{{ a.date|date:'Y-m-d' }}{% else %}{% now 'Y-m-d' %}{% endif %}" style="max-width:200px" {% if a %}disabled{% endif %}>
 <span class="mut">قيّم ما تريد من الفئات واحفظ؛ يمكنك العودة لإكمال الباقي لاحقاً.</span></div>
+<div class="card" style="border-inline-start:4px solid #b7791f">
+<b>قاعدة التقييم النمائي:</b> ابدأ بتقييم مهارات الفئات العمرية <b>الأقل من عمر المستفيد</b> للتحقق من اكتمال الأساس النمائي قبل مهارات عمره. أي مهارة غير مكتسبة من فئة عمرية أقل تشير إلى فجوة نمائية تُعالج أولاً، وتُبنى عليها مهارات العمر الحالي.
+<div class="mut" style="margin-top:6px">{% if months is not None %}عمر {{ child.name }}: <b>{{ child.age }} سنة ({{ months }} شهراً)</b>. المهارات المعلّمة «أقل من عمره» يجب تقييمها كلها.{% if below_todo %} <span class="tag warn">بقي {{ below_todo }} مهارة أقل من عمره لم تُقيَّم</span>{% else %} <span class="tag ok">قُيّمت كل مهارات الفئات الأقل من عمره</span>{% endif %}{% else %}<span class="tag warn">أضف تاريخ ميلاد الطفل ليُحدَّد تلقائياً ما يجب تقييمه من الفئات الأقل من عمره.</span>{% endif %}</div>
+<div class="help" style="margin-top:6px">الفئات العمرية إرشادية (العمر الذي يبلغ فيه 75% من الأطفال المهارة) وفق CDC/AAP 2022 وASHA 2023 وإطار Head Start، وليست أداة تشخيص.</div>
+</div>
 {% for r in rows %}
 <details class="assess-d" {% if forloop.first %}open{% endif %}>
-<summary><span>{{ r.domain.name }}</span><span class="tag {% if r.done == r.skills|length and r.done %}ok{% elif r.done %}warn{% endif %}">{{ r.done }} / {{ r.skills|length }}</span></summary>
+<summary><span>{{ r.domain.name }}{% if r.below_todo %} <span class="tag warn">{{ r.below_todo }} أقل من عمره لم تُقيَّم</span>{% endif %}</span><span class="tag {% if r.done == r.skills|length and r.done %}ok{% elif r.done %}warn{% endif %}">{{ r.done }} / {{ r.skills|length }}</span></summary>
 <div class="row" style="padding:0 14px 8px"><button type="button" class="btn sm" onclick="setAll(this,'known')">الكل يعرف</button><button type="button" class="btn sm" onclick="setAll(this,'unknown')">الكل لا يعرف</button></div>
-{% for s,st in r.skills %}
-<div class="sk"><div>{{ s.name }}</div>
+{% for s,st,below in r.skills %}
+<div class="sk"{% if below and st == 'na' %} style="background:#fdf6e7"{% endif %}><div>{{ s.name }}<div class="mut" style="font-size:12px;margin-top:2px">{% if s.age_label %}<span class="tag">{{ s.age_label }}</span>{% else %}<span class="tag">حسب الحاجة</span>{% endif %}{% if below %} <span class="tag warn">أقل من عمره</span>{% endif %}</div></div>
 <div class="seg">
 <label class="k"><input type="radio" name="s{{ s.id }}" value="known" {% if st == 'known' %}checked{% endif %}><span>يعرف</span></label>
 <label class="u"><input type="radio" name="s{{ s.id }}" value="unknown" {% if st == 'unknown' %}checked{% endif %}><span>لا يعرف</span></label>
