@@ -8,12 +8,12 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from . import mailer
 from . import invites as I
 from . import permissions as P
 from .access import audit, requires
@@ -56,7 +56,7 @@ def issue(request, inv, via):
     sent_now, failed = False, False
     if via == "email" and inv.email and settings.EMAIL_HOST:
         try:
-            send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, [inv.email])
+            mailer.send(subject, text, inv.email, button="إنشاء حسابي", center=inv.center.name)
             sent_now = True
         except Exception:  # noqa: BLE001 — نعرض الرابط بدل الفشل
             logging.getLogger("core").exception("email send failed")
