@@ -1198,3 +1198,189 @@ class ResponsiveLayoutTests(Base):
         self.assertContains(r, 'id="navback"')
         self.assertContains(r, "wrapTables")
         self.assertContains(r, "viewport-fit=cover")
+
+
+class ChildTransferTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import date as _d
+        from .models import Assessment, BehaviorPlan, Diagnosis, IEP, Session
+        self.kid.birth_date = _d(2020, 5, 1)
+        self.kid.guardian_phone = "0551112222"
+        self.kid.save()
+        self.iep = IEP.objects.create(child=self.kid)
+        self.goal = Goal.objects.create(child=self.kid, iep=self.iep, title="يطلب بالإشارة")
+        s = Session.objects.create(child=self.kid, therapist=self.th)
+        TrialRecord.objects.create(session=s, goal=self.goal, phase="training", correct=3, incorrect=1)
+        BehaviorPlan.objects.create(child=self.kid, behavior="ضرب", status="approved")
+        Diagnosis.objects.create(child=self.kid, name="asd")
+        self.new_admin = self.other  # مدير المركز 2
+
+    def _request(self):
+        self.client.force_login(self.new_admin)
+        r = self.client.post("/children/transfers/", {"phone": "966551112222", "birth_date": "2020-05-01"})
+        from .models import ChildTransfer
+        tr = ChildTransfer.objects.get(from_child=self.kid)
+        self.assertRedirects(r, f"/children/transfers/{tr.pk}/send/")
+        r = self.client.post(f"/children/transfers/{tr.pk}/send/", {"via": "link"})
+        import re
+        token = re.search(r"/transfer/([^/\"']+)/", r.content.decode()).group(1)
+        self.client.logout()
+        return tr, token
+
+    def test_no_match_reveals_nothing(self):
+        self.client.force_login(self.new_admin)
+        r = self.client.post("/children/transfers/", {"phone": "0551112222", "birth_date": "2019-01-01"}, follow=True)
+        self.assertContains(r, "لم نجد ملفاً مطابقاً")
+        from .models import ChildTransfer
+        self.assertFalse(ChildTransfer.objects.exists())
+
+    def test_same_center_cannot_request(self):
+        self.client.force_login(User.objects.create_user("adm1", password=PW, role="center_admin", center=self.c1))
+        r = self.client.post("/children/transfers/", {"phone": "0551112222", "birth_date": "2020-05-01"}, follow=True)
+        self.assertContains(r, "لم نجد ملفاً مطابقاً")
+
+    def test_accept_copies_chosen_sections_and_archives_old(self):
+        tr, token = self._request()
+        r = self.client.post(f"/transfer/{token}/", {"digits": "2222", "consent": "1", "decision": "accept",
+                                                    "sections": ["history", "goals", "sessions", "behavior"]})
+        self.assertContains(r, "تم نقل الملف")
+        tr.refresh_from_db()
+        new = tr.new_child
+        self.assertEqual(new.center, self.c2)
+        self.assertEqual(new.goals.count(), self.kid.goals.count())
+        self.assertEqual(TrialRecord.objects.filter(goal__child=new).count(), TrialRecord.objects.filter(goal__child=self.kid).count())
+        self.assertTrue(new.goals.filter(title="يطلب بالإشارة").exists())
+        self.assertEqual(new.diagnoses.count(), 1)
+        self.assertEqual(new.behavior_plans.get().status, "draft")
+        self.assertEqual(new.assessments.count(), 0)  # لم يُختر
+        self.assertIn(self.parent, new.parents.all())
+        self.kid.refresh_from_db()
+        self.assertFalse(self.kid.is_active)
+        self.assertEqual(self.kid.transferred_to, self.c2)
+        self.assertTrue(self.kid.goals.filter(title="يطلب بالإشارة").exists())  # الأصل باقٍ
+        self.parent.refresh_from_db()
+        self.assertEqual(self.parent.center, self.c2)
+        # المركز القديم: قراءة فقط
+        self.client.force_login(self.sup)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)
+        r = self.client.post(f"/children/{self.kid.pk}/edit/", {"name": "x"})
+        self.assertEqual(r.status_code, 404)
+        # الرابط لا يُستخدم مرتين
+        self.client.logout()
+        self.assertIn(self.client.get(f"/transfer/{token}/").status_code, (404, 410))
+
+    def test_wrong_digits_then_lock(self):
+        tr, token = self._request()
+        for _ in range(5):
+            self.client.post(f"/transfer/{token}/", {"digits": "0000", "consent": "1", "decision": "accept"})
+        tr.refresh_from_db()
+        self.assertEqual(tr.status, "locked")
+        self.kid.refresh_from_db()
+        self.assertTrue(self.kid.is_active)
+
+    def test_decline(self):
+        tr, token = self._request()
+        r = self.client.post(f"/transfer/{token}/", {"digits": "2222", "decision": "decline"})
+        self.assertContains(r, "رُفض الطلب")
+        tr.refresh_from_db()
+        self.assertEqual(tr.status, "declined")
+        self.assertIsNone(tr.new_child)
+
+    def test_other_center_cannot_see_requests(self):
+        tr, _ = self._request()
+        self.client.force_login(self.sup)  # من المركز القديم
+        self.assertEqual(self.client.get(f"/children/transfers/{tr.pk}/send/").status_code, 404)
+
+
+class ChildShareTests(ChildTransferTests):
+    """المشاركة: ملف واحد يعمل عليه مركزان، يبدؤها المركز أو ولي الأمر برمز المركز."""
+
+    def _share_via_link(self):
+        self.client.force_login(self.new_admin)
+        self.client.post("/children/transfers/", {"phone": "0551112222", "birth_date": "2020-05-01", "mode": "share"})
+        from .models import ChildTransfer
+        tr = ChildTransfer.objects.get(from_child=self.kid, mode="share")
+        r = self.client.post(f"/children/transfers/{tr.pk}/send/", {"via": "link"})
+        import re
+        token = re.search(r"/transfer/([^/\"']+)/", r.content.decode()).group(1)
+        self.client.logout()
+        r = self.client.post(f"/transfer/{token}/", {"digits": "2222", "consent": "1", "decision": "accept"})
+        self.assertContains(r, "تمت المشاركة")
+        return tr
+
+    def test_center_share_gives_partner_same_file(self):
+        self._share_via_link()
+        from .models import ChildShare
+        self.assertTrue(ChildShare.objects.filter(child=self.kid, center=self.c2, is_active=True).exists())
+        self.kid.refresh_from_db()
+        self.assertTrue(self.kid.is_active)
+        self.assertEqual(self.kid.center, self.c1)  # يبقى في مركزه
+        self.client.force_login(self.new_admin)
+        r = self.client.get("/children/")
+        self.assertContains(r, "مشترك من")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)
+        # الشريك يسجل على نفس الملف
+        r = self.client.post(f"/children/{self.kid.pk}/share/therapists/", {"therapists": [self.new_admin.pk]})
+        self.assertIn(self.new_admin, self.kid.therapists.all())
+        # لكن لا يعدّل البيانات الأساسية
+        self.assertEqual(self.client.post(f"/children/{self.kid.pk}/edit/", {"name": "x"}).status_code, 403)
+        # تعديل المركز الأصلي لا يحذف أخصائيي الشريك
+        self.client.force_login(User.objects.create_user("adm1", password=PW, role="center_admin", center=self.c1))
+        self.client.post(f"/children/{self.kid.pk}/edit/", {"name": "طفل", "therapists": [self.th.pk], "is_active": "on"})
+        self.assertIn(self.new_admin, self.kid.therapists.all())
+
+    def test_partner_ends_share(self):
+        self._share_via_link()
+        self.client.force_login(self.new_admin)
+        self.client.post(f"/children/{self.kid.pk}/share/end/")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 404)
+
+    def test_parent_shares_with_code_and_center_accepts(self):
+        from . import transfer as T
+        from .models import ChildTransfer
+        code = T.center_code(self.c2)
+        self.client.force_login(self.parent)
+        r = self.client.post(f"/parent/child/{self.kid.pk}/move/", {"code": code.lower(), "mode": "share", "consent": "1"})
+        self.assertEqual(r.status_code, 302)
+        tr = ChildTransfer.objects.get(from_child=self.kid, by_parent=True)
+        self.assertEqual(tr.status, "awaiting")
+        self.client.force_login(self.new_admin)
+        self.assertContains(self.client.get("/children/transfers/"), "بانتظار قبولكم")
+        self.client.post(f"/children/transfers/{tr.pk}/decide/", {"decision": "accept"})
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)
+        # ولي الأمر يوقف المشاركة
+        sh = self.kid.shares.get()
+        self.client.force_login(self.parent)
+        self.client.post(f"/parent/child/{self.kid.pk}/share/{sh.pk}/end/")
+        self.client.force_login(self.new_admin)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 404)
+
+    def test_parent_transfer_with_code(self):
+        from . import transfer as T
+        from .models import ChildTransfer
+        code = T.center_code(self.c2)
+        self.client.force_login(self.parent)
+        self.client.post(f"/parent/child/{self.kid.pk}/move/", {"code": code, "mode": "transfer", "consent": "1", "sections": ["goals"]})
+        tr = ChildTransfer.objects.get(from_child=self.kid, by_parent=True)
+        self.client.force_login(self.new_admin)
+        r = self.client.post(f"/children/transfers/{tr.pk}/decide/", {"decision": "accept"})
+        tr.refresh_from_db()
+        self.assertEqual(tr.status, "accepted")
+        self.assertEqual(tr.new_child.center, self.c2)
+        self.assertTrue(tr.new_child.goals.exists())
+        self.assertFalse(tr.new_child.diagnoses.exists())
+
+    def test_wrong_code_and_other_parent(self):
+        self.client.force_login(self.parent)
+        r = self.client.post(f"/parent/child/{self.kid.pk}/move/", {"code": "AB-ZZZZZ", "mode": "share", "consent": "1"})
+        self.assertContains(r, "رمز المركز غير صحيح", status_code=400)
+        other = User.objects.create_user("par2", password=PW, role="parent", center=self.c1)
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid.pk}/move/").status_code, 404)
+
+    def test_shared_child_counts_in_partner_limit(self):
+        from .access import active_children_count
+        before = active_children_count(self.c2)
+        self._share_via_link()
+        self.assertEqual(active_children_count(self.c2), before + 1)

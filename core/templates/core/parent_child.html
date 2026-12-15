@@ -1,6 +1,6 @@
 {% extends "core/base.html" %}{% load abaad %}{% block title %}{{ child.name }}{% endblock %}
 {% block content %}
-<div class="row sb"><h1>تقدم {{ child.name }}</h1><a class="btn" href="{% url 'parent_home' %}">رجوع</a></div>
+<div class="row sb"><h1>تقدم {{ child.name }}</h1><div class="row"><a class="btn" href="{% url 'parent_move' child.pk %}">نقل أو مشاركة مع مركز آخر</a><a class="btn" href="{% url 'parent_home' %}">رجوع</a></div></div>
 <div class="card"><h2>الأهداف</h2>
 {% for x in goals %}<div class="goal"><div class="row sb"><div class="gt">{{ x.g.title }}</div><span class="tag {% if x.g.status == 'mastered' %}ok{% else %}p{% endif %}">{% if x.g.status == 'mastered' %}تم الإتقان{% else %}قيد التدريب{% endif %}</span></div>
 {% if x.chart.values and charts_on %}<div class="chartbox"><canvas data-goal="{{ x.chart|tojson }}"></canvas></div>{% endif %}</div>{% empty %}<p class="mut">لا توجد أهداف بعد.</p>{% endfor %}</div>

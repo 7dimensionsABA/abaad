@@ -1,0 +1,32 @@
+{% extends "core/base.html" %}{% block title %}نقل أو مشاركة ملف {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>ملف {{ child.name }} مع المراكز</h1><a class="btn" href="{% url 'parent_child' child.pk %}">رجوع</a></div>
+<div class="card"><h2>المراكز التي تعمل على الملف</h2>
+  <p><b>{{ child.center.name }}</b> <span class="tag p">المركز الأصلي</span></p>
+  {% for sh in shares %}<div class="row sb" style="border-top:1px solid #eef2f5;padding:8px 0"><div><b>{{ sh.center.name }}</b> <span class="tag">مشترك منذ {{ sh.created_at|date:"Y-m-d" }}</span></div>
+    <form method="post" action="{% url 'parent_share_end' child.pk sh.pk %}" onsubmit="return confirm('إيقاف مشاركة الملف مع {{ sh.center.name }}؟')">{% csrf_token %}<button class="btn sm danger">إيقاف المشاركة</button></form></div>{% endfor %}
+  {% for t in pending %}<div class="row sb" style="border-top:1px solid #eef2f5;padding:8px 0"><div>طلب {{ t.get_mode_display }} مع <b>{{ t.to_center.name }}</b> <span class="tag warn">بانتظار قبول المركز</span></div>
+    <form method="post" action="{% url 'parent_request_cancel' child.pk t.pk %}">{% csrf_token %}<button class="btn sm">إلغاء الطلب</button></form></div>{% endfor %}
+</div>
+<div class="card" style="max-width:760px">
+  <h2>إرسال طلب لمركز آخر</h2>
+  {% if errors %}<ul class="msgs">{% for e in errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" id="mv">{% csrf_token %}
+    <p><label for="cd">رمز المركز</label><input id="cd" name="code" dir="ltr" placeholder="AB-XXXXX" required autocomplete="off" value="{{ request.POST.code }}"><span class="helptext">اطلبه من المركز الجديد؛ يجده في صفحة «استقبال أو مشاركة طفل».</span></p>
+    <p><label>ماذا تريد؟</label>
+      <label style="font-weight:500"><input type="radio" name="mode" value="share" {% if mode != 'transfer' %}checked{% endif %}> <b>مشاركة</b> — يبقى الطفل في {{ child.center.name }}، ويعمل المركز الجديد معهم على نفس الملف.</label>
+      <label style="font-weight:500"><input type="radio" name="mode" value="transfer" {% if mode == 'transfer' %}checked{% endif %}> <b>نقل</b> — ينتقل الملف للمركز الجديد، ويبقى عند {{ child.center.name }} أرشيفاً للقراءة فقط.</label></p>
+    <div id="secs" {% if mode != 'transfer' %}hidden{% endif %}><label>ما الذي يُنقل؟</label>
+      <ul style="list-style:none;padding:0;margin:4px 0 12px">{% for k,l in sections %}<li style="margin-bottom:6px"><label style="display:flex;gap:8px;font-weight:500"><input type="checkbox" name="sections" value="{{ k }}" {% if k in chosen %}checked{% endif %} style="width:auto"> {{ l }}</label></li>{% endfor %}</ul></div>
+    <div class="card" style="background:#f6f8f9;font-size:14px;margin:10px 0" id="cs">{% if mode == 'transfer' %}{{ consent }}{% else %}{{ share_consent }}{% endif %}</div>
+    <p><label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" name="consent" value="1" style="width:auto;margin-top:4px"> أوافق كما هو موضح أعلاه</label></p>
+    <button class="btn pri">إرسال الطلب</button>
+  </form>
+  <p class="help" style="margin-top:10px">يظهر الطفل عند المركز الجديد بعد قبولهم الطلب.</p>
+</div>
+{% endblock %}
+{% block js %}<script>
+(function(){var f=document.getElementById('mv'),s=document.getElementById('secs'),c=document.getElementById('cs');
+f.addEventListener('change',function(e){if(e.target.name!=='mode')return;var tr=e.target.value==='transfer';s.hidden=!tr;c.textContent=tr?c.dataset.t:c.dataset.s;});
+c.dataset.t="{{ consent|escapejs }}";c.dataset.s="{{ share_consent|escapejs }}";})();
+</script>{% endblock %}

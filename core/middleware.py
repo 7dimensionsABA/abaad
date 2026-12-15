@@ -29,7 +29,7 @@ class CenterMiddleware:
         return self.get_response(request)
 
 
-TWO_FACTOR_EXEMPT = ("/login", "/logout", "/2fa/", "/static/", "/favicon", "/invite/")
+TWO_FACTOR_EXEMPT = ("/login", "/logout", "/2fa/", "/static/", "/favicon", "/invite/", "/transfer/")
 
 
 def two_factor_required(user):

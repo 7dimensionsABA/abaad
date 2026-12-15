@@ -2,6 +2,7 @@
 from functools import wraps
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from . import permissions as P
@@ -59,14 +60,23 @@ def platform_required(view):
 
 
 def visible_children(request):
-    qs = Child.objects.filter(center=request.center)
+    # أطفال المركز + الأطفال المشتركون معه بموافقة ولي الأمر (ملف واحد يعمل عليه المركزان)
+    shared = Q(shares__center=request.center, shares__is_active=True)
+    qs = Child.objects.filter(Q(center=request.center) | shared)
+    if request.method == "POST":  # ملف نُقل لمركز آخر: أرشيف للقراءة فقط
+        qs = qs.filter(transferred_at__isnull=True)
     if not P.can(request, "children_view_all"):
         qs = qs.filter(therapists=request.user)
     # الفروع: من ارتبط حسابه بفرع يرى أطفال فرعه فقط (مدير المركز يرى الكل)
     u = request.user
     if getattr(u, "branch_id", None) and u.role != "center_admin" and not u.is_platform and P.has_feature(request.center, "multi_branch"):
-        qs = qs.filter(branch_id=u.branch_id)
-    return qs
+        qs = qs.filter(Q(branch_id=u.branch_id) | shared)
+    return qs.distinct()
+
+
+def active_children_count(center):
+    """للحد في الباقة: أطفال المركز النشطون + المشتركون معه."""
+    return Child.objects.filter(Q(center=center, is_active=True) | Q(shares__center=center, shares__is_active=True, is_active=True)).distinct().count()
 
 
 def get_child(request, pk):
