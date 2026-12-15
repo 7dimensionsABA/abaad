@@ -86,7 +86,7 @@ class CenterSettingsForm(forms.ModelForm):
 
     class Meta:
         model = Center
-        fields = ["name", "city", "phones", "rights_text"]
+        fields = ["name", "city", "phones", "phone2", "website", "rights_text"]
 
     def clean_logo_file(self):
         f = self.cleaned_data.get("logo_file")
@@ -117,7 +117,7 @@ class CenterSettingsForm(forms.ModelForm):
 class CenterAdminForm(forms.ModelForm):
     class Meta:
         model = Center
-        fields = ["name", "city", "phones", "rights_text", "plan", "max_children", "max_staff", "subscription_ends", "is_active"]
+        fields = ["name", "city", "phones", "phone2", "website", "rights_text", "plan", "max_children", "max_staff", "subscription_ends", "is_active"]
         widgets = {"subscription_ends": DATE}
 
 
