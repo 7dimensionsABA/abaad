@@ -18,6 +18,12 @@
   <div class="row" style="justify-content:center"><button type="button" class="btn" onclick="LV.undo()">↶ تراجع</button><button type="button" class="btn" onclick="LV.next()">البرنامج التالي ←</button></div>
   <p class="help" id="phint" style="text-align:center;margin-top:10px"></p>
 </div>
+<div class="card"><h3>ملخص الجلسة</h3><table class="t" id="sum"></table>
+<div class="grid g2" style="margin-top:10px"><p><label>المكان</label><select id="loc"><option value="center">المركز</option><option value="home">المنزل</option><option value="school">المدرسة</option><option value="online">عن بعد</option></select></p></div>
+<p><label>ملاحظات الجلسة</label><textarea id="notes"></textarea></p>
+<button type="button" class="btn pri" style="width:100%;justify-content:center;padding:14px" onclick="LV.save()">{% if sess %}حفظ التعديلات على الجلسة{% else %}حفظ الجلسة{% endif %}</button>
+<p class="help" style="margin-top:8px">إذا انقطع الإنترنت تُحفظ الجلسة على الجهاز وتُرسل تلقائياً عند عودة الاتصال.</p></div>
+{% endif %}
 {% if feat.session_tools %}<div class="card" id="tools">
   <div class="row sb"><h3 style="margin:0">أدوات الجلسة</h3><div class="phase" id="tool-tabs" style="margin:0"><button type="button" data-t="token" class="on">لوحة التعزيز الرمزي</button><button type="button" data-t="ft">أولاً / ثم</button></div></div>
   <div data-tool="token" style="margin-top:10px">
@@ -33,12 +39,6 @@
     <div class="row" style="justify-content:center;margin-top:8px"><button type="button" class="btn pri" onclick="TOOLS.ftDone()">✓ انتهى «أولاً»</button><button type="button" class="btn" onclick="TOOLS.ftReset()">إعادة</button><button type="button" class="btn" onclick="TOOLS.full('ft-board')">⛶ ملء الشاشة</button></div>
   </div>
 </div>{% endif %}
-<div class="card"><h3>ملخص الجلسة</h3><table class="t" id="sum"></table>
-<div class="grid g2" style="margin-top:10px"><p><label>المكان</label><select id="loc"><option value="center">المركز</option><option value="home">المنزل</option><option value="school">المدرسة</option><option value="online">عن بعد</option></select></p></div>
-<p><label>ملاحظات الجلسة</label><textarea id="notes"></textarea></p>
-<button type="button" class="btn pri" style="width:100%;justify-content:center;padding:14px" onclick="LV.save()">{% if sess %}حفظ التعديلات على الجلسة{% else %}حفظ الجلسة{% endif %}</button>
-<p class="help" style="margin-top:8px">إذا انقطع الإنترنت تُحفظ الجلسة على الجهاز وتُرسل تلقائياً عند عودة الاتصال.</p></div>
-{% endif %}
 </div>
 {{ goals|json_script:"goals-data" }}{{ session_data|json_script:"session-data" }}
 {% endblock %}
