@@ -5,7 +5,7 @@ a{color:var(--p);text-decoration:none}
 h1,h2,h3{margin:0 0 10px;line-height:1.35}
 h1{font-size:22px}h2{font-size:18px}h3{font-size:16px}
 .layout{display:flex;min-height:100vh}
-.side{width:230px;background:#123c36;color:#cfe5e0;padding:18px 12px;position:sticky;top:0;height:100vh;flex-shrink:0;display:flex;flex-direction:column}
+.side{width:230px;background:#123c36;color:#cfe5e0;padding:18px 12px;position:sticky;top:0;height:100vh;height:100dvh;flex-shrink:0;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin}
 .side .brand{font-size:21px;font-weight:800;color:#fff;margin:0 8px 4px}
 .side .cname{font-size:13px;color:#9cc7be;margin:0 8px 18px}
 .side a{display:block;color:#cfe5e0;padding:9px 12px;border-radius:10px;margin-bottom:2px;font-weight:600}
@@ -53,7 +53,8 @@ form ul{list-style:none;padding:0;margin:0}
 .picker{display:flex;gap:10px;align-items:center;background:#fff;border:2px solid var(--p);border-radius:var(--r);padding:10px 14px;margin-bottom:14px;flex-wrap:wrap}
 .picker select{max-width:320px}
 .picker .nm{font-size:19px;font-weight:800}
-.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:16px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
 .tabs a{padding:10px 14px;font-weight:700;color:var(--mut);border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap}
 .tabs a.on{color:var(--p);border-color:var(--p)}
 .sec{font-weight:800;background:var(--p2);border-radius:8px;padding:6px 12px;margin:18px 0 10px}
@@ -94,10 +95,14 @@ details summary{cursor:pointer;font-weight:700}
 .print-only{display:none}
 @media(max-width:900px){
   .layout{display:block}
-  .side{position:fixed;inset:0 auto 0 0;right:0;width:260px;height:100vh;z-index:50;transform:translateX(110%);transition:.2s}
-  .side.open{transform:none}
-  .top{display:flex;justify-content:space-between;align-items:center;background:#123c36;color:#fff;padding:10px 14px;position:sticky;top:0;z-index:40}
-  .top b{font-size:18px}.top button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:8px;padding:4px 10px;font:inherit}
+  .side{position:fixed;inset:0 0 0 auto;width:min(280px,84vw);height:100vh;height:100dvh;z-index:60;transform:translateX(110%);transition:transform .2s;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+  .side.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.25)}
+  .navback{display:block;position:fixed;inset:0;background:rgba(10,25,22,.45);z-index:55;opacity:0;pointer-events:none;transition:opacity .2s}
+  .navback.open{opacity:1;pointer-events:auto}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#123c36;color:#fff;padding:8px 14px;padding-top:calc(8px + env(safe-area-inset-top));position:sticky;top:0;z-index:40}
+  .top b{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top .cn{font-size:13px;color:#9cc7be;font-weight:600;margin-inline-start:8px}
+  .top button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:10px;min-height:40px;padding:4px 12px;font:inherit;font-weight:700;display:inline-flex;align-items:center;gap:6px;cursor:pointer;flex-shrink:0}
   .main{padding:14px}
   .g2,.g3,.g4{grid-template-columns:1fr 1fr}
 }
@@ -216,3 +221,63 @@ details summary{cursor:pointer;font-weight:700}
 .citem{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 @media(max-width:700px){.citem{grid-template-columns:1fr}}
 .probeform{display:flex;gap:6px;flex-wrap:wrap;align-items:end}.probeform input,.probeform select{width:auto;min-width:70px}
+
+/* ================= التجاوب مع الجوال والأجهزة اللوحية والشاشات الكبيرة ================= */
+.navback{display:none}
+img,video{max-width:100%;height:auto}
+.main{overflow-wrap:break-word}
+.main table,.main .btn,.main .tag,.main .chip{overflow-wrap:normal}
+@media(min-width:1700px){.main{max-width:1500px}}
+/* الجداول: تمرير أفقي داخل الإطار بدل أن تتسع الصفحة كلها */
+.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;
+  background:linear-gradient(to left,#fff 30%,rgba(255,255,255,0)) right/24px 100% no-repeat local,
+             linear-gradient(to right,#fff 30%,rgba(255,255,255,0)) left/24px 100% no-repeat local,
+             radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.14),transparent) right/10px 100% no-repeat scroll,
+             radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.14),transparent) left/10px 100% no-repeat scroll}
+.tscroll>table{margin:0}
+.toast{max-width:calc(100% - 24px);text-align:center;bottom:calc(20px + env(safe-area-inset-bottom))}
+@media(max-width:900px){
+  .tscroll.wide>table{min-width:600px}
+  .tscroll.wide.xl>table{min-width:760px}
+}
+@media(max-width:560px){
+  html,body{font-size:15px}
+  h1{font-size:19px}h2{font-size:17px}
+  .main{padding:12px 10px calc(70px + env(safe-area-inset-bottom))}
+  .card{padding:12px;border-radius:12px;margin-bottom:12px}
+  .grid{gap:10px}
+  .g4,.g5{grid-template-columns:1fr 1fr}
+  .kpi{padding:10px}.kpi b{font-size:22px}
+  .btn{white-space:normal;text-align:center;justify-content:center}
+  .row{gap:8px}
+  .picker{padding:10px}.picker select{max-width:100%}
+  .picker .nm{font-size:17px}
+  .assess-d .sk{grid-template-columns:1fr}
+  .seg{flex-wrap:wrap}
+  .t th,.t td{padding:8px 6px}
+  .login{margin:24px 12px;padding:20px}
+  .chartbox{height:200px}.chartbox.lg{height:240px}
+  .counter{font-size:52px}
+  .bigbtns{gap:10px}
+  .famrec{flex-wrap:wrap}
+  .probeform input,.probeform select{width:100%}
+}
+@media(max-width:380px){.g2,.g3,.g4,.g5{grid-template-columns:1fr}.bigbtns button{font-size:34px;min-height:90px}}
+/* شاشات اللمس: أهداف ضغط لا تقل عن 40 بكسل تقريباً */
+@media(pointer:coarse){
+  .btn{min-height:42px}.btn.sm{min-height:36px;padding:6px 12px}
+  .chip{min-height:38px;padding:7px 14px}
+  .tabs a{padding:12px 14px}
+  .side a{padding:11px 12px}
+  .seg label{padding:8px 12px}
+  input[type=checkbox],input[type=radio]{width:20px;height:20px;vertical-align:middle}
+}
+/* منع تكبير iOS التلقائي عند الكتابة في الحقول */
+@media(max-width:900px) and (pointer:coarse){input,select,textarea{font-size:16px!important}}
+/* الجوال بالعرض: أزرار التسجيل أقصر حتى تظهر كلها */
+@media(max-height:520px) and (orientation:landscape){
+  .bigbtns{grid-template-columns:repeat(4,1fr)}
+  .bigbtns button{min-height:76px;font-size:30px}
+  .side{padding-top:10px}
+}
+@media print{.tscroll{overflow:visible;background:none}.tscroll.wide>table{min-width:0}.navback{display:none!important}}

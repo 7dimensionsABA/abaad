@@ -1188,3 +1188,13 @@ class PasswordResetTests(Base):
         self.client.force_login(self.th)
         r = self.client.get("/password-reset/")
         self.assertRedirects(r, "/password/", fetch_redirect_response=False)
+
+
+class ResponsiveLayoutTests(Base):
+    def test_base_has_mobile_nav_and_table_wrapper(self):
+        self.client.force_login(self.th)
+        r = self.client.get("/children/")
+        self.assertContains(r, 'id="navbtn"')
+        self.assertContains(r, 'id="navback"')
+        self.assertContains(r, "wrapTables")
+        self.assertContains(r, "viewport-fit=cover")
