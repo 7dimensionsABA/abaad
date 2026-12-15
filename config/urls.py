@@ -13,6 +13,7 @@ from core import views_team as vteam
 from core import views_bulk as vbulk
 from core import views_password as vpw
 from core import views_transfer as vt
+from core import views_initial as vir
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -79,6 +80,11 @@ urlpatterns = [
     path("children/<int:pk>/bip/<int:plan_id>/print/", v.bip_print, name="bip_print"),
     path("children/<int:pk>/report/", v.report_edit, name="report"),
     path("children/<int:pk>/report/print/", v.report_print, name="report_print"),
+    path("children/<int:pk>/initial-report/new/", vir.initial_new, name="initial_new"),
+    path("children/<int:pk>/initial-report/<int:rid>/", vir.initial_edit, name="initial_report"),
+    path("children/<int:pk>/initial-report/<int:rid>/print/", vir.initial_print, name="initial_print"),
+    path("children/<int:pk>/initial-report/<int:rid>/delete/", vir.initial_delete, name="initial_delete"),
+    path("parent/child/<int:pk>/initial-report/<int:rid>/", vir.parent_initial, name="parent_initial"),
     path("children/<int:pk>/progress/print/", v.progress_print, name="progress_print"),
     path("children/<int:pk>/export.xlsx", v.export_xlsx, name="export"),
     path("children/<int:pk>/family-report/", v.family_report, name="family_report"),

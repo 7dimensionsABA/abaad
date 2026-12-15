@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}{% block title %}{{ rep.title }} — {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>{{ rep.title }} — {{ child.name }}</h1><div class="row"><a class="btn" target="_blank" href="{% url 'initial_print' child.pk rep.pk %}">معاينة / طباعة</a><a class="btn" href="{% url 'child' child.pk %}?tab=reports">رجوع</a></div></div>
+<p>{% if rep.status == 'approved' %}<span class="tag ok">معتمد — {{ rep.approved_by.name }} · {{ rep.approved_at|date:"Y-m-d" }}</span>{% else %}<span class="tag warn">مسودة</span>{% endif %} <span class="mut">البيانات محدّثة حتى {{ d.generated }}</span></p>
+<div class="card"><h2>الخدمات وساعاتها الأسبوعية</h2>
+<p class="help">يُبنى من «السجل النمائي والخدمات» في ملف الطفل. لكل خدمة: عدد الجلسات أسبوعياً ومدتها أو الساعات الأسبوعية، وتاريخ البدء والانتهاء.</p>
+{% include "core/_dose_timeline.html" %}{% if not d.services.rows %}<p class="mut">لا توجد خدمات مسجلة. <a href="{% url 'child' child.pk %}?tab=history">أضفها من تبويب السجل والخدمات</a> ثم اضغط «تحديث البيانات».</p>{% endif %}
+</div>
+<form method="post" class="card">{% csrf_token %}
+  <p><label>عنوان التقرير</label><input name="title" value="{{ rep.title }}" maxlength="150"></p>
+  {% for k, label, text in fields %}<p><label for="s-{{ k }}">{{ label }}</label><textarea id="s-{{ k }}" name="{{ k }}" rows="{% if k == 'recommendations' %}9{% else %}5{% endif %}">{{ text }}</textarea></p>{% endfor %}
+  <div class="row">
+    <button class="btn pri" name="action" value="save">حفظ</button>
+    {% if approver %}<button class="btn ok" name="action" value="approve">حفظ واعتماد</button>{% endif %}
+    <button class="btn" name="action" value="refresh" formnovalidate title="يحدّث الجداول والخط الزمني فقط">تحديث البيانات</button>
+    <button class="btn" name="action" value="regenerate" onclick="return confirm('إعادة صياغة كل الفقرات من البيانات الحالية؟ ستُستبدل تعديلاتك.')">إعادة الصياغة من البيانات</button>
+  </div>
+  <p class="help">«تحديث البيانات» يحدّث الجداول والخط الزمني ويبقي نصك. «إعادة الصياغة» تستبدل كل الفقرات. أي حفظ لتقرير معتمد يعيده مسودة حتى يُعتمد من جديد.</p>
+</form>
+<form method="post" action="{% url 'initial_delete' child.pk rep.pk %}" onsubmit="return confirm('حذف هذا التقرير؟')">{% csrf_token %}<button class="btn sm danger">حذف التقرير</button></form>
+{% endblock %}

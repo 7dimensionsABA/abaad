@@ -121,6 +121,7 @@ def child_detail(request, pk):
         ctx["plans"] = child.behavior_plans.all()
     elif tab == "reports":
         ctx["reports"] = child.monthly_reports.all()
+        ctx["initial_reports"] = child.initial_reports.select_related("approved_by")
         ctx["this_month"] = timezone.localdate().strftime("%Y-%m")
     elif tab == "ioa":
         ctx.update(_ioa_ctx(request, child))
@@ -1120,11 +1121,13 @@ def parent_child(request, pk):
         return render(request, "core/upgrade.html", {"feature": P.FEATURES["parent_portal"], "parent": True}, status=402)
     goals = [{"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g)} for g in child.goals.exclude(status="paused")]
     reports = child.monthly_reports.filter(status="approved")
+    initial_reports = child.initial_reports.filter(status="approved")
     notes = child.child_notes.filter(visible_to_parent=True)
     week = timezone.localdate() - timedelta(days=6)
     fam_goals = [{"fg": fg, "week": fg.practices.filter(date__gte=week).count(), "recent": list(fg.practices.all()[:3])}
                  for fg in child.family_goals.filter(is_active=True)] if P.has_feature(child.center, "parent_portal") else []
     return render(request, "core/parent_child.html", {"child": child, "goals": goals, "reports": reports, "notes": notes,
+                                                      "initial_reports": initial_reports,
                                                       "fam_goals": fam_goals,
                                                       "charts_on": P.has_feature(child.center, "charts"),
                                                       "family_on": P.has_feature(child.center, "family_report")})

@@ -1,0 +1,24 @@
+{% extends "core/print_base.html" %}{% block title %}{{ rep.title }} — {{ child.name }}{% endblock %}
+{% block h %}<h1>{{ rep.title }}</h1><div class="mut">{{ child.name }}{% if d.child.age %} · العمر {{ d.child.age }}{% endif %}{% if d.child.birth %} · الميلاد {{ d.child.birth }}{% endif %}</div>{% endblock %}
+{% block body %}
+<style>
+.dose{margin:6px 0 10px}.dose-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 12px}.dose-kpis div{border:1px solid #d5dde5;border-radius:10px;padding:8px;text-align:center}
+.dose-kpis b{display:block;font-size:20px;color:#1f7a6d}.dose-kpis span{font-size:11px;color:#5b6b7a}
+.tl{border:1px solid #d5dde5;border-radius:10px;padding:10px 10px 6px;margin-bottom:10px}
+.tl-axis{position:relative;height:18px;margin-right:120px;border-bottom:1px solid #d5dde5;font-size:11px;color:#5b6b7a}.tl-axis span{position:absolute;bottom:2px;transform:translateX(50%)}.tl-axis .now{transform:none}
+.tl-row{display:flex;align-items:center;gap:8px;margin:6px 0}.tl-name{width:112px;font-size:12px;font-weight:600;line-height:1.3}.tl-name small{display:block;font-weight:400;color:#5b6b7a}
+.tl-track{position:relative;flex:1;height:22px;background:repeating-linear-gradient(90deg,#f6f8f9 0 1px,transparent 1px 10%)}
+.tl-bar{position:absolute;top:0;height:22px;border-radius:6px;font-size:10.5px;color:#fff;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.l0{background:#b8c4c9}.l1{background:#9fd3c7}.l2{background:#4fb39f}.l3{background:#1f7a6d}.l4{background:#0f4f46}.tl-bar.cur{border-left:4px dashed #f59e0b}
+.tl-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:#5b6b7a;margin-top:6px}.tl-legend i{display:inline-block;width:12px;height:10px;border-radius:3px;margin-left:4px;vertical-align:middle;-webkit-print-color-adjust:exact;print-color-adjust:exact}.cur-i{border-left:3px dashed #f59e0b;background:#eee}
+.dose-t tr.sub td{font-size:12px;color:#5b6b7a;background:#fafcfc}
+.sec p{margin:4px 0;white-space:pre-line}
+.dom{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px}.dom .n{width:150px}.dom .bar{flex:1;height:10px;background:#eef2f5;border-radius:6px;overflow:hidden}.dom .bar i{display:block;height:100%;background:#1f7a6d;-webkit-print-color-adjust:exact;print-color-adjust:exact}.dom .p{width:42px;text-align:left}
+</style>
+{% if d.diagnoses %}<p class="mut">التشخيصات: {% for x in d.diagnoses %}{{ x.name }}{% if x.level %} ({{ x.level }}){% endif %}{% if x.date %} — {{ x.date }}{% endif %}{% if not forloop.last %}، {% endif %}{% endfor %}</p>{% endif %}
+{% for label, text in secs %}<div class="sec"><h2>{{ label }}</h2>
+  {% if forloop.counter == 2 %}{% include "core/_dose_timeline.html" %}{% endif %}
+  {% if forloop.counter == 3 and d.assessment %}{% for r in d.assessment.rows %}<div class="dom"><span class="n">{{ r.domain }}</span><span class="bar"><i style="width:{{ r.pct }}%"></i></span><span class="p">{{ r.pct }}%</span></div>{% endfor %}{% endif %}
+  <p>{{ text }}</p></div>{% endfor %}
+{% if rep.status == 'approved' %}<div class="ap">معتمد من {{ rep.approved_by.name }} بتاريخ {{ rep.approved_at|date:"Y-m-d" }}</div>{% else %}<p class="mut" style="margin-top:14px">مسودة غير معتمدة</p>{% endif %}
+{% endblock %}
