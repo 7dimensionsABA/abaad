@@ -17,7 +17,7 @@ from . import mailer
 from . import invites as I
 from . import permissions as P
 from .access import audit, requires
-from .models import AuditLog, Branch, StaffInvite, User
+from .models import AuditLog, Branch, Child, StaffInvite, User
 from .services import notify
 
 USERNAME_RE = re.compile(r"^[\w.@+-]{3,150}$")
@@ -108,7 +108,10 @@ def staff_invite_create(request):
         messages.error(request, f"وصلت لحد الحسابات في باقتك ({P.limit_staff(c)})، والدعوات المعلّقة تُحسب ضمنه. "
                                 "ألغِ دعوة أو أوقف حساباً، أو رقِّ الباقة.")
         return redirect("staff")
-    inv = StaffInvite.objects.create(center=c, name=name, email=email, phone=phone, role=role, branch=branch, created_by=request.user)
+    inv = StaffInvite.objects.create(center=c, name=name, email=email, phone=phone, role=role, branch=branch, created_by=request.user,
+                                     all_children=request.POST.get("scope") == "all")
+    if role == "therapist" and not inv.all_children:
+        inv.children.set(Child.objects.filter(center=c, is_active=True, pk__in=request.POST.getlist("children")))
     audit(request, "staff_invite_create", name, inv.get_role_display())
     via = "email" if email else "whatsapp"
     if request.POST.get("via") in ("email", "whatsapp", "link"):
@@ -202,7 +205,10 @@ def staff_invite_accept(request, token):
             u = User(username=username, role=inv.role, center=inv.center, branch=inv.branch, email=inv.email,
                      phone=inv.phone, display_name=inv.name)
             u.set_password(p1)
+            u.all_children = inv.all_children and inv.role == "therapist"
             u.save()
+            for ch in inv.children.filter(is_active=True, center=inv.center):
+                ch.therapists.add(u)
             inv.status, inv.accepted_at, inv.user, inv.token_hash = "accepted", timezone.now(), u, ""
             inv.save(update_fields=["status", "accepted_at", "user", "token_hash"])
             AuditLog.objects.create(center=inv.center, user=u, action="staff_invite_accept", target=inv.name[:200],

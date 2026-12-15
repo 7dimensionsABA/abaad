@@ -93,6 +93,8 @@ class User(AbstractUser):
                                help_text="فارغ = كل الفروع")
     discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, blank=True,
                                   help_text="يحدد التخصص الافتراضي لأهدافه وبنك المهارات الذي يظهر له أولاً")
+    all_children = models.BooleanField("يرى كل أطفال المركز", default=False,
+                                       help_text="للأخصائي: بدونها يرى الأطفال المسندين إليه فقط. المشرف والمدير يريان الكل دائماً.")
 
     class Meta:
         verbose_name = "مستخدم"
@@ -556,6 +558,9 @@ class StaffInvite(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # نطاق الأطفال للأخصائي: كل أطفال المركز، أو أطفال محددون يُسند إليهم عند قبول الدعوة
+    all_children = models.BooleanField(default=False)
+    children = models.ManyToManyField("Child", blank=True, related_name="+")
 
     class Meta:
         ordering = ["-created_at"]

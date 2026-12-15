@@ -1962,6 +1962,42 @@ class GoalUnitsTests(Base):
         self.assertGreaterEqual(Skill.objects.filter(domain__center=None).exclude(targets_hint="").count(), 150)
 
 
+class InviteChildrenScopeTests(StaffInviteTests):
+    def _accept(self, link, username):
+        path = link.split("testserver")[-1]
+        self.client.logout()
+        self.client.post(path, {"username": username, "password1": PW, "password2": PW})
+        return User.objects.get(username=username)
+
+    def test_specific_children_assigned_on_accept(self):
+        other = Child.objects.create(center=self.c1, name="طفل ثالث")
+        _, link = self.invite(scope="some", children=[self.kid.pk, self.kid2.pk])  # kid2 من مركز آخر يُتجاهل
+        u = self._accept(link, "sara1")
+        self.assertFalse(u.all_children)
+        self.assertIn(u, self.kid.therapists.all())
+        self.assertNotIn(u, self.kid2.therapists.all())
+        self.client.force_login(u)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)
+        self.assertEqual(self.client.get(f"/children/{other.pk}/").status_code, 404)
+
+    def test_all_children_scope(self):
+        other = Child.objects.create(center=self.c1, name="طفل ثالث")
+        _, link = self.invite(scope="all")
+        u = self._accept(link, "sara2")
+        self.assertTrue(u.all_children)
+        self.client.force_login(u)
+        self.assertEqual(self.client.get(f"/children/{other.pk}/").status_code, 200)
+        self.assertEqual(self.client.get(f"/children/{self.kid2.pk}/").status_code, 404)  # لا يتجاوز مركزه
+
+    def test_admin_edits_assignment_later(self):
+        self.login("adm")
+        other = Child.objects.create(center=self.c1, name="طفل ثالث")
+        r = self.client.post(f"/staff/{self.th.pk}/", {"username": "th", "display_name": "أخصائي", "email": "", "phone": "",
+                                                     "role": "therapist", "discipline": "", "is_active": "on",
+                                                     "children": [other.pk]})
+        self.assertIn(r.status_code, (302,))
+        self.assertIn(self.th, other.therapists.all())
+        self.assertNotIn(self.th, self.kid.therapists.all())
 class BrandedEmailTests(TestCase):
     def test_arabic_email_is_rtl_html_with_button(self):
         from django.core import mail
