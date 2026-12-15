@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% block title %}دعوة {{ inv.name }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:640px;margin:auto">
+<h1 style="margin-top:0">دعوة {{ inv.name }}</h1>
+<p class="mut">للانضمام بصفة {{ inv.get_role_display }}{% if inv.branch %} في فرع {{ inv.branch.name }}{% endif %} · الرابط صالح 72 ساعة ولمرة واحدة، وأي رابط أُرسل سابقاً لهذه الدعوة أصبح غير صالح.</p>
+{% if sent_now %}<p class="tag ok" style="display:inline-block">✓ أُرسلت الدعوة إلى {{ inv.email }}</p>{% endif %}
+<div class="row" style="margin:14px 0">
+{% if wa %}<a class="btn pri" id="go-wa" href="{{ wa }}" target="_blank" rel="noopener">فتح واتساب وإرسال الرسالة</a>{% endif %}
+{% if mail and not sent_now %}<a class="btn pri" id="go-mail" href="{{ mail }}">فتح البريد وإرسال الرسالة</a>{% endif %}
+</div>
+<label>رابط الدعوة</label>
+<div class="row"><input id="lnk" value="{{ link }}" readonly dir="ltr" style="flex:1"><button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('lnk').value).then(function(){toast('✓ نُسخ الرابط')})">نسخ</button></div>
+<p class="help" style="margin-top:10px">الأخصائي يفتح الرابط{% if inv.phone %}، ويكتب آخر 4 أرقام من جواله للتحقق{% endif %}، ثم يختار اسم المستخدم وكلمة المرور.{% if inv.role == 'supervisor' %} المشرف يُطلب منه تفعيل التحقق الثنائي عند أول دخول.{% endif %} يصلك إشعار عند انضمامه.</p>
+<p><a class="btn" href="{% url 'staff' %}">رجوع للفريق</a></p>
+</div>
+{% endblock %}
+{% block js %}<script>
+(function(){var v='{{ via }}';var a=document.getElementById(v==='whatsapp'?'go-wa':(v==='email'?'go-mail':''));if(a){if(v==='whatsapp')window.open(a.href,'_blank','noopener');else location.href=a.href;}})();
+</script>{% endblock %}

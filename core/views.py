@@ -1,6 +1,7 @@
 import json
 from datetime import date, datetime, timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -18,7 +19,7 @@ from .access import active_children_count, audit, get_child, platform_required, 
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (CHAINING, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
-                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES)
+                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite)
 
 TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
@@ -961,9 +962,15 @@ def _staff_count(center):
 
 @requires("staff_manage")
 def staff_list(request):
+    from .views_team import seats_left
     users = User.objects.filter(center=request.center).order_by("role", "display_name")
-    return render(request, "core/staff.html", {"users": users, "nav": "staff", "staff_count": _staff_count(request.center),
-                                               "staff_limit": P.limit_staff(request.center)})
+    invites = [i for i in request.center.staff_invites.select_related("branch", "created_by")
+               if i.status == "pending" or (i.accepted_at and i.accepted_at >= timezone.now() - timezone.timedelta(days=14))]
+    return render(request, "core/staff.html", {
+        "users": users, "nav": "staff", "staff_count": _staff_count(request.center), "staff_limit": P.limit_staff(request.center),
+        "invites": invites, "can_invite": P.has_feature(request.center, "team"), "seats_left": seats_left(request.center),
+        "branches": Branch.objects.filter(center=request.center) if P.has_feature(request.center, "multi_branch") else [],
+        "smtp_on": bool(settings.EMAIL_HOST), "invite_roles": StaffInvite.ROLES})
 
 
 @requires("staff_manage")

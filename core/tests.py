@@ -1536,3 +1536,104 @@ class SessionNoteTests(Base):
         self.login("th")
         r = self.client.get(f"/children/{self.kid.pk}/sessions/{s.pk}/note/")
         self.assertNotContains(r, "صحيح مستقل 6", status_code=r.status_code)
+
+
+class StaffInviteTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+
+    def invite(self, **kw):
+        data = {"name": "سارة", "email": "sara@example.com", "role": "therapist", "via": "link"}
+        data.update(kw)
+        self.login("adm")
+        r = self.client.post("/staff/invites/", data)
+        self.assertEqual(r.status_code, 200)
+        from .models import StaffInvite
+        return StaffInvite.objects.latest("id"), r.context["link"]
+
+    def test_invite_and_accept_creates_staff_account(self):
+        from .models import Notification
+        inv, link = self.invite()
+        path = link.split("testserver")[-1]
+        self.client.logout()
+        self.assertContains(self.client.get(path), "سارة")
+        r = self.client.post(path, {"username": "sara1", "password1": PW, "password2": PW})
+        self.assertRedirects(r, "/", fetch_redirect_response=False)
+        u = User.objects.get(username="sara1")
+        self.assertEqual((u.role, u.center_id, u.email, u.display_name), ("therapist", self.c1.pk, "sara@example.com", "سارة"))
+        inv.refresh_from_db()
+        self.assertEqual((inv.status, inv.user_id, inv.token_hash), ("accepted", u.pk, ""))
+        self.assertTrue(Notification.objects.filter(user=self.admin, text__contains="سارة").exists())
+        self.client.logout()
+        self.assertEqual(self.client.get(path).status_code, 404)  # الرابط لمرة واحدة
+
+    def test_phone_digits_required_and_lock(self):
+        inv, link = self.invite(email="", phone="0551234567", via="whatsapp")
+        path = link.split("testserver")[-1]
+        self.client.logout()
+        r = self.client.post(path, {"digits": "0000", "username": "x_user", "password1": PW, "password2": PW})
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(User.objects.filter(username="x_user").exists())
+        for _ in range(4):
+            self.client.post(path, {"digits": "0000", "username": "x_user", "password1": PW, "password2": PW})
+        inv.refresh_from_db()
+        self.assertEqual(inv.status, "revoked")
+        inv2, link2 = self.invite(email="", phone="0551234567", via="whatsapp")
+        self.client.logout()
+        self.client.post(link2.split("testserver")[-1], {"digits": "4567", "username": "x_user", "password1": PW, "password2": PW})
+        self.assertEqual(User.objects.get(username="x_user").phone, "966551234567")
+
+    def test_resend_invalidates_old_link(self):
+        inv, link = self.invite()
+        r = self.client.post(f"/staff/invites/{inv.pk}/send/", {"via": "link"})
+        new = r.context["link"]
+        self.assertNotEqual(link, new)
+        self.client.logout()
+        self.assertEqual(self.client.get(link.split("testserver")[-1]).status_code, 404)
+        self.assertEqual(self.client.get(new.split("testserver")[-1]).status_code, 200)
+
+    def test_revoke(self):
+        inv, link = self.invite()
+        self.client.post(f"/staff/invites/{inv.pk}/revoke/")
+        self.client.logout()
+        self.assertEqual(self.client.get(link.split("testserver")[-1]).status_code, 410)
+
+    def test_duplicate_username_and_weak_password(self):
+        inv, link = self.invite()
+        path = link.split("testserver")[-1]
+        self.client.logout()
+        r = self.client.post(path, {"username": "th", "password1": PW, "password2": PW})
+        self.assertContains(r, "مستخدم من قبل", status_code=400)
+        r = self.client.post(path, {"username": "newone", "password1": "123", "password2": "123"})
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(User.objects.filter(username="newone").exists())
+
+    def test_seat_limit_counts_pending_invites(self):
+        self.c1.max_staff = User.objects.filter(center=self.c1, is_active=True).exclude(role="parent").count() + 1
+        self.c1.save()
+        self.invite()
+        self.login("adm")
+        r = self.client.post("/staff/invites/", {"name": "علي", "email": "ali@example.com", "role": "therapist", "via": "link"})
+        self.assertRedirects(r, "/staff/", fetch_redirect_response=False)
+        from .models import StaffInvite
+        self.assertFalse(StaffInvite.objects.filter(email="ali@example.com").exists())
+
+    def test_therapist_cannot_invite_and_other_center_cannot_touch(self):
+        self.login("th")
+        self.assertEqual(self.client.post("/staff/invites/", {"name": "x", "email": "x@example.com"}).status_code, 403)
+        inv, _ = self.invite()
+        self.login("other")
+        self.assertEqual(self.client.post(f"/staff/invites/{inv.pk}/revoke/").status_code, 404)
+
+    def test_logged_in_user_sees_logout_notice(self):
+        inv, link = self.invite()
+        self.login("th")
+        r = self.client.get(link.split("testserver")[-1])
+        self.assertContains(r, "سجّل الخروج أولاً")
+
+    def test_staff_page_lists_invites(self):
+        self.invite()
+        r = self.client.get("/staff/")
+        self.assertContains(r, "sara@example.com")
+        self.assertContains(r, "دعوة أخصائي أو مشرف")
