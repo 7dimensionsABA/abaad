@@ -655,3 +655,45 @@ class SkillAgeTests(Base):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "أقل من عمره")
         self.assertGreater(r.context["below_todo"], 0)
+
+
+class PreferenceTests(Base):
+    def test_paired_preference_scoring_and_save(self):
+        items = [{"name": "فقاعات", "icon": "🫧"}, {"name": "سيارة", "icon": "🚗"}, {"name": "كتاب", "icon": "📚"}]
+        trials = [[0, 1, 0], [2, 0, 0], [1, 2, 1]]
+        r = S.preference_results(items, trials)
+        self.assertEqual([(x["name"], x["pct"]) for x in r["rows"]], [("فقاعات", 100), ("سيارة", 50), ("كتاب", 0)])
+        self.assertEqual(r["rows"][0]["level"], "عالٍ")
+        self.login("th")
+        url = f"/api/children/{self.kid.pk}/preferences/"
+        res = self.client.post(url, json.dumps({"items": items, "trials": trials + [[0, 0, 0], [5, 1, 1]]}), content_type="application/json")
+        self.assertEqual(res.json()["top"], "فقاعات")
+        a = self.kid.preference_assessments.get()
+        self.assertEqual(len(a.trials), 3)  # المحاولات غير الصالحة تُستبعد
+        page = self.client.get(f"/children/{self.kid.pk}/?tab=prefs")
+        self.assertContains(page, "data-pref")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/preferences/new/").status_code, 200)
+
+    def test_preferences_need_assessment_feature(self):
+        self.c1.plan = "free"
+        self.c1.save()
+        self.login("th")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/preferences/new/").status_code, 402)
+
+    def test_monthly_preference_reminder_and_photos(self):
+        from datetime import timedelta
+        from .models import PreferenceAssessment
+        self.assertIn("لم يُجرَ", S.preference_due(self.kid))
+        a = PreferenceAssessment.objects.create(child=self.kid, items=[{"name": "أ"}, {"name": "ب"}], trials=[[0, 1, 0]])
+        self.assertIsNone(S.preference_due(self.kid))
+        a.date = timezone.localdate() - timedelta(days=31)
+        a.save()
+        self.assertIn("31", S.preference_due(self.kid))
+        self.login("sup")
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/"), "يحتاج تقييماً جديداً")
+        img = "data:image/jpeg;base64," + "A" * 100
+        self.client.post(f"/api/children/{self.kid.pk}/preferences/", json.dumps(
+            {"items": [{"name": "أ", "img": img}, {"name": "ب", "img": "javascript:x"}], "trials": [[0, 1, 1]]}), content_type="application/json")
+        b = self.kid.preference_assessments.order_by("-id").first()
+        self.assertEqual((b.items[0]["img"], b.items[1]["img"]), (img, ""))
+        self.assertIsNone(S.preference_due(self.kid))

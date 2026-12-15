@@ -484,3 +484,17 @@ class ParentConsent(models.Model):
 
     class Meta:
         ordering = ["-accepted_at"]
+
+
+class PreferenceAssessment(models.Model):
+    """تقييم التفضيلات بالعرض الزوجي (Paired Stimulus): كل عنصر يُعرض مع كل عنصر آخر، ونسبة الاختيار تحدد الترتيب."""
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="preference_assessments")
+    date = models.DateField("التاريخ", default=date.today)
+    items = models.JSONField("العناصر", default=list, help_text='[{"name": "فقاعات", "img": "data:image/jpeg;base64,..."}]')
+    trials = models.JSONField("المحاولات", default=list, help_text="[[رقم العنصر الأيمن, رقم العنصر الأيسر, رقم المختار أو null]]")
+    notes = models.TextField("ملاحظات", blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]

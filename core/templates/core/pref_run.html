@@ -1,0 +1,62 @@
+{% extends "core/base.html" %}{% block title %}تقييم التفضيلات — {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><div><h1 style="margin:0">تقييم التفضيلات بالعرض الزوجي</h1><div class="mut">{{ child.name }}</div></div><a class="btn" href="{% url 'child' child.pk %}?tab=prefs">رجوع</a></div>
+<div class="card" id="setup">
+  <h3>1. المثيرات (من 2 إلى 12)</h3>
+  <p class="help">اكتب اسم كل مثير (لعبة، طعام، نشاط). يمكنك إضافة صورة حقيقية له من الجهاز أو الكاميرا، فتظهر الصورة للطفل مع الاسم. بدون صورة يظهر الاسم بخط كبير.</p>
+  <div id="items"></div>
+  <div class="row" style="margin-top:8px"><button type="button" class="btn sm" onclick="PR.addRow()">+ مثير</button></div>
+  <input type="file" id="pfile" accept="image/*" style="display:none">
+  <p style="margin-top:12px"><label style="font-weight:500"><input type="checkbox" id="twice"> عرض كل زوج مرتين مع تبديل المكان (أدق، وعدد محاولات أكبر)</label></p>
+  <p class="mut" id="count"></p>
+  <button type="button" class="btn pri big" onclick="PR.start()">ابدأ التقييم</button>
+</div>
+<div class="card" id="run" style="display:none">
+  <div class="row sb"><b id="prog"></b><button type="button" class="btn sm" onclick="PR.undo()">↶ تراجع</button></div>
+  <p class="help" style="text-align:center">قدّم العنصرين للطفل وقل «اختر». اضغط على ما اختاره الطفل.</p>
+  <div class="pairs"><button type="button" class="pcard" id="pR" onclick="PR.pick(0)"></button><button type="button" class="pcard" id="pL" onclick="PR.pick(1)"></button></div>
+  <div class="row" style="justify-content:center;margin-top:10px"><button type="button" class="btn big" onclick="PR.pick(null)">لم يختر / رفض</button></div>
+</div>
+<div class="card" id="done" style="display:none">
+  <h3>انتهى التقييم</h3>
+  <div class="chartbox" style="height:260px"><canvas id="pref-chart"></canvas></div>
+  <p style="margin-top:10px"><label>ملاحظات</label><input id="notes"></p>
+  <div class="row"><button type="button" class="btn pri big" onclick="PR.save()">حفظ</button><button type="button" class="btn big" onclick="PR.undo()">↶ رجوع لآخر محاولة</button></div>
+</div>
+{{ last_items|json_script:"last-items" }}
+{% endblock %}
+{% block js %}<script>
+var PR=(function(){
+  var items=JSON.parse(document.getElementById('last-items').textContent||'[]').map(function(i){return{name:i.name||'',img:i.img||''}});
+  if(!items.length)items=[{name:'',img:''},{name:'',img:''},{name:'',img:''},{name:'',img:''}];
+  var focus=0,trials=[],pairs=[],cur=0,chart=null;
+  var $=function(i){return document.getElementById(i)};
+  function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function valid(){return items.filter(function(i){return i.name.trim()})}
+  function count(){var n=valid().length,t=n*(n-1)/2*($('twice').checked?2:1);$('count').textContent=n>=2?('عدد المحاولات: '+t):'أضف عنصرين على الأقل';}
+  function rows(){$('items').innerHTML=items.map(function(it,i){return '<div class="row prow" data-i="'+i+'"><button type="button" class="picon" data-ph="'+i+'" aria-label="صورة">'+(it.img?'<img src="'+it.img+'" alt="">':'📷')+'</button><input value="'+esc(it.name)+'" placeholder="اسم المثير '+(i+1)+'" data-i="'+i+'" maxlength="60">'+(it.img?'<button type="button" class="btn sm" data-rm="'+i+'">إزالة الصورة</button>':'')+'<button type="button" class="btn sm danger" data-del="'+i+'">✕</button></div>';}).join('');
+    document.querySelectorAll('#items input').forEach(function(x){x.oninput=function(){items[+x.dataset.i].name=x.value;count();};});
+    document.querySelectorAll('#items [data-ph]').forEach(function(b){b.onclick=function(){focus=+b.dataset.ph;$('pfile').click();};});
+    document.querySelectorAll('#items [data-rm]').forEach(function(b){b.onclick=function(){items[+b.dataset.rm].img='';rows();};});
+    document.querySelectorAll('#items [data-del]').forEach(function(b){b.onclick=function(){items.splice(+b.dataset.del,1);if(focus>=items.length)focus=items.length-1;rows();};});
+    count();}
+  $('pfile').onchange=function(){var f=this.files[0];this.value='';if(!f||!items[focus])return;var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var m=320,sc=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);items[focus].img=cv.toDataURL('image/jpeg',0.75);rows();};im.src=r.result;};r.readAsDataURL(f);};
+  $('twice').onchange=count;rows();
+  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}
+  function show(){if(cur>=pairs.length){$('run').style.display='none';$('done').style.display='';result();return;}
+    $('run').style.display='';$('done').style.display='none';var p=pairs[cur],V=valid();$('prog').textContent='المحاولة '+(cur+1)+' من '+pairs.length;
+    [['pR',p[0]],['pL',p[1]]].forEach(function(x){var it=V[x[1]];$(x[0]).innerHTML=(it.img?'<img class="pimg" src="'+it.img+'" alt="">':'')+'<span class="pn'+(it.img?'':' big')+'">'+esc(it.name)+'</span>';});}
+  function result(){var V=valid(),sh=V.map(function(){return 0}),ch=V.map(function(){return 0});trials.forEach(function(t){sh[t[0]]++;sh[t[1]]++;if(t[2]!==null)ch[t[2]]++;});
+    var r=V.map(function(v,i){return{l:v.name,p:sh[i]?Math.round(ch[i]*100/sh[i]):0}}).sort(function(a,b){return b.p-a.p});
+    if(chart)chart.destroy();chart=AbaadCharts.pref($('pref-chart'),{labels:r.map(function(x){return x.l}),values:r.map(function(x){return x.p})});}
+  return {
+    addRow:function(){if(items.length>=12){toast('الحد 12 مثيراً',false);return;}items.push({name:'',img:''});rows();},
+    start:function(){var V=valid();if(V.length<2){toast('أضف عنصرين على الأقل',false);return;}items=V;pairs=[];
+      for(var i=0;i<V.length;i++)for(var j=i+1;j<V.length;j++){var p=Math.random()<0.5?[i,j]:[j,i];pairs.push(p);if($('twice').checked)pairs.push([p[1],p[0]]);}
+      shuffle(pairs);trials=[];cur=0;$('setup').style.display='none';show();},
+    pick:function(s){var p=pairs[cur];trials.push([p[0],p[1],s===null?null:p[s]]);if(navigator.vibrate)navigator.vibrate(25);cur++;show();},
+    undo:function(){if(!trials.length)return;trials.pop();cur--;show();},
+    save:function(){postJSON('{% url "pref_save" child.pk %}',{items:valid(),trials:trials,notes:$('notes').value}).then(function(j){if(j.ok){toast('✓ حُفظ التقييم — الأعلى تفضيلاً: '+j.top);setTimeout(function(){location='{% url "child" child.pk %}?tab=prefs';},900);}else toast(j.error||'تعذر الحفظ',false);});}
+  };
+})();
+</script>{% endblock %}
