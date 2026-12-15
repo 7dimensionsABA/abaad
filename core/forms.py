@@ -191,14 +191,14 @@ class DevelopmentalHistoryForm(forms.ModelForm):
 class DiagnosisForm(forms.ModelForm):
     class Meta:
         model = Diagnosis
-        exclude = ["child", "created_by"]
+        exclude = ["child", "created_by", "source"]
         widgets = {"date": DATE, "notes": forms.Textarea(attrs={"rows": 2})}
 
 
 class ServiceRecordForm(forms.ModelForm):
     class Meta:
         model = ServiceRecord
-        exclude = ["child", "created_by"]
+        exclude = ["child", "created_by", "source"]
         widgets = {"start_date": DATE, "end_date": DATE, "outcome": forms.Textarea(attrs={"rows": 2})}
 
     def clean(self):

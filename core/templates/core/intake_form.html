@@ -1,0 +1,50 @@
+{% extends "core/base.html" %}{% block title %}استمارة {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>استمارة {{ child.name }}</h1><a class="btn" href="{% url 'parent_child' child.pk %}">رجوع</a></div>
+{% if welcome %}<div class="card" style="border-color:#bfe3da;background:#f3fbf8"><b>أهلاً بكم في أبعاد!</b> تم تفعيل حسابكم. هذه الخطوة الأخيرة: أخبرونا عن {{ child.name }} في دقائق. يمكنكم تخطي أي سؤال، أو حفظ الاستمارة وإكمالها لاحقاً.</div>{% endif %}
+<p class="mut">ما تكتبونه يصل لفريق {{ child.center.name }}، ويراجعه قبل إضافته لملف طفلكم.</p>
+<form method="post" id="intake">{% csrf_token %}
+<div class="card"><h2>1. عن {{ child.name }}</h2>
+  <p><label>الجنس</label><span class="seg"><label><input type="radio" name="gender" value="m" {% if d.gender == 'm' %}checked{% endif %}><span>ذكر</span></label><label><input type="radio" name="gender" value="f" {% if d.gender == 'f' %}checked{% endif %}><span>أنثى</span></label></span></p>
+  <p><label for="school">المدرسة أو الروضة (إن وجدت)</label><input id="school" name="school" maxlength="200" value="{{ d.school }}"></p>
+  <p><label>يعيش مع</label><span class="seg">{% for k,l in lives %}<label><input type="radio" name="lives_with" value="{{ k }}" {% if d.lives_with == k %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</span>
+    <input name="lives_with_other" placeholder="مثلاً: الجدة" maxlength="100" value="{{ d.lives_with_other }}" style="margin-top:6px;max-width:300px"></p>
+</div>
+<div class="card"><h2>2. التشخيص</h2><p class="help">اختاروا ما شُخّص به الطفل، وتاريخه إن تذكرونه.</p>
+  {% for k,l,x in dx %}<div class="row" style="align-items:center;margin-bottom:6px"><label style="flex:1;font-weight:500"><input type="checkbox" name="dx" value="{{ k }}" {% if x %}checked{% endif %} style="width:auto"> {{ l }}</label>
+    {% if k == 'other' %}<input name="dx_other_other" placeholder="اكتب التشخيص" value="{{ x.other|default:'' }}" style="max-width:200px">{% endif %}
+    <input type="date" name="dx_date_{{ k }}" value="{{ x.date|default:'' }}" style="max-width:170px" title="تاريخ التشخيص"></div>{% endfor %}
+</div>
+<div class="card"><h2>3. الخدمات السابقة والحالية</h2><p class="help">جلسات تخاطب، تعديل سلوك، علاج وظيفي، مركز أو مدرسة خاصة… أضيفوا كل خدمة تلقاها الطفل.</p>
+  <div id="svs">{% for s in services %}<div class="sv goal">
+    <div class="grid g2">
+      <p><label>نوع الخدمة</label><select name="sv_kind"><option value="">— اختر —</option>{% for k,l in kinds %}<option value="{{ k }}" {% if s.kind == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></p>
+      <p><label>الجهة</label><input name="sv_provider" maxlength="150" value="{{ s.provider|default:'' }}"></p>
+      <p><label>من تاريخ</label><input type="date" name="sv_start" value="{{ s.start|default:'' }}"></p>
+      <p><label>هل ما زالت مستمرة؟</label><select name="sv_current" class="svcur"><option value="1" {% if s.current %}selected{% endif %}>نعم، مستمرة</option><option value="0" {% if s.kind and not s.current %}selected{% endif %}>لا، توقفت</option></select></p>
+      <p class="svend"><label>إلى تاريخ</label><input type="date" name="sv_end" value="{{ s.end|default:'' }}"></p>
+      <p class="svend"><label>سبب التوقف</label><input name="sv_end_reason" maxlength="150" value="{{ s.end_reason|default:'' }}"></p>
+      <p><label>عدد الجلسات أسبوعياً</label><input type="number" name="sv_sessions" min="1" max="21" inputmode="numeric" value="{{ s.sessions|default:'' }}"></p>
+      <p><label>مدة الجلسة (دقيقة)</label><input type="number" name="sv_minutes" min="10" max="480" step="5" inputmode="numeric" value="{{ s.minutes|default:'' }}"></p>
+    </div><button type="button" class="btn sm danger svdel">حذف هذه الخدمة</button></div>{% endfor %}</div>
+  <button type="button" class="btn" id="svadd">+ إضافة خدمة أخرى</button>
+</div>
+<div class="card"><h2>4. بكلماتكم</h2>
+  {% for k,l,v in texts %}<p><label for="t-{{ k }}">{{ l }}</label><textarea id="t-{{ k }}" name="{{ k }}" rows="3" maxlength="1500">{{ v }}</textarea></p>{% endfor %}
+  <p class="help">ولمعرفة ما يحبه طفلكم من ألعاب وأطعمة وأنشطة، املؤوا أيضاً <a href="{% url 'parent_prefs' child.pk %}">استبيان المفضلات</a>.</p>
+</div>
+<div class="row" style="position:sticky;bottom:0;background:#fff;padding:10px 0;border-top:1px solid var(--line)">
+  <button class="btn pri" name="action" value="submit">إرسال للمركز</button>
+  <button class="btn" name="action" value="save" formnovalidate>حفظ وإكمال لاحقاً</button>
+</div>
+</form>
+{% endblock %}
+{% block js %}<script>
+(function(){var box=document.getElementById('svs'),add=document.getElementById('svadd'),max={{ max_services }};
+function sync(sv){var cur=sv.querySelector('.svcur').value==='1';sv.querySelectorAll('.svend').forEach(function(p){p.hidden=cur;});}
+function wire(sv){sv.querySelector('.svcur').addEventListener('change',function(){sync(sv);});sv.querySelector('.svdel').addEventListener('click',function(){
+  if(box.children.length>1){sv.remove();}else{sv.querySelectorAll('input').forEach(function(i){i.value='';});sv.querySelector('select').value='';}});sync(sv);}
+box.querySelectorAll('.sv').forEach(wire);
+add.addEventListener('click',function(){if(box.children.length>=max)return;var n=box.firstElementChild.cloneNode(true);
+  n.querySelectorAll('input').forEach(function(i){i.value='';});n.querySelector('select[name=sv_kind]').value='';n.querySelector('.svcur').value='1';box.appendChild(n);wire(n);});})();
+</script>{% endblock %}

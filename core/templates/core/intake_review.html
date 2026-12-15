@@ -1,0 +1,32 @@
+{% extends "core/base.html" %}{% block title %}استمارة الأسرة — {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>استمارة الأسرة — {{ child.name }}</h1><a class="btn" href="{% url 'child' child.pk %}">رجوع</a></div>
+{% if not it or it.status == 'draft' %}
+<div class="card"><h2>{% if it %}الاستمارة ناقصة{% else %}لم تُعبأ بعد{% endif %}</h2>
+  {% if parents %}<p>للطفل حساب ولي أمر مفعّل ({% for p in parents %}{{ p.name }}{% if not forloop.last %}، {% endif %}{% endfor %}). يمكنك تذكيره بتعبئة الاستمارة:</p>
+  <form method="post" action="{% url 'intake_remind' child.pk %}" class="row">{% csrf_token %}<button class="btn pri" name="via" value="whatsapp" formtarget="_blank">تذكير بالواتساب</button><button class="btn" name="via" value="email">تذكير بالبريد</button></form>
+  {% elif pending_invites %}<p>الدعوة مرسلة لولي الأمر ولم يفعّل حسابه بعد. تظهر له الاستمارة مباشرة بعد التفعيل. يمكنك إعادة إرسال الدعوة من <a href="{% url 'child' child.pk %}?tab=info#parents">بيانات الطفل ← أولياء الأمور</a>.</p>
+  {% else %}<p>لا يوجد حساب ولي أمر لهذا الطفل. أرسل دعوة من <a href="{% url 'child' child.pk %}?tab=info#parents">بيانات الطفل ← أولياء الأمور</a>، فتظهر له الاستمارة بعد التفعيل.</p>{% endif %}
+</div>
+{% else %}
+<p>{% if it.status == 'submitted' %}<span class="tag warn">بانتظار المراجعة</span>{% else %}<span class="tag ok">روجعت — {{ it.reviewed_by.name }} · {{ it.reviewed_at|date:"Y-m-d" }}</span>{% endif %}
+  <span class="mut">عبّأها {{ it.filled_by.name|default:"ولي الأمر" }} · {{ it.submitted_at|date:"Y-m-d H:i" }}</span></p>
+<form method="post">{% csrf_token %}
+<div class="card"><h2>عن الطفل</h2>
+  <table class="t"><tr><th>البيان</th><th>من الأسرة</th><th>في الملف الآن</th><th>اعتماد</th></tr>
+  <tr><td>الجنس</td><td>{% if d.gender == 'm' %}ذكر{% elif d.gender == 'f' %}أنثى{% else %}—{% endif %}</td><td>{{ child.get_gender_display|default:"—" }}</td><td>{% if d.gender %}<input type="checkbox" name="use_gender" value="1" {% if not child.gender %}checked{% endif %}>{% endif %}</td></tr>
+  <tr><td>المدرسة أو الروضة</td><td>{{ d.school|default:"—" }}</td><td>{{ child.school|default:"—" }}</td><td>{% if d.school %}<input type="checkbox" name="use_school" value="1" {% if not child.school %}checked{% endif %}>{% endif %}</td></tr>
+  <tr><td>يعيش مع</td><td colspan="3">{{ lives|default:"—" }}</td></tr></table>
+</div>
+<div class="card"><h2>التشخيصات</h2>{% if dxs %}<table class="t"><tr><th>التشخيص</th><th>التاريخ</th><th>اعتماد في الملف</th></tr>
+  {% for i,x,label,dup in dxs %}<tr><td>{{ label }}{% if x.other %}: {{ x.other }}{% endif %}</td><td>{{ x.date|default:"—" }}</td><td>{% if dup %}<span class="mut">موجود في الملف</span>{% else %}<input type="checkbox" name="use_dx_{{ i }}" value="1" checked>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="mut">لم تذكر الأسرة تشخيصاً.</p>{% endif %}</div>
+<div class="card"><h2>الخدمات</h2>{% if svs %}<table class="t"><tr><th>الخدمة</th><th>الجهة</th><th>الفترة</th><th>الساعات</th><th>اعتماد في الملف</th></tr>
+  {% for i,x,label,dup in svs %}<tr><td>{{ label }}</td><td>{{ x.provider|default:"—" }}</td><td>{{ x.start|default:"—" }} ← {% if x.current %}مستمرة{% else %}{{ x.end|default:"—" }}{% endif %}{% if x.end_reason %}<br><span class="mut">سبب التوقف: {{ x.end_reason }}</span>{% endif %}</td>
+  <td>{% if x.sessions %}{{ x.sessions }} جلسة × {{ x.minutes|default:"?" }} د{% else %}—{% endif %}</td><td>{% if dup %}<span class="mut">موجودة في الملف</span>{% else %}<input type="checkbox" name="use_sv_{{ i }}" value="1" checked>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="mut">لم تذكر الأسرة خدمات.</p>{% endif %}</div>
+<div class="card"><h2>بكلمات الأسرة</h2>{% for l,v in texts %}<p><b>{{ l }}</b><br>{{ v|linebreaksbr }}</p>{% empty %}<p class="mut">لا يوجد.</p>{% endfor %}
+  {% if texts or lives %}<label style="font-weight:500"><input type="checkbox" name="use_notes" value="1" checked style="width:auto"> حفظها كملاحظة داخلية في ملف الطفل (لا تظهر لولي الأمر)</label>{% endif %}</div>
+{% if it.status == 'submitted' %}<div class="row"><button class="btn pri">اعتماد المحدد في ملف الطفل</button></div>
+<p class="help">التشخيصات والخدمات المعتمدة تُضاف لتبويب «السجل النمائي والخدمات» وتُعلَّم بأن مصدرها الأسرة، ويمكن تعديلها بعد ذلك.</p>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

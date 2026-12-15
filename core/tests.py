@@ -524,7 +524,7 @@ class ParentInviteTests(Base):
         inv.refresh_from_db()
         self.assertNotEqual(inv.token_hash, token)  # الرمز لا يُخزّن كما هو
         r = self.accept(token)
-        self.assertRedirects(r, "/parent/", fetch_redirect_response=False)
+        self.assertRedirects(r, f"/parent/child/{self.kid.pk}/intake/?welcome=1", fetch_redirect_response=False)
         u = User.objects.get(phone="966551234567")
         self.assertEqual((u.role, u.center, u.display_name), ("parent", self.c1, "أم الطفل"))
         self.assertIn(self.kid, u.parent_children.all())
@@ -2139,3 +2139,79 @@ class ApproverControlTests(Base):
         self.client.post("/staff/invites/", {"name": "م", "email": "m@example.com", "role": "supervisor", "via": "link"})
         from .models import StaffInvite
         self.assertIs(StaffInvite.objects.latest("id").approver, False)
+
+
+class FamilyIntakeTests(ParentInviteTests):
+    def _parent(self):
+        inv = self.invite()
+        token, _ = self.send(inv)
+        self.accept(token)
+        return User.objects.get(phone="966551234567")
+
+    def test_quick_add_with_whatsapp_invite(self):
+        self.login("sup")
+        r = self.client.post("/children/new/", {"name": "سريع", "birth_date": "2021-03-01", "guardian_name": "أبو سريع",
+                                                "guardian_phone": "0559998888", "relation": "father", "via": "whatsapp"})
+        self.assertEqual(r.status_code, 200)
+        c = Child.objects.get(name="سريع")
+        self.assertTrue(c.is_active)
+        self.assertEqual(c.guardian_name, "أبو سريع")
+        self.assertContains(r, "https://wa.me/966559998888")
+        self.assertTrue(ParentInvite.objects.filter(child=c, relation="father", phone="966559998888").exists())
+
+    def test_quick_add_only(self):
+        self.login("sup")
+        r = self.client.post("/children/new/", {"name": "بلا دعوة", "via": ""})
+        c = Child.objects.get(name="بلا دعوة")
+        self.assertRedirects(r, f"/children/{c.pk}/", fetch_redirect_response=False)
+
+    def test_full_form_still_available(self):
+        self.login("sup")
+        self.assertContains(self.client.get("/children/new/?full=1"), 'name="notes"')
+
+    def test_family_fills_center_reviews_and_applies(self):
+        from .models import ChildNote, FamilyIntake, Notification
+        p = self._parent()
+        self.client.force_login(p)
+        data = {"gender": "m", "school": "روضة الأمل", "lives_with": "both", "dx": ["asd"], "dx_date_asd": "2023-05-01",
+                "sv_kind": ["speech", "bad"], "sv_provider": ["عيادة", "x"], "sv_start": ["2023-06-01", ""], "sv_current": ["0", "1"],
+                "sv_end": ["2024-01-01", ""], "sv_end_reason": ["السفر", ""], "sv_sessions": ["2", ""], "sv_minutes": ["45", ""],
+                "concerns": "لا يتكلم", "priorities": "يطلب ما يريد", "action": "submit"}
+        r = self.client.post(f"/parent/child/{self.kid.pk}/intake/", data)
+        self.assertRedirects(r, f"/parent/child/{self.kid.pk}/", fetch_redirect_response=False)
+        it = FamilyIntake.objects.get(child=self.kid)
+        self.assertEqual(it.status, "submitted")
+        self.assertEqual(len(it.data["services"]), 1)  # النوع غير الصحيح يُتجاهل
+        # الإشعار: من أرسل الدعوة (المشرف) + الأخصائي المسند
+        self.assertTrue(Notification.objects.filter(user=self.sup, text__contains="استمارة").exists())
+        self.assertTrue(Notification.objects.filter(user=self.th, text__contains="استمارة").exists())
+        # المراجعة: الأخصائي المسند يقدر يعتمد
+        self.client.force_login(self.th)
+        r = self.client.get(f"/children/{self.kid.pk}/intake/")
+        self.assertContains(r, "روضة الأمل")
+        self.client.post(f"/children/{self.kid.pk}/intake/", {"use_gender": "1", "use_school": "1", "use_dx_0": "1", "use_sv_0": "1", "use_notes": "1"})
+        self.kid.refresh_from_db()
+        self.assertEqual((self.kid.gender, self.kid.school), ("m", "روضة الأمل"))
+        dx = self.kid.diagnoses.get()
+        self.assertEqual((dx.name, dx.source), ("asd", "family"))
+        sv = self.kid.services.get()
+        self.assertEqual((sv.sessions_per_week, sv.session_minutes, sv.source, sv.weekly_hours), (2, 45, "family", 1.5))
+        self.assertTrue(ChildNote.objects.filter(child=self.kid, visible_to_parent=False, text__contains="لا يتكلم").exists())
+        it.refresh_from_db()
+        self.assertEqual((it.status, it.reviewed_by), ("reviewed", self.th))
+
+    def test_unassigned_therapist_cannot_review_and_other_parent_blocked(self):
+        self._parent()
+        self.client.force_login(self.th2)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/intake/").status_code, 404)
+        other = User.objects.create_user("par9", password=PW, role="parent", center=self.c1)
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid.pk}/intake/").status_code, 404)
+
+    def test_save_draft_no_notification(self):
+        from .models import FamilyIntake, Notification
+        p = self._parent()
+        self.client.force_login(p)
+        self.client.post(f"/parent/child/{self.kid.pk}/intake/", {"school": "x", "action": "save"})
+        self.assertEqual(FamilyIntake.objects.get(child=self.kid).status, "draft")
+        self.assertFalse(Notification.objects.filter(text__contains="استمارة").exists())
