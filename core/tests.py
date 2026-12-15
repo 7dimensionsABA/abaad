@@ -1960,3 +1960,26 @@ class GoalUnitsTests(Base):
         from django.core.management import call_command
         call_command("seed_skills", stdout=open("/dev/null", "w"))
         self.assertGreaterEqual(Skill.objects.filter(domain__center=None).exclude(targets_hint="").count(), 150)
+
+
+class BrandedEmailTests(TestCase):
+    def test_arabic_email_is_rtl_html_with_button(self):
+        from django.core import mail
+        from . import mailer
+        mailer.send("دعوة", "مرحباً سارة،\nيدعوك مركز النور للانضمام.\nأنشئ حسابك من هذا الرابط:\nhttps://app.example.com/invite/abc/",
+                    "s@example.com", button="إنشاء حسابي", center="مركز النور")
+        m = mail.outbox[0]
+        self.assertIn("https://app.example.com/invite/abc/", m.body)  # النص العادي باقٍ
+        html, mime = m.alternatives[0]
+        self.assertEqual(mime, "text/html")
+        self.assertIn('dir="rtl"', html)
+        self.assertIn("إنشاء حسابي", html)
+        self.assertIn('href="https://app.example.com/invite/abc/"', html)
+        self.assertIn("سارة", html)
+        self.assertIn("مركز النور", html)
+        self.assertIn("أبعاد", m.from_email)
+
+    def test_english_email_is_ltr(self):
+        from . import mailer
+        html = mailer.render_html("Hi", "Hello there\nhttps://x.com/a")
+        self.assertIn('dir="ltr"', html)
