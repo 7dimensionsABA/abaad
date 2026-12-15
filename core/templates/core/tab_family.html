@@ -1,0 +1,46 @@
+{% load abaad %}<div class="grid g4" style="margin-bottom:16px">
+  <div class="kpi"><b>{% if fam.index is not None %}{{ fam.index }}%{% else %}-{% endif %}</b><span>مؤشر تفاعل الأسرة{% if fam.level %} · <span class="tag {% if fam.index >= 75 %}ok{% elif fam.index >= 50 %}warn{% else %}bad{% endif %}">{{ fam.level }}</span>{% endif %}</span></div>
+  <div class="kpi"><b>{{ fam.participation|default_if_none:"-" }}<small>/5</small></b><span>متوسط المشاركة في الجلسات</span></div>
+  <div class="kpi"><b>{{ fam.homework|default_if_none:"-" }}<small>/5</small></b><span>متوسط تطبيق الواجبات</span></div>
+  <div class="kpi"><b>{% if fam.adherence is not None %}{{ fam.adherence }}%{% else %}-{% endif %}</b><span>الالتزام بالممارسة المنزلية هذا الأسبوع</span></div>
+</div>
+<p class="help">المؤشر = متوسط ثلاثة: المشاركة، وتطبيق الواجبات (من تقييم الأخصائي بعد الجلسات في آخر 30 يوماً)، والالتزام بعدد مرات الممارسة المطلوبة هذا الأسبوع. 75% فأكثر مرتفع، و50–74% متوسط، وأقل من 50% منخفض.{% if fam.attended is not None %} حضرت الأسرة {{ fam.attended }}% من الجلسات المقيّمة.{% endif %}</p>
+
+<div class="grid g2">
+<div class="card"><h2>الأهداف المنزلية للأسرة</h2>
+{% for x in fam.goals %}<div class="goal"><div class="row sb"><div class="gt">{{ x.fg.title }}</div>
+<span class="tag {% if x.adherence >= 80 %}ok{% elif x.adherence >= 50 %}warn{% else %}bad{% endif %}">{{ x.week }} / {{ x.fg.target_per_week }} هذا الأسبوع</span></div>
+{% if x.fg.goal %}<div class="mut">مرتبط بهدف: {{ x.fg.goal.title }}</div>{% endif %}
+{% if x.fg.how_to %}<div class="help">{{ x.fg.how_to|linebreaksbr }}</div>{% endif %}
+<div class="mut">{% if x.independent is not None %}أداها بنفسه في {{ x.independent }}% من ممارسات الشهر{% else %}لم تُسجّل الأسرة ممارسة بعد{% endif %}
+{% for p in x.recent %} · {{ p.date|date:"m-d" }} {{ p.get_result_display }}{% endfor %}</div>
+{% if can.goals_manage %}<form method="post" action="{% url 'family_goal_save' child.pk %}" class="row noprint" style="margin-top:6px">{% csrf_token %}<input type="hidden" name="fg" value="{{ x.fg.pk }}"><button class="btn sm" name="action" value="toggle">إيقاف</button><button class="btn sm danger" name="action" value="delete" onclick="return confirm('حذف الهدف وسجل ممارسته؟')">حذف</button></form>{% endif %}
+</div>{% empty %}<p class="mut">لا توجد أهداف منزلية نشطة.</p>{% endfor %}
+{% if fam_goals_all %}<details><summary class="mut">أهداف موقوفة ({{ fam_goals_all|length }})</summary>{% for fg in fam_goals_all %}<form method="post" action="{% url 'family_goal_save' child.pk %}" class="row sb" style="padding:4px 0">{% csrf_token %}<span>{{ fg.title }}</span><input type="hidden" name="fg" value="{{ fg.pk }}">{% if can.goals_manage %}<button class="btn sm" name="action" value="toggle">تفعيل</button>{% endif %}</form>{% endfor %}</details>{% endif %}
+{% if can.goals_manage %}<details class="noprint" style="margin-top:10px" {% if not fam.goals %}open{% endif %}><summary><b>+ إسناد هدف للأسرة</b></summary>
+<form method="post" action="{% url 'family_goal_save' child.pk %}">{% csrf_token %}<input type="hidden" name="action" value="add">
+<p><label>الهدف المنزلي</label><input name="title" required placeholder="مثال: أن يطلب الماء بكلمة «ماء» وقت الأكل"></p>
+<p><label>طريقة التطبيق للأسرة (خطوات بسيطة)</label><textarea name="how_to" rows="3" placeholder="1. ضعوا الكوب أمامه بعيداً عن متناوله&#10;2. انتظروا 5 ثوانٍ&#10;3. إذا لم يطلب، قولوا «ماء» وانتظروا أن يكررها"></textarea></p>
+<div class="grid g2"><p><label>مرات الممارسة أسبوعياً</label><input type="number" name="target_per_week" value="5" min="1" max="21"></p>
+<p><label>مرتبط بهدف في الخطة (اختياري)</label><select name="goal"><option value="">—</option>{% for g in plan_goals %}<option value="{{ g.pk }}">{{ g.title|truncatechars:60 }}</option>{% endfor %}</select></p></div>
+<button class="btn pri">إسناد للأسرة</button></form></details>{% endif %}
+</div>
+
+<div class="card"><h2>تفاعل الأسرة بعد الجلسات</h2>
+{% if fam.chart.labels and feat.charts %}<div class="chartbox"><canvas id="fam-chart"></canvas></div>{{ fam.chart|json_script:"fam-data" }}{% endif %}
+<table class="t" style="margin-top:8px"><tr><th>التاريخ</th><th>الحضور</th><th>المشاركة</th><th>الواجبات</th><th>ملاحظة</th></tr>
+{% for e in fam.log %}<tr><td>{{ e.date|date:"Y-m-d" }}</td><td>{% if e.attended %}✓{% else %}—{% endif %}</td><td>{{ e.participation }}/5</td><td>{{ e.homework }}/5</td><td class="mut">{{ e.notes }}{% if e.session_id %} <span class="tag">جلسة</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا توجد تقييمات بعد. قيّم تفاعل الأسرة في نهاية الجلسة الحية، أو من النموذج أدناه.</td></tr>{% endfor %}</table>
+{% if can.sessions_record %}<details class="noprint" style="margin-top:10px"><summary><b>+ تقييم تفاعل يدوي</b> <span class="mut">(لجلسة لم تُسجل في الجلسة الحية)</span></summary>
+<form method="post" action="{% url 'family_engagement_save' child.pk %}">{% csrf_token %}
+<div class="grid g2"><p><label>التاريخ</label><input type="date" name="date" value="{{ today|date:'Y-m-d' }}"></p><p><label style="margin-top:28px;font-weight:500"><input type="checkbox" name="attended" checked> حضرت الأسرة</label></p></div>
+<div class="grid g2"><p><label>المشاركة والتفاعل</label><select name="participation">{% for i in "54321" %}<option>{{ i }}</option>{% endfor %}</select></p>
+<p><label>تطبيق الواجبات المنزلية</label><select name="homework">{% for i in "54321" %}<option>{{ i }}</option>{% endfor %}</select></p></div>
+<p><label>ملاحظة</label><input name="notes"></p><button class="btn pri">حفظ</button></form></details>{% endif %}
+</div>
+</div>
+<script>
+(function(){var el=document.getElementById('fam-data');if(!el||!window.Chart)return;var d=JSON.parse(el.textContent);
+new Chart(document.getElementById('fam-chart'),{type:'line',data:{labels:d.labels,datasets:[{label:'المشاركة',data:d.participation,borderColor:'#1f7a6d',backgroundColor:'#1f7a6d',tension:0,pointRadius:4},{label:'تطبيق الواجبات',data:d.homework,borderColor:'#d99a1e',backgroundColor:'#d99a1e',tension:0,pointRadius:4}]},
+options:{animation:false,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{y:{min:1,max:5,ticks:{stepSize:1}}}}});})();
+</script>

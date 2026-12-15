@@ -805,3 +805,50 @@ class ProgressWatchTests(Base):
         self.c1.save()
         self.login("sup")
         self.assertEqual(self.client.get("/progress-watch/").status_code, 402)
+
+
+class FamilyTrainingTests(Base):
+    def test_assign_goal_parent_practice_and_engagement(self):
+        from .models import FamilyEngagement, FamilyGoal
+        self.login("th")
+        self.client.post(f"/children/{self.kid.pk}/family/goals/", {"action": "add", "title": "طلب الماء بكلمة", "how_to": "انتظر 5 ثوان",
+                                                                     "target_per_week": "4", "goal": self.goal.pk})
+        fg = FamilyGoal.objects.get()
+        self.assertEqual((fg.target_per_week, fg.goal, fg.created_by), (4, self.goal, self.th))
+        # تقييم تفاعل الأسرة من الجلسة الحية
+        r = self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps({
+            "blocks": [{"goal": self.goal.pk, "phase": "training", "seq": ["+"]}],
+            "family": {"rated": True, "attended": True, "participation": 4, "homework": 9, "notes": "جيد"}}), content_type="application/json")
+        self.assertTrue(r.json()["ok"])
+        e = FamilyEngagement.objects.get()
+        self.assertEqual((e.attended, e.participation, e.homework, e.session_id is not None), (True, 4, 5, True))
+        # ولي الأمر يرى الهدف ويسجل الممارسة
+        self.login("par")
+        page = self.client.get(f"/parent/child/{self.kid.pk}/")
+        self.assertContains(page, "طلب الماء بكلمة")
+        for res in ["ind", "ind", "help"]:
+            self.client.post(f"/parent/child/{self.kid.pk}/practice/", {"fg": fg.pk, "result": res})
+        self.assertEqual(fg.practices.count(), 3)
+        self.assertEqual(self.client.post(f"/parent/child/{self.kid2.pk}/practice/", {"fg": fg.pk}).status_code, 404)
+        m = S.family_metrics(self.kid)
+        self.assertEqual(m["goals"][0]["adherence"], 75)
+        self.assertEqual(m["goals"][0]["independent"], 67)
+        self.assertEqual(m["index"], round((80 + 100 + 75) / 3))
+        self.login("th")
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=family"), "مؤشر تفاعل الأسرة")
+        # تقييم يدوي وإيقاف الهدف
+        self.client.post(f"/children/{self.kid.pk}/family/engagement/", {"date": "2026-12-01", "participation": "2", "homework": "3"})
+        self.assertEqual(FamilyEngagement.objects.count(), 2)
+        self.client.post(f"/children/{self.kid.pk}/family/goals/", {"action": "toggle", "fg": fg.pk})
+        fg.refresh_from_db()
+        self.assertFalse(fg.is_active)
+
+    def test_family_training_needs_pro(self):
+        self.c1.plan = "free"
+        self.c1.save()
+        self.login("th")
+        self.assertEqual(self.client.post(f"/children/{self.kid.pk}/family/goals/", {"action": "add", "title": "x"}).status_code, 402)
+        self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps({
+            "blocks": [], "family": {"rated": True, "participation": 4}}), content_type="application/json")
+        from .models import FamilyEngagement
+        self.assertFalse(FamilyEngagement.objects.exists())

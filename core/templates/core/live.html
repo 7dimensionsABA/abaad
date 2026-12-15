@@ -21,6 +21,10 @@
 <div class="card"><h3>ملخص الجلسة</h3><table class="t" id="sum"></table>
 <div class="grid g2" style="margin-top:10px"><p><label>المكان</label><select id="loc"><option value="center">المركز</option><option value="home">المنزل</option><option value="school">المدرسة</option><option value="online">عن بعد</option></select></p></div>
 <p><label>ملاحظات الجلسة</label><textarea id="notes"></textarea></p>
+{% if feat.parent_portal %}<details id="fam-rate" class="famrate"><summary><b>تقييم تفاعل الأسرة في هذه الجلسة</b> <span class="mut">(اختياري)</span></summary>
+<p><label style="font-weight:500"><input type="checkbox" id="fam-att"> حضرت الأسرة الجلسة أو جزءاً منها</label></p>
+<div class="grid g2"><div><label>المشاركة والتفاعل</label><div class="stars" data-k="participation"></div></div><div><label>تطبيق الواجبات المنزلية</label><div class="stars" data-k="homework"></div></div></div>
+<p><label>ملاحظة عن الأسرة</label><input id="fam-notes" placeholder="مثال: طبّقت الأم الانتظار 5 ثوانٍ بشكل جيد"></p></details>{% endif %}
 <button type="button" class="btn pri" style="width:100%;justify-content:center;padding:14px" onclick="LV.save()">{% if sess %}حفظ التعديلات على الجلسة{% else %}حفظ الجلسة{% endif %}</button>
 <p class="help" style="margin-top:8px">إذا انقطع الإنترنت تُحفظ الجلسة على الجهاز وتُرسل تلقائياً عند عودة الاتصال.</p></div>
 {% endif %}
@@ -134,6 +138,7 @@ var LV=(function(){
       if(!blocks.length&&!SD&&!comm.length){toast('لا توجد محاولات للحفظ',false);return;}
       if(SD&&!blocks.length&&!confirm('الجلسة لا تحتوي أي محاولات الآن، وسيُحذف كل ما سُجل فيها. متابعة؟'))return;
       var data={started_at:S.start,location:document.getElementById('loc').value,notes:document.getElementById('notes').value,blocks:blocks};
+      if(window.FAMR&&FAMR.rated())data.family=FAMR.data();
       if(SD)data.session=SD.id;
       data.comm=comm;
       function done(msg){localStorage.removeItem(KEY);if(window.BOARD&&BOARD.reset)BOARD.reset();toast(msg);setTimeout(function(){location='{% url "child" child.pk %}?tab=skills';},900);}
@@ -216,6 +221,14 @@ var BOARD=(function(){
     reset:function(){E=[];words=[];try{localStorage.removeItem(K)}catch(e){}},
     full:function(){var e=$('c-board');var fs=document.fullscreenElement||document.webkitFullscreenElement;if(fs){(document.exitFullscreen||document.webkitExitFullscreen).call(document);}else{var rq=e.requestFullscreen||e.webkitRequestFullscreen;if(rq)rq.call(e);else e.classList.toggle('pseudo-full');}}
   };
+})();
+{% endif %}
+{% if feat.parent_portal %}
+var FAMR=(function(){var V={participation:0,homework:0};
+  document.querySelectorAll('#fam-rate .stars').forEach(function(w){var k=w.dataset.k;for(var i=1;i<=5;i++){var b=document.createElement('button');b.type='button';b.textContent='★';b.dataset.v=i;b.onclick=function(){V[k]=+this.dataset.v;paint();};w.appendChild(b);}});
+  function paint(){document.querySelectorAll('#fam-rate .stars').forEach(function(w){var v=V[w.dataset.k];w.querySelectorAll('button').forEach(function(b){b.classList.toggle('on',+b.dataset.v<=v)});});}
+  return {rated:function(){return V.participation>0||V.homework>0||document.getElementById('fam-att').checked},
+    data:function(){return{rated:true,attended:document.getElementById('fam-att').checked,participation:V.participation||3,homework:V.homework||3,notes:document.getElementById('fam-notes').value};}};
 })();
 {% endif %}
 </script>{% endblock %}

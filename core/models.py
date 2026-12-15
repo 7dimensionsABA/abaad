@@ -537,3 +537,50 @@ class CommEvent(models.Model):
 
     class Meta:
         ordering = ["at"]
+
+
+class FamilyGoal(models.Model):
+    """هدف تدريب منزلي يسنده الأخصائي للأسرة، وتسجل الأسرة ممارسته من بوابة ولي الأمر."""
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="family_goals")
+    goal = models.ForeignKey(Goal, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="مرتبط بهدف في الخطة")
+    title = models.CharField("الهدف المنزلي", max_length=300)
+    how_to = models.TextField("طريقة التطبيق للأسرة", blank=True)
+    target_per_week = models.PositiveIntegerField("مرات الممارسة المطلوبة أسبوعياً", default=5)
+    is_active = models.BooleanField("نشط", default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-is_active", "-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+class FamilyPractice(models.Model):
+    RESULTS = [("ind", "أداها بنفسه"), ("help", "بمساعدة"), ("no", "لم يؤدها")]
+    family_goal = models.ForeignKey(FamilyGoal, on_delete=models.CASCADE, related_name="practices")
+    date = models.DateField("التاريخ", default=date.today)
+    result = models.CharField("النتيجة", max_length=5, choices=RESULTS, default="ind")
+    notes = models.CharField("ملاحظة", max_length=500, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+
+class FamilyEngagement(models.Model):
+    """تقييم الأخصائي لتفاعل الأسرة بعد كل جلسة."""
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="family_engagement")
+    session = models.OneToOneField(Session, null=True, blank=True, on_delete=models.SET_NULL, related_name="family_engagement")
+    date = models.DateField("التاريخ", default=date.today)
+    attended = models.BooleanField("حضرت الأسرة الجلسة أو جزءاً منها", default=False)
+    participation = models.PositiveSmallIntegerField("المشاركة والتفاعل (1-5)", default=3)
+    homework = models.PositiveSmallIntegerField("تطبيق الواجبات المنزلية (1-5)", default=3)
+    notes = models.CharField("ملاحظة", max_length=500, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
