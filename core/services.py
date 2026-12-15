@@ -575,7 +575,7 @@ def draft_monthly_report(child, month):
         lines.append("الأهداف الفرعية المتقنة هذا الشهر: " + "، ".join(f"{t.title} ({t.goal.title})" for t in done[:40]) + ".")
     lines.append("")
     lines.append("أولاً: المهارات")
-    for g in child.goals.all():
+    for g in child.goals.select_related("skill__domain"):
         recs = [r for r in g.trials.filter(recorded_at__date__gte=start, recorded_at__date__lt=end) if r.total]
         if not recs:
             continue
@@ -589,7 +589,8 @@ def draft_monthly_report(child, month):
                          if vals else f"- {g.title}: {len(recs)} سجل — {st['label']}.")
             continue
         avg = mean([r.pct for r in recs])
-        lines.append(f"- {g.title}: {len(recs)} سجل، متوسط الأداء {avg}%، آخر أداء {recs[-1].pct}% — {st['label']}.")
+        std = f" (يرتبط بـ{g.skill.domain.standard})" if g.skill_id and g.skill.domain.standard else ""
+        lines.append(f"- {g.title}{std}: {len(recs)} سجل، متوسط الأداء {avg}%، آخر أداء {recs[-1].pct}% — {st['label']}.")
     lines.append("")
     lines.append("ثانياً: السلوك")
     recs = child.behavior_records.filter(recorded_at__date__gte=start, recorded_at__date__lt=end)
