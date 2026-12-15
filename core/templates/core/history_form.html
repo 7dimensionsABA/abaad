@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:860px">
+  <div class="row sb"><h2 style="margin:0">{{ title }}</h2><a class="btn" href="{% url 'child' child.pk %}?tab=history">رجوع</a></div>
+  <p class="mut">{{ child.name }}{% if child.birth_date %} · تاريخ الميلاد {{ child.birth_date|date:"Y-m-d" }}{% endif %}</p>
+  {% if help %}<p class="help">{{ help }}</p>{% endif %}
+  <form method="post">{% csrf_token %}
+    <div class="grid g2">{% for f in form %}<p{% if '<textarea' in f.as_widget %} style="grid-column:1/-1"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}{% for e in f.errors %}<span class="helptext" style="color:var(--bad)">{{ e }}</span>{% endfor %}</p>{% endfor %}</div>
+    {{ form.non_field_errors }}
+    <div class="row"><button class="btn pri">حفظ</button>{% if can_delete %}<button class="btn danger" name="delete" value="1" formnovalidate onclick="return confirm('حذف هذا السجل؟')">حذف</button>{% endif %}</div>
+  </form>
+</div>
+{% endblock %}
