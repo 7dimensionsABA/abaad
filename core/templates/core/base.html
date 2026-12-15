@@ -22,11 +22,13 @@
   {% if can.children_view_all and feat.charts or can.children_view_all and feat.ioa %}<div class="navgrp">أدوات المشرف</div>
   {% if can.approve and feat.approvals %}<a href="{% url 'reviews' %}" class="sub {% if nav == 'sup_reviews' %}on{% endif %}">بانتظار الاعتماد</a>{% endif %}
   {% if feat.charts %}<a href="{% url 'progress_watch' %}" class="sub {% if nav == 'watch' %}on{% endif %}">متابعة التقدم</a>{% endif %}
+  {% if feat.decision_rules %}<a href="{% url 'decisions' %}" class="sub {% if nav == 'decisions' %}on{% endif %}">قرارات مقترحة</a>{% endif %}
   {% if feat.maintenance %}<a href="{% url 'maintenance' %}" class="sub {% if nav == 'sup_maint' %}on{% endif %}">الاحتفاظ والتعميم</a>{% endif %}
   {% if feat.ioa %}<a href="{% url 'supervision_ioa' %}" class="sub {% if nav == 'sup_ioa' %}on{% endif %}">اتفاق الملاحظين</a>{% endif %}
   {% if can.competency_assess and feat.competency %}<a href="{% url 'competency_list' %}" class="sub {% if nav == 'sup_comp' %}on{% endif %}">تقييم كفاءة الفريق</a>{% endif %}
   <div class="navend"></div>
   {% else %}{% if feat.charts %}<a href="{% url 'progress_watch' %}" class="{% if nav == 'watch' %}on{% endif %}">متابعة التقدم</a>{% endif %}
+  {% if feat.decision_rules %}<a href="{% url 'decisions' %}" class="{% if nav == 'decisions' %}on{% endif %}">قرارات مقترحة</a>{% endif %}
   {% if feat.maintenance and can.sessions_record %}<a href="{% url 'maintenance' %}" class="{% if nav == 'sup_maint' %}on{% endif %}">الاحتفاظ والتعميم</a>{% endif %}
   {% if feat.competency %}<a href="{% url 'my_competency' %}" class="{% if nav == 'my_comp' %}on{% endif %}">تقييمات كفاءتي</a>{% endif %}{% endif %}
   {% if can.staff_manage %}<a href="{% url 'staff' %}" class="{% if nav == 'staff' %}on{% endif %}">الفريق والحسابات</a>{% endif %}

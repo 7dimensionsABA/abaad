@@ -66,13 +66,15 @@ FEATURES = OrderedDict([
     ("family_report", "تقرير الأسرة"),
     ("maintenance", "اختبارات الاحتفاظ والتعميم"),
     ("competency", "تقييم كفاءة الأخصائيين"),
+    ("session_notes", "ملاحظة الجلسة التلقائية"),
+    ("decision_rules", "قواعد القرار المبنية على البيانات"),
 ])
 
 # انطلاقة (مجانية): جمع البيانات الأساسي فقط
 _FREE = {"live_session", "behavior"}
 # المحترف: كل الأدوات السريرية وفريق صغير
 _PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa", "reports", "family_report",
-                "parent_portal", "export", "team", "approvals", "maintenance", "competency"}
+                "parent_portal", "export", "team", "approvals", "maintenance", "competency", "session_notes", "decision_rules"}
 # المؤسسات: المحترف + الإدارة والفروع
 _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch"}
 

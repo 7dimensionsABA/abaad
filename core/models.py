@@ -282,6 +282,20 @@ class Session(models.Model):
         ordering = ["-started_at"]
 
 
+class SessionNote(models.Model):
+    """ملاحظة الجلسة: مسودة تُكتب آلياً من بيانات الجلسة، يعدّلها الأخصائي ثم يعتمدها."""
+    STATUSES = [("draft", "مسودة"), ("final", "معتمدة")]
+    session = models.OneToOneField(Session, on_delete=models.CASCADE, related_name="note_doc")
+    text = models.TextField("نص الملاحظة")
+    status = models.CharField("الحالة", max_length=10, choices=STATUSES, default="draft")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    finalized_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    finalized_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class TrialRecord(models.Model):
     session = models.ForeignKey(Session, null=True, blank=True, on_delete=models.SET_NULL, related_name="trials")
     goal = models.ForeignKey(Goal, on_delete=models.CASCADE, related_name="trials")

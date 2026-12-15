@@ -1,0 +1,4 @@
+{% extends "core/print_base.html" %}{% block title %}ملاحظة الجلسة — {{ child.name }}{% endblock %}
+{% block h %}<h1>ملاحظة الجلسة</h1><div><b>{{ child.name }}</b> — {{ sess.started_at|date:"Y-m-d" }}</div>{% endblock %}
+{% block body %}<div style="white-space:pre-wrap">{{ text }}</div>
+{% if note.status == 'final' %}<div class="ap">معتمدة: {{ note.finalized_by.name|default:"—" }} — {{ note.finalized_at|date:"Y-m-d" }}</div>{% else %}<div class="ap" style="border-color:#b7791f;color:#b7791f">مسودة غير معتمدة</div>{% endif %}{% endblock %}
