@@ -775,12 +775,30 @@ class ProgressWatchTests(Base):
         for d in (4, 3, 2):
             BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", phase="intervention", value=5, recorded_at=now - timedelta(days=d))
         w = S.progress_watch(Child.objects.filter(pk=self.kid.pk))
-        self.assertEqual(w["skills"][0]["issues"][0][1], "راكد")
-        self.assertIn("لا انخفاض", w["behavior"][0]["issues"][0][1])
+        sk = {g["key"]: g["items"] for g in w["skills"]}
+        bh = {g["key"]: g["items"] for g in w["behavior"]}
+        self.assertEqual(sk["none"][0]["rows"][0][1], "راكد")
+        self.assertEqual(bh["none"][0]["plan"], plan)
+        self.assertFalse(sk["good"] or bh["good"])
         self.login("sup")
         r = self.client.get("/progress-watch/")
-        self.assertContains(r, "راكد")
+        self.assertContains(r, "لا يتقدمون")
+        self.assertContains(r, "يتقدمون بشكل ملحوظ")
         self.assertContains(r, plan.behavior)
+
+    def test_notable_progress_group(self):
+        from datetime import timedelta
+        now = timezone.now()
+        for i, c in enumerate([2, 3, 6, 8, 9]):
+            TrialRecord.objects.create(goal=self.goal, phase="training", correct=c, incorrect=10 - c, recorded_at=now - timedelta(days=5 - i))
+        plan = BehaviorPlan.objects.create(child=self.kid, behavior="صراخ", measure="freq", intervention_start=timezone.localdate() - timedelta(days=5))
+        for d in (10, 9, 8):
+            BehaviorRecord.objects.create(child=self.kid, behavior="صراخ", measure="freq", phase="baseline", value=10, recorded_at=now - timedelta(days=d))
+        for d in (4, 3, 2):
+            BehaviorRecord.objects.create(child=self.kid, behavior="صراخ", measure="freq", phase="intervention", value=4, recorded_at=now - timedelta(days=d))
+        w = S.progress_watch(Child.objects.filter(pk=self.kid.pk))
+        self.assertEqual(len({g["key"]: g["items"] for g in w["skills"]}["good"]), 1)
+        self.assertEqual({g["key"]: g["items"] for g in w["behavior"]}["good"][0]["change"], -60)
 
     def test_progress_watch_needs_charts(self):
         self.c1.plan = "free"

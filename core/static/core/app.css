@@ -197,3 +197,6 @@ details summary{cursor:pointer;font-weight:700}
 .prow2{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px;background:#fff}.prow2 input{flex:1}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;background:#fff;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}.seg button.on{background:var(--p);color:#fff}
 .pcard .pn.sm{font-size:18px}
+.g5{grid-template-columns:repeat(5,1fr)}
+.wk{margin-bottom:16px}.wk .kpi{color:inherit;display:block}.wk .kpi:hover{outline:2px solid var(--p)}
+@media(max-width:900px){.g5{grid-template-columns:1fr 1fr}}
