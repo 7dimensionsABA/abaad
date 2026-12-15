@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}{% block title %}تقييم كفاءة {{ staff.name }}{% endblock %}
+{% block content %}
+<h1>تقييم كفاءة: {{ staff.name }}</h1>
+<p class="help">قيّم كل بند بما لاحظته فعلاً في الجلسة. «لم يُلاحظ» لا يدخل في حساب النسبة. {% if prev %}الاختيارات المعبأة مسبقاً من التقييم السابق، عدّلها حسب ملاحظتك الحالية.{% endif %}</p>
+<form method="post">{% csrf_token %}
+<div class="card"><div class="grid g2"><p><label>تاريخ التقييم</label><input type="date" name="date" value="{{ today|date:'Y-m-d' }}"></p>
+<p><label>موعد التقييم القادم</label><input type="date" name="next_date" value="{{ next|date:'Y-m-d' }}"></p></div></div>
+{% for g, items in groups %}<div class="card"><h2>{{ g }}</h2>
+{% for k, t in items %}<div class="citem"><div>{{ t }}</div><div class="cscale">{% for v, lbl in levels %}<label><input type="radio" name="{{ k }}" value="{{ v }}" {% if prev %}{% for pk, pv in prev.items %}{% if pk == k and pv == v %}checked{% endif %}{% endfor %}{% elif v == 0 %}checked{% endif %}> {{ lbl }}</label>{% endfor %}</div></div>{% endfor %}
+</div>{% endfor %}
+<div class="card"><p><label>نقاط القوة</label><textarea name="strengths" rows="3"></textarea></p>
+<p><label>جوانب التطوير والخطة (ماذا يتدرب عليه وكيف ومتى يُعاد التقييم)</label><textarea name="needs" rows="4"></textarea></p>
+<button class="btn pri">حفظ وإرسال إشعار للأخصائي</button></div></form>
+{% endblock %}

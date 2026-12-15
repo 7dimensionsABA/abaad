@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% block title %}بانتظار الاعتماد{% endblock %}
+{% block content %}
+<h1>بانتظار الاعتماد</h1>
+<p class="help">كل التقارير الشهرية وخطط خفض المشاكل السلوكية التي ما زالت مسودة. راجعها ثم اعتمدها، أو أعدها للأخصائي مع ملاحظة فيصله إشعار بها.</p>
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="kpi"><b>{{ reports|length }}</b><span>تقارير شهرية</span></div>
+  <div class="kpi"><b>{{ plans|length }}</b><span>خطط خفض المشاكل السلوكية</span></div>
+</div>
+<div class="card"><h2>التقارير الشهرية</h2>
+<table class="t"><tr><th>الطفل</th><th>الشهر</th><th>أعدّه</th><th>آخر تعديل</th><th></th></tr>
+{% for r in reports %}<tr><td><b>{{ r.child.name }}</b></td><td>{{ r.month|date:"Y-m" }}</td><td>{{ r.created_by.name|default:"-" }}</td><td class="mut">{{ r.updated_at|date:"Y-m-d" }}</td>
+<td>{% include "core/_review_actions.html" with kind="report" obj=r %}</td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا توجد تقارير بانتظار الاعتماد 👍</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>خطط خفض المشاكل السلوكية</h2>
+<table class="t"><tr><th>الطفل</th><th>السلوك</th><th>آخر تعديل بواسطة</th><th>التاريخ</th><th></th></tr>
+{% for p in plans %}<tr><td><b>{{ p.child.name }}</b></td><td>{{ p.behavior }}</td><td>{{ p.updated_by.name|default:"-" }}</td><td class="mut">{{ p.updated_at|date:"Y-m-d" }}</td>
+<td>{% include "core/_review_actions.html" with kind="bip" obj=p %}</td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا توجد خطط بانتظار الاعتماد 👍</td></tr>{% endfor %}</table></div>
+{% endblock %}

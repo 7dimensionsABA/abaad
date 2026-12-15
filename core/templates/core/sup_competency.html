@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}{% block title %}تقييم كفاءة الفريق{% endblock %}
+{% block content %}
+<h1>تقييم كفاءة الفريق</h1>
+<p class="help">تقييم بالملاحظة المباشرة أثناء الجلسة على 20 كفاءة في خمسة مجالات: القياس، والتقييم، واكتساب المهارات، وخفض المشاكل السلوكية، والمهنية. يصل الأخصائي إشعار بالتقييم ويؤكد اطلاعه عليه. يُنصح بالتقييم كل 6 أشهر، وأقرب لمن يحتاج خطة تطوير.</p>
+<div class="card"><table class="t"><tr><th>العضو</th><th>آخر تقييم</th><th>النتيجة</th><th>التغير</th><th>اطلع عليه</th><th>التقييم القادم</th><th></th></tr>
+{% for r in rows %}<tr><td><b>{{ r.user.name }}</b><div class="mut">{{ r.user.get_role_display }}</div></td>
+<td>{% if r.last %}<a href="{% url 'competency_detail' r.last.pk %}">{{ r.last.date|date:"Y-m-d" }}</a>{% else %}<span class="mut">لم يُقيّم</span>{% endif %}</td>
+<td>{% if r.last %}<b>{{ r.last.pct }}%</b> <span class="tag {{ r.level.1 }}">{{ r.level.0 }}</span>{% else %}-{% endif %}</td>
+<td>{% if r.prev %}<span class="mut">السابق {{ r.prev.pct }}%</span>{% else %}-{% endif %}</td>
+<td>{% if r.last %}{% if r.last.acknowledged_at %}<span class="tag ok">✓</span>{% else %}<span class="tag warn">لم يطّلع</span>{% endif %}{% else %}-{% endif %}</td>
+<td>{% if r.due %}<span class="{% if r.overdue %}tag bad{% endif %}">{{ r.due|date:"Y-m-d" }}</span>{% else %}<span class="tag bad">مستحق</span>{% endif %}</td>
+<td><a class="btn sm pri" href="{% url 'competency_new' r.user.pk %}">تقييم جديد</a></td></tr>
+{% empty %}<tr><td colspan="7" class="mut">لا يوجد أخصائيون في الفريق.</td></tr>{% endfor %}</table></div>
+{% endblock %}

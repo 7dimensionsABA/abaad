@@ -534,3 +534,100 @@ def center_kpis(center):
         "pref_due": pref_due[:30],
         "behavior_month": BehaviorRecord.objects.filter(child__center=center, recorded_at__date__gte=month_start).count(),
     }
+
+
+# ---------------------------------------------------------------- اختبارات الاحتفاظ والتعميم
+PROBE_SCHEDULE = [("m2w", 14), ("m1m", 30)]
+
+
+def probe_status(goal, today=None):
+    """حالة اختبارات هدف متقن: لكل اختبار احتفاظ موعده وهل أُجري ونتيجته، وحالة التعميم."""
+    today = today or timezone.localdate()
+    probes = list(goal.probes.all())
+    items = []
+    for kind, days in PROBE_SCHEDULE:
+        due = goal.mastered_at + timedelta(days=days) if goal.mastered_at else None
+        done = next((p for p in probes if p.kind == kind), None)
+        if done:
+            state = "passed" if done.passed else "failed"
+        elif due and due <= today:
+            state = "overdue" if (today - due).days > 7 else "due"
+        else:
+            state = "upcoming"
+        items.append({"kind": kind, "due": due, "probe": done, "state": state})
+    gen = [p for p in probes if p.kind == "gen"]
+    return {"items": items, "gen": gen, "gen_passed": sum(1 for p in gen if p.passed), "failed": any(p.kind != "gen" and not p.passed for p in probes[:3])}
+
+
+def probes_due(children, today=None):
+    """قائمة الاختبارات المستحقة أو المتأخرة أو الفاشلة للأهداف المتقنة، مرتبة بالأولوية."""
+    today = today or timezone.localdate()
+    goals = Goal.objects.filter(child__in=children, status="mastered", mastered_at__isnull=False).select_related("child").prefetch_related("probes")
+    due, upcoming, failed, gen_missing = [], [], [], []
+    for g in goals:
+        st = probe_status(g, today)
+        for it in st["items"]:
+            if it["state"] in ("due", "overdue"):
+                due.append({"goal": g, **it})
+            elif it["state"] == "upcoming" and it["due"] and it["due"] <= today + timedelta(days=7):
+                upcoming.append({"goal": g, **it})
+            elif it["state"] == "failed" and it["probe"].date >= today - timedelta(days=30):
+                failed.append({"goal": g, **it})
+        if not st["gen"] and g.mastered_at <= today - timedelta(days=14):
+            gen_missing.append(g)
+    due.sort(key=lambda x: x["due"])
+    upcoming.sort(key=lambda x: x["due"])
+    return {"due": due, "upcoming": upcoming, "failed": failed, "gen_missing": gen_missing}
+
+
+# ---------------------------------------------------------------- تقييم كفاءة الأخصائيين
+COMPETENCIES = [
+    ("القياس وتسجيل البيانات", [
+        ("m1", "يسجل بيانات المحاولات والسلوك أثناء الجلسة بدقة وفي وقتها"),
+        ("m2", "يطبق طريقة القياس المناسبة (التكرار، المدة، الكمون، الفواصل)"),
+        ("m3", "يقرأ الرسوم البيانية ويلاحظ تغير الأداء"),
+    ]),
+    ("التقييم", [
+        ("a1", "يجري تقييم التفضيلات لتحديد المعززات"),
+        ("a2", "يشارك في تقييم المهارات وفق الإجراءات المحددة"),
+    ]),
+    ("اكتساب المهارات", [
+        ("s1", "يقدم التعليمات بوضوح ويهيئ انتباه الطفل قبلها"),
+        ("s2", "يستخدم التلقين المناسب ويخفيه بشكل منظم"),
+        ("s3", "يقدم التعزيز فوراً ووفق الجدول المحدد"),
+        ("s4", "يطبق إجراء تصحيح الخطأ بشكل صحيح"),
+        ("s5", "يطبق التعليم في البيئة الطبيعية واللعب"),
+        ("s6", "يطبق تحليل المهام والتسلسل"),
+        ("s7", "يخطط لتعميم المهارات والاحتفاظ بها"),
+    ]),
+    ("خفض المشاكل السلوكية", [
+        ("b1", "يطبق الاستراتيجيات الوقائية في خطة السلوك"),
+        ("b2", "يطبق الإطفاء والتعزيز التفاضلي كما في الخطة"),
+        ("b3", "يتعامل مع الأزمات وفق خطة السلامة"),
+    ]),
+    ("التوثيق والمهنية", [
+        ("p1", "يكتب ملاحظات الجلسة بموضوعية ووضوح"),
+        ("p2", "يتواصل مع الأسرة باحترام ومهنية"),
+        ("p3", "يلتزم بالسرية والأخلاقيات المهنية"),
+        ("p4", "يتقبل التغذية الراجعة ويطبقها"),
+        ("p5", "يلتزم بالمواعيد وتجهيز الجلسة"),
+    ]),
+]
+COMPETENCY_LEVELS = [(3, "متقن"), (2, "يؤديه مع ملاحظات"), (1, "يحتاج تدريباً"), (0, "لم يُلاحظ")]
+COMPETENCY_KEYS = {k: t for _, items in COMPETENCIES for k, t in items}
+
+
+def competency_score(scores):
+    """النسبة = مجموع الدرجات ÷ (3 × عدد البنود المقيّمة) × 100؛ البنود «لم يُلاحظ» (0) لا تدخل في الحساب."""
+    vals = [int(v) for k, v in scores.items() if k in COMPETENCY_KEYS and str(v).isdigit() and 1 <= int(v) <= 3]
+    return round(sum(vals) * 100 / (3 * len(vals)), 1) if vals else 0
+
+
+def competency_level(pct):
+    return ("متقن", "ok") if pct >= 90 else (("كفء", "p") if pct >= 75 else ("يحتاج خطة تطوير", "bad"))
+
+
+def notify(user, text, url=""):
+    from .models import Notification
+    if user and user.is_active:
+        Notification.objects.create(user=user, text=text[:300], url=url[:300])

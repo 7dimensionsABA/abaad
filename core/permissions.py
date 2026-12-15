@@ -20,6 +20,7 @@ PERMS = OrderedDict([
     ("bip_edit", ("إعداد خطط خفض المشاكل السلوكية", "الخطط")),
     ("reports_edit", ("إعداد التقارير الشهرية", "التقارير")),
     ("approve", ("اعتماد الخطط والتقارير", "التقارير")),
+    ("competency_assess", ("تقييم كفاءة الأخصائيين", "الإدارة")),
     ("export", ("تصدير البيانات إلى Excel", "التقارير")),
     ("notes_add", ("إضافة التوصيات", "التقارير")),
     ("records_delete_any", ("حذف تسجيلات الآخرين", "الإدارة")),
@@ -63,13 +64,15 @@ FEATURES = OrderedDict([
     ("session_tools", "أدوات الجلسة: لوحة التعزيز الرمزي وأولاً/ثم"),
     ("ioa", "اتفاق المراقبين (IOA)"),
     ("family_report", "تقرير الأسرة"),
+    ("maintenance", "اختبارات الاحتفاظ والتعميم"),
+    ("competency", "تقييم كفاءة الأخصائيين"),
 ])
 
 # انطلاقة (مجانية): جمع البيانات الأساسي فقط
 _FREE = {"live_session", "behavior"}
 # المحترف: كل الأدوات السريرية وفريق صغير
 _PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa", "reports", "family_report",
-                "parent_portal", "export", "team", "approvals"}
+                "parent_portal", "export", "team", "approvals", "maintenance", "competency"}
 # المؤسسات: المحترف + الإدارة والفروع
 _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch"}
 
