@@ -1,6 +1,6 @@
 """رسائل بريد المنصة: نص عادي + نسخة HTML بتصميم أبعاد، من اليمين لليسار إذا كان النص عربياً."""
 import re
-from email.utils import formataddr, parseaddr
+from email.utils import parseaddr
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
@@ -13,7 +13,8 @@ ARABIC_RE = re.compile(r"[؀-ۿ]")
 def sender():
     """«أبعاد <info@...>» إذا لم يكن للعنوان اسم ظاهر."""
     name, addr = parseaddr(settings.DEFAULT_FROM_EMAIL)
-    return settings.DEFAULT_FROM_EMAIL if name else formataddr(("أبعاد", addr))
+    # بدون ترميز: Django يرمّز الترويسة عند SMTP، وواجهة Brevo تأخذ الاسم كما هو
+    return settings.DEFAULT_FROM_EMAIL if name else f"أبعاد <{addr}>"
 
 
 def render_html(subject, text, button=None, center=None):
