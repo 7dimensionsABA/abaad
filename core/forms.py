@@ -126,7 +126,7 @@ class StaffForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["username", "display_name", "email", "phone", "role", "discipline", "branch", "all_children", "is_active"]
+        fields = ["username", "display_name", "email", "phone", "role", "discipline", "branch", "all_children", "approver", "is_active"]
 
     children = forms.ModelMultipleChoiceField(label="الأطفال المسندون إليه", queryset=Child.objects.none(), required=False,
                                               widget=forms.CheckboxSelectMultiple,
@@ -134,6 +134,12 @@ class StaffForm(forms.ModelForm):
 
     def __init__(self, *a, allow_platform=False, center=None, **kw):
         super().__init__(*a, **kw)
+        self.fields["approver"] = forms.TypedChoiceField(
+            label="صلاحية اعتماد التقارير والخطط", required=False, empty_value=None,
+            choices=[("", "حسب الدور (المشرف يعتمد، الأخصائي لا)"), ("1", "يعتمد"), ("0", "لا يعتمد")],
+            coerce=lambda v: {"1": True, "0": False}.get(v), help_text="يحددها مدير المركز فقط. مدير المركز يعتمد دائماً.")
+        if self.instance.pk and self.instance.approver is not None:
+            self.initial["approver"] = "1" if self.instance.approver else "0"
         if center is not None:
             self.fields["children"].queryset = Child.objects.filter(center=center, is_active=True).order_by("name")
             if self.instance.pk:

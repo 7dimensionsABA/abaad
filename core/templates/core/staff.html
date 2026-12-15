@@ -3,7 +3,7 @@
 <div class="row sb"><h1>الفريق والحسابات</h1><div class="row">{% if can_invite %}<a class="btn pri" href="#invite">✉️ دعوة أخصائي أو مشرف</a><a class="btn" href="{% url 'staff_import' %}">⬆️ رفع من Excel</a>{% endif %}<a class="btn" href="{% url 'staff_new' %}">+ إضافة مستخدم يدوياً</a></div></div>
 <div class="card"><p class="help">الحسابات المستخدمة: <b>{{ staff_count }}{% if staff_limit %} من {{ staff_limit }}{% else %} (بلا حد){% endif %}</b> — أولياء الأمور لا يُحسبون. ما يستطيعه كل دور تحدده صفحة «الصلاحيات والباقة». اربط ولي الأمر بطفله من صفحة تعديل الطفل.</p>
 <table class="t"><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>الجوال</th><th>آخر دخول</th><th>الحالة</th><th></th></tr>
-{% for u in users %}<tr><td>{{ u.name }}</td><td>{{ u.username }}</td><td><span class="tag p">{{ u.get_role_display }}</span></td><td>{{ u.phone }}</td><td>{{ u.last_login|date:"Y-m-d H:i"|default:"—" }}</td><td>{% if u.is_active %}<span class="tag ok">مفعّل</span>{% else %}<span class="tag bad">موقوف</span>{% endif %}</td><td class="row"><a class="btn sm" href="{% url 'staff_edit' u.pk %}">تعديل</a>{% if u.pk != user.pk %}<form method="post" action="{% url 'staff_reset_2fa' u.pk %}" onsubmit="return confirm('إعادة ضبط التحقق الثنائي لهذا المستخدم؟ يُستخدم عند فقدان الجوال.')">{% csrf_token %}<button class="btn sm">إعادة ضبط التحقق</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+{% for u in users %}<tr><td>{{ u.name }}</td><td>{{ u.username }}</td><td><span class="tag p">{{ u.get_role_display }}</span>{% if u.role == 'supervisor' and u.approver is False %} <span class="tag warn">لا يعتمد</span>{% elif u.role == 'therapist' and u.approver %} <span class="tag ok">يعتمد</span>{% endif %}</td><td>{{ u.phone }}</td><td>{{ u.last_login|date:"Y-m-d H:i"|default:"—" }}</td><td>{% if u.is_active %}<span class="tag ok">مفعّل</span>{% else %}<span class="tag bad">موقوف</span>{% endif %}</td><td class="row"><a class="btn sm" href="{% url 'staff_edit' u.pk %}">تعديل</a>{% if u.pk != user.pk %}<form method="post" action="{% url 'staff_reset_2fa' u.pk %}" onsubmit="return confirm('إعادة ضبط التحقق الثنائي لهذا المستخدم؟ يُستخدم عند فقدان الجوال.')">{% csrf_token %}<button class="btn sm">إعادة ضبط التحقق</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
 {% if invites %}<div class="card"><h2>الدعوات</h2>
 <table class="t"><tr><th>الاسم</th><th>التواصل</th><th>الدور</th><th>الحالة</th><th>أُرسلت</th><th></th></tr>
 {% for i in invites %}<tr><td>{{ i.name }}</td><td dir="ltr" style="text-align:start">{{ i.email|default:"" }}{% if i.email and i.phone %}<br>{% endif %}{{ i.phone|default:"" }}</td>
@@ -33,13 +33,14 @@
   <span class="helptext" id="inv-all-note" hidden>يرى الأخصائي ملفات كل أطفال المركز الحاليين والجدد.</span>
 </div>
 <p class="help" id="inv-sup-note" hidden>المشرف يرى كل أطفال المركز تلقائياً.</p>
+{% if is_admin %}<p id="inv-approve" hidden><label><input type="checkbox" name="approver" value="1" checked> صلاحية اعتماد التقارير والخطط</label><span class="helptext">إذا أزلتها يرفع المشرف التقارير والخطط ويتابعها، والاعتماد يبقى لك أو لمشرف آخر.</span></p>{% endif %}
 <div class="row"><button class="btn pri" name="via" value="email">{% if smtp_on %}إرسال الدعوة بالبريد{% else %}دعوة بالبريد{% endif %}</button>
 <button class="btn" name="via" value="whatsapp">دعوة بالواتساب</button>
 <button class="btn" name="via" value="link">إنشاء رابط فقط</button></div>
 <p class="help">يلزم البريد أو الجوال. للإرسال بالبريد اكتب البريد، وللواتساب اكتب الجوال.</p>
 </form></div>
 <script>(function(){var f=document.querySelector('#invite form');if(!f)return;var role=f.querySelector('[name=role]'),sc=document.getElementById('inv-scope'),kids=document.getElementById('inv-kids'),an=document.getElementById('inv-all-note'),sn=document.getElementById('inv-sup-note'),q=document.getElementById('inv-q');
-function upd(){var th=role.value==='therapist';sc.hidden=!th;sn.hidden=th;var all=(f.querySelector('[name=scope]:checked')||{}).value==='all';kids.hidden=all;an.hidden=!all;}
+function upd(){var th=role.value==='therapist';sc.hidden=!th;sn.hidden=th;var ap=document.getElementById('inv-approve');if(ap)ap.hidden=th;var all=(f.querySelector('[name=scope]:checked')||{}).value==='all';kids.hidden=all;an.hidden=!all;}
 f.addEventListener('change',upd);upd();
 if(q)q.addEventListener('input',function(){var v=q.value.trim();document.querySelectorAll('#inv-list li').forEach(function(li){li.hidden=v&&li.dataset.n.indexOf(v)<0;});});})();</script>
 {% endif %}

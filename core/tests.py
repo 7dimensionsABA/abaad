@@ -2095,3 +2095,47 @@ class InitialReportTests(Base):
         rep = k.initial_reports.get()
         self.assertIn("لم يُسجل تقييم", rep.sections["assessment"])
         self.assertEqual(self.client.get(f"/children/{k.pk}/initial-report/{rep.pk}/print/").status_code, 200)
+
+
+class ApproverControlTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+
+    def test_per_user_override(self):
+        from . import permissions as P
+        self.assertIn("approve", P.user_perms(self.sup, self.c1))
+        self.assertNotIn("approve", P.user_perms(self.th, self.c1))
+        self.sup.approver, self.th.approver = False, True
+        self.assertNotIn("approve", P.user_perms(self.sup, self.c1))
+        self.assertIn("approve", P.user_perms(self.th, self.c1))
+        self.admin.approver = False  # مدير المركز يعتمد دائماً
+        self.assertIn("approve", P.user_perms(self.admin, self.c1))
+
+    def test_admin_sets_it_supervisor_cannot(self):
+        data = {"username": "sup", "display_name": "مشرف", "email": "", "phone": "", "role": "supervisor",
+                "discipline": "", "is_active": "on", "approver": "0"}
+        self.client.force_login(self.sup)
+        self.assertNotContains(self.client.get(f"/staff/{self.sup.pk}/"), 'name="approver"')
+        self.client.post(f"/staff/{self.sup.pk}/", data)
+        self.sup.refresh_from_db()
+        self.assertIsNone(self.sup.approver)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(f"/staff/{self.sup.pk}/"), 'name="approver"')
+        self.client.post(f"/staff/{self.sup.pk}/", data)
+        self.sup.refresh_from_db()
+        self.assertIs(self.sup.approver, False)
+        self.assertContains(self.client.get("/staff/"), "لا يعتمد")
+
+    def test_non_approver_supervisor_cannot_open_reviews(self):
+        self.sup.approver = False
+        self.sup.save()
+        self.client.force_login(self.sup)
+        r = self.client.get("/supervision/reviews/")
+        self.assertNotEqual(r.status_code, 200)
+
+    def test_invite_supervisor_without_approval(self):
+        self.client.force_login(self.admin)
+        self.client.post("/staff/invites/", {"name": "م", "email": "m@example.com", "role": "supervisor", "via": "link"})
+        from .models import StaffInvite
+        self.assertIs(StaffInvite.objects.latest("id").approver, False)
