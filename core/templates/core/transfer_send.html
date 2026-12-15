@@ -1,7 +1,7 @@
 {% extends "core/base.html" %}{% block title %}إرسال طلب النقل{% endblock %}
 {% block content %}
 <div class="card" style="max-width:640px;margin:auto">
-<h1 style="margin-top:0">طلب نقل ملف {{ tr.from_child.name|truncatewords:1 }}</h1>
+<h1 style="margin-top:0">طلب {{ tr.get_mode_display }} ملف {{ tr.from_child.name|truncatewords:1 }}</h1>
 {% if link %}
   {% if sent_now %}<p class="tag ok" style="display:inline-block">✓ أُرسل الطلب إلى بريد ولي الأمر</p>{% endif %}
   <p class="mut">الرابط صالح {{ hours }} ساعة، وأي رابط أُرسل سابقاً لهذا الطلب أصبح غير صالح.</p>
@@ -9,14 +9,14 @@
   <label>رابط الموافقة</label>
   <div class="row"><input id="lnk" value="{{ link }}" readonly dir="ltr" style="flex:1"><button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('lnk').value).then(function(){toast('✓ نُسخ الرابط')})">نسخ</button></div>
 {% else %}
-  <p>سيصل ولي الأمر رابط يراجع فيه الطلب ويختار ما يُنقل من ملف طفله. أرسله إلى الجوال المسجل (ينتهي بـ {{ tr.phone|slice:"-4:" }}){% if tr.email %} أو بريده المسجل{% endif %}.</p>
+  <p>سيصل ولي الأمر رابط يراجع فيه الطلب{% if tr.mode == "transfer" %} ويختار ما يُنقل من ملف طفله{% endif %}. أرسله إلى الجوال المسجل (ينتهي بـ {{ tr.phone|slice:"-4:" }}){% if tr.email %} أو بريده المسجل{% endif %}.</p>
   <form method="post" class="row" style="margin:14px 0">{% csrf_token %}
     <button class="btn pri" name="via" value="whatsapp">إرسال عبر واتساب</button>
     {% if tr.email and smtp_on %}<button class="btn" name="via" value="email">إرسال بالبريد</button>{% endif %}
     <button class="btn" name="via" value="link">إظهار الرابط فقط</button>
   </form>
 {% endif %}
-<p class="help" style="margin-top:10px">بعد موافقة ولي الأمر يظهر الطفل في قائمة الأطفال عندكم، ويصلك إشعار. خطط السلوك المنقولة تصل كمسودة ليعتمدها مشرفكم.</p>
+<p class="help" style="margin-top:10px">بعد موافقة ولي الأمر يظهر الطفل في قائمة الأطفال عندكم، ويصلك إشعار.{% if tr.mode == "transfer" %} خطط السلوك المنقولة تصل كمسودة ليعتمدها مشرفكم.{% endif %}</p>
 <p><a class="btn" href="{% url 'transfers' %}">رجوع لطلبات النقل</a></p>
 </div>
 {% endblock %}

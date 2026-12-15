@@ -1,26 +1,40 @@
-{% extends "core/base.html" %}{% block title %}استقبال طفل من مركز آخر{% endblock %}
+{% extends "core/base.html" %}{% load abaad %}{% block title %}استقبال أو مشاركة طفل{% endblock %}
 {% block content %}
-<div class="row sb"><h1>استقبال طفل من مركز آخر</h1><a class="btn" href="{% url 'children' %}">رجوع للأطفال</a></div>
-<div class="card" style="max-width:760px">
-  <h2>طلب نقل ملف</h2>
-  <p class="help">إذا كان الطفل مسجلاً في مركز آخر على أبعاد، يمكن نقل ملفه إليكم بموافقة ولي الأمر بدل البدء من الصفر. يختار ولي الأمر ما يُنقل، ويبقى سجل المركز السابق عنده للقراءة فقط.</p>
-  <form method="post" class="grid g2">{% csrf_token %}
-    <p><label for="tp">جوال ولي الأمر المسجل لدى المركز السابق</label><input id="tp" name="phone" inputmode="tel" dir="ltr" placeholder="05XXXXXXXX" required></p>
+<div class="row sb"><h1>استقبال طفل أو مشاركته من مركز آخر</h1><a class="btn" href="{% url 'children' %}">رجوع للأطفال</a></div>
+{% if awaiting %}<div class="card" style="border-color:#fcd34d;background:#fffbeb">
+  <h2>طلبات من أولياء الأمور بانتظار قبولكم</h2>
+  {% for t in awaiting %}<div class="goal"><div class="row sb"><div><b>{{ t.from_child.name }}</b> · طلب <b>{{ t.get_mode_display }}</b> · {{ t.created_at|date:"Y-m-d" }}
+    {% if t.mode == 'transfer' %}<div class="mut">الأقسام: {% for k in t.sections %}{{ labels|get:k }}{% if not forloop.last %}، {% endif %}{% empty %}البيانات الأساسية فقط{% endfor %}</div>{% else %}<div class="mut">ملف واحد يعمل عليه مركزكم والمركز الحالي.</div>{% endif %}</div>
+    <form method="post" action="{% url 'transfer_decide' t.pk %}" class="row">{% csrf_token %}<button class="btn sm pri" name="decision" value="accept">قبول</button><button class="btn sm danger" name="decision" value="decline">اعتذار</button></form></div></div>{% endfor %}
+</div>{% endif %}
+<div class="grid g2">
+<div class="card">
+  <h2>طلب من مركزكم</h2>
+  <p class="help">إذا كان الطفل مسجلاً في مركز آخر على أبعاد، اطلب نقل ملفه إليكم أو مشاركته معكم. يوافق ولي الأمر من رابط يصل جواله.</p>
+  <form method="post">{% csrf_token %}
+    <p><label>نوع الطلب</label><span class="seg"><label><input type="radio" name="mode" value="share" checked><span>مشاركة</span></label><label><input type="radio" name="mode" value="transfer"><span>نقل</span></label></span></p>
+    <p class="help"><b>المشاركة:</b> ملف واحد يعمل عليه المركزان معاً (مثل مركز صباحي وعيادة مسائية). <b>النقل:</b> ينتقل الملف إليكم، ويبقى عند المركز السابق أرشيفاً للقراءة فقط.</p>
+    <p><label for="tp">جوال ولي الأمر المسجل لدى المركز الحالي</label><input id="tp" name="phone" inputmode="tel" dir="ltr" placeholder="05XXXXXXXX" required></p>
     <p><label for="tb">تاريخ ميلاد الطفل</label><input id="tb" type="date" name="birth_date" required></p>
-    <p><button class="btn pri">بحث وإنشاء الطلب</button></p>
+    <button class="btn pri">بحث وإنشاء الطلب</button>
   </form>
-  <p class="help">يصل ولي الأمر رابط صالح {{ hours }} ساعة، يتحقق فيه بآخر 4 أرقام من جواله، ويختار الأقسام، ثم يوافق أو يرفض.</p>
 </div>
 <div class="card">
-  <h2>طلبات النقل</h2>
-  <table class="t"><tr><th>الطفل</th><th>الحالة</th><th>أُرسل</th><th>الأقسام المنقولة</th><th></th></tr>
+  <h2>رمز مركزكم لأولياء الأمور</h2>
+  <p style="font-size:26px;font-weight:800;letter-spacing:2px;direction:ltr;text-align:center;margin:10px 0">{{ code }}</p>
+  <p class="help">أعطه لولي الأمر، فيكتبه في حسابه على أبعاد ويختار نقل ملف طفله أو مشاركته معكم. يصلكم الطلب هنا لتقبلوه.</p>
+</div>
+</div>
+<div class="card">
+  <h2>كل الطلبات</h2>
+  <table class="t"><tr><th>الطفل</th><th>النوع</th><th>من</th><th>الحالة</th><th>التاريخ</th><th></th></tr>
   {% for t in transfers %}<tr>
-    <td>{% if t.new_child %}<a href="{% url 'child' t.new_child.pk %}"><b>{{ t.new_child.name }}</b></a>{% else %}{{ t.from_child.name|truncatewords:1 }}{% endif %}</td>
-    <td><span class="tag {% if t.state == 'accepted' %}ok{% elif t.state == 'pending' %}p{% elif t.state == 'declined' or t.state == 'locked' %}bad{% else %}warn{% endif %}">{{ t.state_label }}</span></td>
-    <td>{{ t.sent_at|date:"Y-m-d H:i"|default:"—" }}</td>
-    <td class="mut">{% if t.state == 'accepted' %}{{ t.sections|length }} من 6{% else %}—{% endif %}</td>
+    <td>{% if t.status == 'accepted' and t.new_child %}<a href="{% url 'child' t.new_child.pk %}"><b>{{ t.new_child.name }}</b></a>{% else %}{{ t.from_child.name|truncatewords:1 }}{% endif %}</td>
+    <td>{{ t.get_mode_display }}</td><td class="mut">{% if t.by_parent %}ولي الأمر{% else %}مركزكم{% endif %}</td>
+    <td><span class="tag {% if t.state == 'accepted' %}ok{% elif t.state == 'pending' or t.state == 'awaiting' %}p{% elif t.state == 'declined' or t.state == 'locked' %}bad{% else %}warn{% endif %}">{{ t.state_label }}</span></td>
+    <td>{{ t.created_at|date:"Y-m-d" }}</td>
     <td class="row">{% if t.status == 'pending' %}<a class="btn sm pri" href="{% url 'transfer_send' t.pk %}">{% if t.sent_at %}إعادة الإرسال{% else %}إرسال{% endif %}</a>
       <form method="post" action="{% url 'transfer_cancel' t.pk %}">{% csrf_token %}<button class="btn sm danger">إلغاء</button></form>{% endif %}</td>
-  </tr>{% empty %}<tr><td colspan="5" class="mut">لا توجد طلبات نقل.</td></tr>{% endfor %}</table>
+  </tr>{% empty %}<tr><td colspan="6" class="mut">لا توجد طلبات.</td></tr>{% endfor %}</table>
 </div>
 {% endblock %}

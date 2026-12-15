@@ -1,17 +1,22 @@
-"""نقل طفل بين المراكز.
+"""نقل طفل بين المراكز أو مشاركته معها.
 
+- نقل: ملف جديد في المركز الجديد بالأقسام المختارة، والقديم أرشيف للقراءة فقط.
+- مشاركة: ملف واحد يعمل عليه المركزان، ويوقفها ولي الأمر أو المركز الشريك.
+- يبدؤه المركز الجديد (بجوال ولي الأمر وتاريخ الميلاد) ويوافق ولي الأمر من رابط،
+  أو يبدؤه ولي الأمر من حسابه برمز المركز ويقبله المركز.
 - المركز الجديد يطلب النقل بجوال ولي الأمر وتاريخ ميلاد الطفل.
 - ولي الأمر يوافق من رابط (آخر 4 أرقام من جواله) ويختار الأقسام التي تُنقل.
 - يُنشأ ملف جديد في المركز الجديد بنسخة من الأقسام المختارة.
 - الملف القديم يبقى في مركزه أرشيفاً للقراءة فقط حتى تاريخ النقل، ولا يرى المركز القديم أي شيء بعده.
 """
+import secrets
 from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
 
 from . import invites as I
-from .models import (AuditLog, BehaviorPlan, BehaviorRecord, Child, ChildTransfer, CommBoard, DevelopmentalHistory,
+from .models import (AuditLog, BehaviorPlan, BehaviorRecord, Center, Child, ChildShare, ChildTransfer, CommBoard, DevelopmentalHistory,
                      Diagnosis, Goal, IEP, PreferenceAssessment, ServiceRecord, Session, User)
 
 TRANSFER_HOURS = 72
@@ -26,6 +31,9 @@ SECTIONS = [
     ("prefs", "تقييمات التفضيل ولوحة التواصل"),
 ]
 SECTION_KEYS = [k for k, _ in SECTIONS]
+
+SHARE_CONSENT_TEXT = ("أوافق على مشاركة ملف طفلي المحدد أعلاه مع المركز المذكور على منصة أبعاد، فيطّلع فريقه على الملف كاملاً ويسجّل عليه "
+                      "بجانب المركز الحالي. أستطيع إيقاف المشاركة في أي وقت من حسابي، ويبقى ما سجّله المركز الشريك في الملف.")
 
 CONSENT_TEXT = ("أوافق على نقل ملف طفلي المحدد أعلاه إلى المركز الجديد على منصة أبعاد. أفهم أن الأقسام التي اخترتها تُنسخ إلى "
                 "المركز الجديد، وأن المركز السابق يحتفظ بسجلاته حتى تاريخ النقل للقراءة فقط ولا يرى أي بيانات تُسجَّل بعده.")
@@ -44,7 +52,8 @@ def find_child(phone, birth_date, exclude_center):
     if not phone or not birth_date:
         return None
     qs = (Child.objects.filter(is_active=True, transferred_at__isnull=True, birth_date=birth_date,
-                               center__is_active=True).exclude(center=exclude_center).prefetch_related("parents"))
+                               center__is_active=True).exclude(center=exclude_center)
+          .exclude(shares__center=exclude_center, shares__is_active=True).prefetch_related("parents"))
     found = [c for c in qs if phone in child_phones(c)]
     return found[0] if len(found) == 1 else None
 
@@ -66,8 +75,35 @@ def new_link(tr):
     return raw
 
 
+def center_code(center):
+    """رمز قصير يعطيه المركز لأولياء الأمور ليرسلوا له طلب نقل أو مشاركة."""
+    if not center.share_code:
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        while True:
+            code = "AB-" + "".join(secrets.choice(alphabet) for _ in range(5))
+            if not Center.objects.filter(share_code=code).exists():
+                break
+        center.share_code = code
+        center.save(update_fields=["share_code"])
+    return center.share_code
+
+
+def find_center(code):
+    code = (code or "").strip().upper().replace(" ", "")
+    if code and not code.startswith("AB-"):
+        code = "AB-" + code.removeprefix("AB")
+    return Center.objects.filter(share_code=code, is_active=True).first() if code else None
+
+
+def active_share(child, center):
+    return ChildShare.objects.filter(child=child, center=center, is_active=True).first()
+
+
 def message(tr, link):
     first = tr.from_child.name.split()[0] if tr.from_child.name else ""
+    if tr.mode == "share":
+        return (f"مرحباً،\n{tr.to_center.name} يطلب مشاركة ملف {first} معه على منصة أبعاد ليعمل الفريقان على نفس الملف.\n"
+                f"راجع الطلب ثم وافق أو ارفض من هذا الرابط (صالح {TRANSFER_HOURS} ساعة):\n{link}")
     return (f"مرحباً،\n{tr.to_center.name} يطلب نقل ملف {first} إليه على منصة أبعاد.\n"
             f"راجع الطلب واختر ما يُنقل، ثم وافق أو ارفض من هذا الرابط (صالح {TRANSFER_HOURS} ساعة):\n{link}")
 
@@ -140,10 +176,24 @@ def perform(tr, sections, ip=None):
     """ينفذ النقل بعد موافقة ولي الأمر. يعيد الملف الجديد."""
     tr = ChildTransfer.objects.select_for_update().get(pk=tr.pk)
     old = Child.objects.select_for_update().get(pk=tr.from_child_id)
-    if tr.status != "pending" or old.transferred_at:
+    if tr.status not in ("pending", "awaiting") or old.transferred_at or not old.is_active:
         raise ValueError("already handled")
-    sections = [k for k in SECTION_KEYS if k in sections]
     now = timezone.now()
+    from .services import notify
+    if tr.mode == "share":
+        sh = active_share(old, tr.to_center) or ChildShare.objects.create(child=old, center=tr.to_center)
+        tr.status, tr.new_child, tr.sections, tr.decided_at, tr.token_hash = "accepted", old, [], now, ""
+        if ip:
+            tr.decided_ip = ip
+        tr.save(update_fields=["status", "new_child", "sections", "decided_at", "decided_ip", "token_hash"])
+        AuditLog.objects.create(center=tr.from_center, action="child_share_start", target=old.name[:200], detail=tr.to_center.name)
+        AuditLog.objects.create(center=tr.to_center, action="child_share_start", target=old.name[:200])
+        for u in User.objects.filter(center=tr.from_center, role="center_admin", is_active=True):
+            notify(u, f"شارك ولي الأمر ملف {old.name} مع {tr.to_center.name}. يعمل الفريقان الآن على نفس الملف.", f"/children/{old.pk}/")
+        if tr.requested_by and not tr.requested_by.is_parent:
+            notify(tr.requested_by, f"تمت مشاركة ملف {old.name} مع مركزكم.", f"/children/{old.pk}/")
+        return old
+    sections = [k for k in SECTION_KEYS if k in sections]
     new = Child.objects.create(center=tr.to_center, name=old.name, birth_date=old.birth_date, gender=old.gender,
                                diagnosis=old.diagnosis, school=old.school, guardian_name=old.guardian_name,
                                guardian_phone=old.guardian_phone)
@@ -156,17 +206,36 @@ def perform(tr, sections, ip=None):
             p.save(update_fields=["center"])
     old.is_active, old.transferred_at, old.transferred_to = False, now, tr.to_center
     old.save(update_fields=["is_active", "transferred_at", "transferred_to"])
-    tr.status, tr.new_child, tr.sections, tr.decided_at, tr.decided_ip, tr.token_hash = "accepted", new, sections, now, ip, ""
+    old.shares.filter(is_active=True).update(is_active=False, ended_at=now)  # المشاركات تنتهي مع النقل
+    tr.status, tr.new_child, tr.sections, tr.decided_at, tr.token_hash = "accepted", new, sections, now, ""
+    if ip:
+        tr.decided_ip = ip
     tr.save(update_fields=["status", "new_child", "sections", "decided_at", "decided_ip", "token_hash"])
     AuditLog.objects.create(center=tr.from_center, action="child_transfer_out", target=old.name[:200],
                             detail=f"إلى {tr.to_center.name} · " + "، ".join(sections))
     AuditLog.objects.create(center=tr.to_center, action="child_transfer_in", target=new.name[:200],
                             detail=f"من مركز آخر · " + "، ".join(sections))
-    from .services import notify
     labels = dict(SECTIONS)
     for u in User.objects.filter(center=tr.from_center, role="center_admin", is_active=True):
         notify(u, f"نُقل ملف {old.name} إلى مركز آخر بموافقة ولي الأمر. يبقى سجله عندكم للقراءة فقط.", f"/children/{old.pk}/")
-    if tr.requested_by:
+    if tr.requested_by and not tr.requested_by.is_parent:
         notify(tr.requested_by, f"وافق ولي الأمر على نقل {new.name}: " + "، ".join(labels[k] for k in sections),
                f"/children/{new.pk}/")
     return new
+
+
+def end_share(share, user):
+    """إيقاف المشاركة: يفقد المركز الشريك الوصول، ويبقى ما سجّله في الملف."""
+    from .services import notify
+    if not share.is_active:
+        return
+    share.is_active, share.ended_at, share.ended_by = False, timezone.now(), user
+    share.save(update_fields=["is_active", "ended_at", "ended_by"])
+    child = share.child
+    # أخصائيو المركز الشريك لم يعودوا مسندين
+    child.therapists.remove(*child.therapists.filter(center=share.center))
+    who = "ولي الأمر" if user and user.is_parent else share.center.name
+    for c in (child.center, share.center):
+        AuditLog.objects.create(center=c, user=user, action="child_share_end", target=child.name[:200], detail=who)
+    for u in User.objects.filter(center__in=[child.center, share.center], role="center_admin", is_active=True):
+        notify(u, f"أوقف {who} مشاركة ملف {child.name} مع {share.center.name}.", "")

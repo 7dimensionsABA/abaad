@@ -37,6 +37,7 @@ class Center(models.Model):
     subscription_ends = models.DateField("نهاية الاشتراك", null=True, blank=True)
     is_active = models.BooleanField("مفعّل", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    share_code = models.CharField("رمز المركز لأولياء الأمور", max_length=12, null=True, blank=True, unique=True)
 
     class Meta:
         verbose_name = "مركز"
@@ -750,9 +751,12 @@ class CompetencyFramework(models.Model):
 
 
 class ChildTransfer(models.Model):
-    """طلب نقل طفل من مركز إلى آخر: يطلبه المركز الجديد، ويوافق عليه ولي الأمر ويختار ما يُنقل."""
-    STATUSES = [("pending", "بانتظار موافقة ولي الأمر"), ("accepted", "تم النقل"), ("declined", "رفضه ولي الأمر"),
-                ("cancelled", "ملغى"), ("locked", "أُغلق بعد محاولات خاطئة")]
+    """طلب نقل طفل أو مشاركته مع مركز آخر: يطلبه المركز الجديد ويوافق ولي الأمر، أو يبدؤه ولي الأمر برمز المركز ويقبله المركز."""
+    STATUSES = [("pending", "بانتظار موافقة ولي الأمر"), ("awaiting", "بانتظار قبول المركز"), ("accepted", "تم"),
+                ("declined", "مرفوض"), ("cancelled", "ملغى"), ("locked", "أُغلق بعد محاولات خاطئة")]
+    MODES = [("transfer", "نقل"), ("share", "مشاركة")]
+    mode = models.CharField(max_length=10, choices=MODES, default="transfer")
+    by_parent = models.BooleanField(default=False)
     from_child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="transfers_out")
     from_center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="transfers_out")
     to_center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="transfers_in")
@@ -782,3 +786,16 @@ class ChildTransfer(models.Model):
     @property
     def state_label(self):
         return dict(self.STATUSES + [("expired", "انتهت صلاحية الرابط")])[self.state]
+
+
+class ChildShare(models.Model):
+    """مركز شريك يعمل على نفس ملف الطفل بموافقة ولي الأمر. يوقفها ولي الأمر أو المركز الشريك."""
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="shares")
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="shared_children")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at"]
