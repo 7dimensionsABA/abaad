@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}{% block title %}بنود تقييم الكفاءة{% endblock %}
+{% block content %}
+<div class="row sb"><h1>بنود تقييم الكفاءة ودرجاتها</h1><a class="btn sm" href="{% url 'competency_list' %}">← تقييم كفاءة الفريق</a></div>
+<p class="help">عدّل المجالات والبنود والدرجات بما يناسب مركزك. التقييمات السابقة تبقى محفوظة ببنودها ودرجاتها وقت إجرائها، والبنود التي لم يتغير نصها تُقارن تلقائياً مع التقييمات السابقة. {% if custom %}<b>تستخدم الآن بنوداً مخصصة.</b>{% else %}تستخدم الآن البنود الافتراضية.{% endif %}</p>
+<form method="post">{% csrf_token %}
+<div class="card"><h2>الدرجات</h2><p class="help">رتّب الدرجات من الأعلى للأدنى. الدرجة 0 تعني «لم يُلاحظ» ولا تدخل في الحساب. اترك السطر فارغاً لحذفه.</p>
+<table class="t"><tr><th style="width:110px">الدرجة</th><th>الوصف</th></tr>
+{% for lv in levels %}<tr><td><input type="number" name="lval" min="0" max="10" value="{{ lv.v }}"></td><td><input name="llabel" value="{{ lv.l }}" placeholder="مثال: يؤديه باستقلالية"></td></tr>{% endfor %}</table>
+<div class="grid g2" style="margin-top:10px"><p><label>حد مستوى «متقن» (%)</label><input type="number" name="high" min="0" max="100" value="{{ fw.high|default:90 }}"></p>
+<p><label>حد مستوى «كفء» (%)</label><input type="number" name="mid" min="0" max="100" value="{{ fw.mid|default:75 }}"></p></div></div>
+<div class="card"><h2>المجالات والبنود</h2><p class="help">لكل مجال: اسمه، ثم بنوده سطراً لكل بند. اترك اسم المجال فارغاً لحذفه. استخدم المجالين الفارغين في الأسفل لإضافة مجالات جديدة.</p>
+{% for d in domains %}<div class="goal"><p><label>اسم المجال</label><input name="dname" value="{{ d.name }}" placeholder="مجال جديد"></p>
+<p><label>البنود (سطر لكل بند)</label><textarea name="ditems" rows="{% if d.items %}{{ d.items|length|add:1 }}{% else %}3{% endif %}">{% for i in d.items %}{{ i.t }}
+{% endfor %}</textarea></p></div>{% endfor %}
+<button class="btn pri">حفظ البنود والدرجات</button></div></form>
+{% if custom %}<form method="post" onsubmit="return confirm('إعادة البنود والدرجات الافتراضية؟')">{% csrf_token %}<button class="btn sm danger" name="action" value="reset">إعادة البنود الافتراضية</button></form>{% endif %}
+{% endblock %}

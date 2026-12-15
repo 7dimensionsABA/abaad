@@ -108,23 +108,55 @@ def competency_list(request):
         hist = list(u.competency_assessments.filter(center=request.center)[:6])
         last = hist[0] if hist else None
         due = (last.next_date if last and last.next_date else (last.date + timedelta(days=180) if last else None))
-        rows.append({"user": u, "last": last, "prev": hist[1] if len(hist) > 1 else None, "level": S.competency_level(last.pct) if last else None,
+        rows.append({"user": u, "last": last, "prev": hist[1] if len(hist) > 1 else None,
+                     "level": S.competency_level(last.pct, last.framework or None) if last else None,
                      "due": due, "overdue": (due is None) or due <= today, "history": hist})
     rows.sort(key=lambda r: (not r["overdue"], r["last"].pct if r["last"] else -1))
-    return render(request, "core/sup_competency.html", {"rows": rows, "nav": "sup_comp"})
+    chart = {"labels": [r["user"].name for r in rows if r["last"]], "now": [r["last"].pct for r in rows if r["last"]],
+             "prev": [r["prev"].pct if r["prev"] else None for r in rows if r["last"]]}
+    fw = S.center_framework(request.center)
+    return render(request, "core/sup_competency.html", {"rows": rows, "chart": chart, "n_items": len(S.fw_items(fw)),
+                                                        "n_domains": len(fw["domains"]), "fw": fw, "nav": "sup_comp"})
+
+
+@requires("competency_assess", feature="competency")
+def competency_settings(request):
+    from .models import CompetencyFramework
+    fw = S.center_framework(request.center)
+    if request.method == "POST":
+        if request.POST.get("action") == "reset":
+            CompetencyFramework.objects.filter(center=request.center).delete()
+            audit(request, "competency_framework_reset", "")
+            messages.success(request, "✓ أُعيدت البنود والدرجات الافتراضية")
+            return redirect("competency_settings")
+        try:
+            data = S.parse_framework(request.POST, fw)
+        except ValueError as e:
+            messages.error(request, str(e))
+        else:
+            CompetencyFramework.objects.update_or_create(center=request.center, defaults={"data": data, "updated_by": request.user})
+            audit(request, "competency_framework", "", f"{len(S.fw_items(data))} بنداً")
+            messages.success(request, "✓ حُفظت البنود والدرجات. التقييمات السابقة تبقى كما هي ببنودها وقت التقييم.")
+            return redirect("competency_settings")
+    levels = fw["levels"] + [{"v": "", "l": ""}] * max(0, 6 - len(fw["levels"]))
+    domains = fw["domains"] + [{"name": "", "items": []}] * 2
+    return render(request, "core/competency_settings.html", {"fw": fw, "levels": levels, "domains": domains, "nav": "sup_comp",
+                                                             "custom": CompetencyFramework.objects.filter(center=request.center).exists()})
 
 
 @requires("competency_assess", feature="competency")
 def competency_new(request, uid):
     staff = get_object_or_404(_staff_qs(request).exclude(pk=request.user.pk), pk=uid)
+    fw = S.center_framework(request.center)
+    valid = {lv["v"] for lv in fw["levels"]}
     if request.method == "POST":
-        scores = {k: int(request.POST.get(k)) for k in S.COMPETENCY_KEYS if (request.POST.get(k) or "").isdigit() and int(request.POST.get(k)) in (0, 1, 2, 3)}
+        scores = {k: int(request.POST.get(k)) for k in S.fw_items(fw) if (request.POST.get(k) or "").isdigit() and int(request.POST.get(k)) in valid}
         if not any(v > 0 for v in scores.values()):
             messages.error(request, "قيّم بنداً واحداً على الأقل")
         else:
             d = _date(request.POST.get("date"), timezone.localdate())
-            a = CompetencyAssessment.objects.create(center=request.center, staff=staff, assessor=request.user, date=d, scores=scores,
-                                                    pct=S.competency_score(scores), strengths=(request.POST.get("strengths") or "")[:3000],
+            a = CompetencyAssessment.objects.create(center=request.center, staff=staff, assessor=request.user, date=d, scores=scores, framework=fw,
+                                                    pct=S.competency_score(scores, fw), strengths=(request.POST.get("strengths") or "")[:3000],
                                                     needs=(request.POST.get("needs") or "")[:3000],
                                                     next_date=_date(request.POST.get("next_date"), d + timedelta(days=180)))
             S.notify(staff, f"📋 أضاف {request.user.name} تقييم كفاءة جديداً لك ({a.pct}%). اطّلع عليه وأكّد الاطلاع.", f"/competency/{a.pk}/")
@@ -132,9 +164,14 @@ def competency_new(request, uid):
             messages.success(request, f"✓ حُفظ التقييم وأُرسل إشعار إلى {staff.name}")
             return redirect("competency_detail", aid=a.pk)
     last = staff.competency_assessments.filter(center=request.center).first()
-    return render(request, "core/competency_form.html", {"staff": staff, "groups": S.COMPETENCIES, "levels": S.COMPETENCY_LEVELS,
-                                                         "prev": last.scores if last else {}, "today": timezone.localdate(),
-                                                         "next": timezone.localdate() + timedelta(days=180), "nav": "sup_comp"})
+    prev_by_text = {}
+    if last:
+        old = last.framework or S.default_framework()
+        prev_by_text = {t: last.scores.get(k) for k, t in S.fw_items(old).items()}
+    groups = [(d["name"], [(i["k"], i["t"], prev_by_text.get(i["t"])) for i in d["items"]]) for d in fw["domains"]]
+    return render(request, "core/competency_form.html", {"staff": staff, "groups": groups, "levels": fw["levels"], "has_prev": bool(last),
+                                                         "today": timezone.localdate(), "next": timezone.localdate() + timedelta(days=180),
+                                                         "nav": "sup_comp"})
 
 
 @login_required
@@ -149,10 +186,29 @@ def competency_detail(request, aid):
         S.notify(a.assessor, f"✓ اطّلع {request.user.name} على تقييم الكفاءة" + (f": {a.staff_comment}" if a.staff_comment else ""), f"/competency/{a.pk}/")
         messages.success(request, "✓ شكراً، أُبلغ المقيّم باطلاعك")
         return redirect("competency_detail", aid=a.pk)
-    prev = a.staff.competency_assessments.filter(center=request.center, date__lt=a.date).first()
-    groups = [(g, [(k, t, a.scores.get(k), prev.scores.get(k) if prev else None) for k, t in items]) for g, items in S.COMPETENCIES]
-    return render(request, "core/competency_detail.html", {"a": a, "groups": groups, "prev": prev, "level": S.competency_level(a.pct),
-                                                           "labels": dict(S.COMPETENCY_LEVELS), "is_staff": is_staff,
+    fw = a.framework or S.default_framework()
+    labels = {lv["v"]: lv["l"] for lv in fw["levels"]}
+    top = S.fw_max(fw)
+    hist = list(a.staff.competency_assessments.filter(center=request.center, date__lte=a.date).order_by("date", "id"))
+    prev = next((x for x in reversed(hist) if x.pk != a.pk and (x.date, x.pk) < (a.date, a.pk)), None)
+    pfw = (prev.framework or S.default_framework()) if prev else None
+    prev_by_text = {t: prev.scores.get(k) for k, t in S.fw_items(pfw).items()} if prev else {}
+    groups = []
+    for d in fw["domains"]:
+        rows = []
+        for i in d["items"]:
+            v, pv = a.scores.get(i["k"]), prev_by_text.get(i["t"])
+            tag = "" if not v else ("ok" if v == top else ("bad" if v == min(x for x in labels if x > 0) else "p"))
+            rows.append({"t": i["t"], "v": v, "label": labels.get(v, "لم يُلاحظ") if v else "لم يُلاحظ", "tag": tag,
+                         "trend": ("↑" if v > pv else "↓") if v and pv and v != pv else ""})
+        groups.append((d["name"], rows))
+    dom_now = S.domain_scores(a.scores, fw)
+    dom_prev = {x["name"]: x["pct"] for x in S.domain_scores(prev.scores, pfw)} if prev else {}
+    chart = {"domains": [x["name"] for x in dom_now], "now": [x["pct"] for x in dom_now], "prev": [dom_prev.get(x["name"]) for x in dom_now],
+             "hist_labels": [x.date.strftime("%Y-%m-%d") for x in hist], "hist": [x.pct for x in hist],
+             "high": fw.get("high", 90), "mid": fw.get("mid", 75)}
+    return render(request, "core/competency_detail.html", {"a": a, "groups": groups, "prev": prev, "level": S.competency_level(a.pct, fw),
+                                                           "fw": fw, "chart": chart, "is_staff": is_staff,
                                                            "nav": "my_comp" if is_staff else "sup_comp"})
 
 
@@ -160,7 +216,7 @@ def competency_detail(request, aid):
 def my_competency(request):
     items = CompetencyAssessment.objects.filter(staff=request.user).select_related("assessor")
     return render(request, "core/my_competency.html", {"items": items, "nav": "my_comp",
-                                                       "levels": {a.pk: S.competency_level(a.pct) for a in items}})
+                                                       "levels": {a.pk: S.competency_level(a.pct, a.framework or None) for a in items}})
 
 
 # ---------------------------------------------------------------- الإشعارات

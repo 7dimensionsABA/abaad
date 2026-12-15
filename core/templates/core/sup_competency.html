@@ -1,7 +1,15 @@
 {% extends "core/base.html" %}{% block title %}تقييم كفاءة الفريق{% endblock %}
 {% block content %}
-<h1>تقييم كفاءة الفريق</h1>
-<p class="help">تقييم بالملاحظة المباشرة أثناء الجلسة على 20 كفاءة في خمسة مجالات: القياس، والتقييم، واكتساب المهارات، وخفض المشاكل السلوكية، والمهنية. يصل الأخصائي إشعار بالتقييم ويؤكد اطلاعه عليه. يُنصح بالتقييم كل 6 أشهر، وأقرب لمن يحتاج خطة تطوير.</p>
+<div class="row sb"><h1>تقييم كفاءة الفريق</h1><a class="btn sm" href="{% url 'competency_settings' %}">⚙ البنود والدرجات</a></div>
+<p class="help">تقييم بالملاحظة المباشرة أثناء الجلسة على {{ n_items }} بنداً في {{ n_domains }} مجالات. يصل الأخصائي إشعار بالتقييم ويؤكد اطلاعه عليه. يُنصح بالتقييم كل 6 أشهر، وأقرب لمن يحتاج خطة تطوير.</p>
+{% if chart.labels %}<div class="card"><h2>آخر نتيجة لكل عضو</h2><div class="chartbox" style="height:{% widthratio chart.labels|length 1 38 %}px;min-height:180px"><canvas id="c-team"></canvas></div></div>
+{{ chart|json_script:"team-data" }}{{ fw.high|json_script:"t-high" }}{{ fw.mid|json_script:"t-mid" }}
+<script>
+(function(){if(!window.Chart)return;var d=JSON.parse(document.getElementById('team-data').textContent),hi=JSON.parse(document.getElementById('t-high').textContent),mid=JSON.parse(document.getElementById('t-mid').textContent);
+var col=d.now.map(function(v){return v>=hi?'#1f7a6d':(v>=mid?'#d99a1e':'#d64545')});
+var ds=[{label:'آخر تقييم',data:d.now,backgroundColor:col,borderRadius:6}];if(d.prev.some(function(x){return x!==null}))ds.push({label:'السابق',data:d.prev,backgroundColor:'#c9d6d3',borderRadius:6});
+new Chart(document.getElementById('c-team'),{type:'bar',data:{labels:d.labels,datasets:ds},options:{indexAxis:'y',animation:false,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{x:{min:0,max:100,ticks:{callback:function(v){return v+'%'}}}}}});})();
+</script>{% endif %}
 <div class="card"><table class="t"><tr><th>العضو</th><th>آخر تقييم</th><th>النتيجة</th><th>التغير</th><th>اطلع عليه</th><th>التقييم القادم</th><th></th></tr>
 {% for r in rows %}<tr><td><b>{{ r.user.name }}</b><div class="mut">{{ r.user.get_role_display }}</div></td>
 <td>{% if r.last %}<a href="{% url 'competency_detail' r.last.pk %}">{{ r.last.date|date:"Y-m-d" }}</a>{% else %}<span class="mut">لم يُقيّم</span>{% endif %}</td>

@@ -617,14 +617,89 @@ COMPETENCY_LEVELS = [(3, "متقن"), (2, "يؤديه مع ملاحظات"), (1,
 COMPETENCY_KEYS = {k: t for _, items in COMPETENCIES for k, t in items}
 
 
-def competency_score(scores):
-    """النسبة = مجموع الدرجات ÷ (3 × عدد البنود المقيّمة) × 100؛ البنود «لم يُلاحظ» (0) لا تدخل في الحساب."""
-    vals = [int(v) for k, v in scores.items() if k in COMPETENCY_KEYS and str(v).isdigit() and 1 <= int(v) <= 3]
-    return round(sum(vals) * 100 / (3 * len(vals)), 1) if vals else 0
+def default_framework():
+    return {"domains": [{"name": g, "items": [{"k": k, "t": t} for k, t in items]} for g, items in COMPETENCIES],
+            "levels": [{"v": v, "l": l} for v, l in COMPETENCY_LEVELS], "high": 90, "mid": 75}
 
 
-def competency_level(pct):
-    return ("متقن", "ok") if pct >= 90 else (("كفء", "p") if pct >= 75 else ("يحتاج خطة تطوير", "bad"))
+def center_framework(center):
+    """بنود المركز المخصصة إن وُجدت، وإلا الافتراضية."""
+    from .models import CompetencyFramework
+    fw = CompetencyFramework.objects.filter(center=center).first() if center else None
+    return fw.data if fw and fw.data.get("domains") else default_framework()
+
+
+def fw_items(fw):
+    return {i["k"]: i["t"] for d in fw["domains"] for i in d["items"]}
+
+
+def fw_max(fw):
+    return max([lv["v"] for lv in fw["levels"]] or [1]) or 1
+
+
+def competency_score(scores, fw=None):
+    """النسبة = مجموع الدرجات ÷ (أعلى درجة × عدد البنود المقيّمة) × 100؛ الدرجة 0 («لم يُلاحظ») لا تدخل في الحساب."""
+    fw = fw or default_framework()
+    keys, valid, top = fw_items(fw), {lv["v"] for lv in fw["levels"]}, fw_max(fw)
+    vals = [int(v) for k, v in scores.items() if k in keys and str(v).isdigit() and int(v) in valid and int(v) > 0]
+    return round(sum(vals) * 100 / (top * len(vals)), 1) if vals else 0
+
+
+def domain_scores(scores, fw):
+    top, out = fw_max(fw), []
+    for d in fw["domains"]:
+        vals = [int(scores[i["k"]]) for i in d["items"] if str(scores.get(i["k"], "")).isdigit() and int(scores[i["k"]]) > 0]
+        out.append({"name": d["name"], "pct": round(sum(vals) * 100 / (top * len(vals)), 1) if vals else None})
+    return out
+
+
+def competency_level(pct, fw=None):
+    fw = fw or default_framework()
+    return ("متقن", "ok") if pct >= fw.get("high", 90) else (("كفء", "p") if pct >= fw.get("mid", 75) else ("يحتاج خطة تطوير", "bad"))
+
+
+def parse_framework(post, old):
+    """يبني البنود من النموذج: لكل مجال اسم وبنود (سطر لكل بند). يحافظ على مفاتيح البنود التي لم يتغير نصها
+    حتى تبقى المقارنة مع التقييمات السابقة صحيحة."""
+    old_keys = {t: k for k, t in fw_items(old).items()}
+    used, n = set(old_keys.values()), 0
+    domains = []
+    for name, text in zip(post.getlist("dname"), post.getlist("ditems")):
+        name = name.strip()[:120]
+        lines = [x.strip()[:300] for x in text.splitlines() if x.strip()]
+        if not name or not lines:
+            continue
+        items = []
+        for t in lines:
+            k = old_keys.get(t)
+            if not k or any(i["k"] == k for d in domains for i in d["items"]) or any(i["k"] == k for i in items):
+                while True:
+                    n += 1
+                    k = f"c{n}"
+                    if k not in used:
+                        break
+                used.add(k)
+            items.append({"k": k, "t": t})
+        domains.append({"name": name, "items": items})
+    levels = []
+    for v, l in zip(post.getlist("lval"), post.getlist("llabel")):
+        if str(v).strip().isdigit() and l.strip() and int(v) <= 10 and int(v) not in [x["v"] for x in levels]:
+            levels.append({"v": int(v), "l": l.strip()[:60]})
+    levels.sort(key=lambda x: -x["v"])
+
+    def num(k, d):
+        try:
+            return min(100, max(0, int(post.get(k))))
+        except (TypeError, ValueError):
+            return d
+    high, mid = num("high", 90), num("mid", 75)
+    if not domains:
+        raise ValueError("أضف مجالاً واحداً على الأقل فيه بند واحد")
+    if not [x for x in levels if x["v"] > 0]:
+        raise ValueError("أضف درجة واحدة على الأقل أكبر من صفر")
+    if mid > high:
+        raise ValueError("حد «كفء» يجب أن يكون أقل من حد «متقن»")
+    return {"domains": domains, "levels": levels, "high": high, "mid": mid}
 
 
 def notify(user, text, url=""):
