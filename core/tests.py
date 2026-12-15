@@ -898,3 +898,93 @@ class FamilyTrainingTests(Base):
             "blocks": [], "family": {"rated": True, "participation": 4}}), content_type="application/json")
         from .models import FamilyEngagement
         self.assertFalse(FamilyEngagement.objects.exists())
+
+
+class SupervisorToolsTests(Base):
+    def test_ioa_overview_page_and_menu(self):
+        from .models import IOARecord, Session
+        for _ in range(4):
+            Session.objects.create(child=self.kid, therapist=self.th)
+        IOARecord.objects.create(child=self.kid, kind="total", behavior="صراخ", primary_observer=self.th, secondary_observer=self.sup, agreement=70)
+        o = S.ioa_overview([self.kid], 30)
+        row = o["rows"][0]
+        self.assertEqual((row["sessions"], row["n"], row["coverage"], row["status"]), (4, 1, 25, "اتفاق منخفض"))
+        self.assertEqual(o["below_n"], 1)
+        self.login("sup")
+        page = self.client.get("/supervision/ioa/?days=90")
+        self.assertContains(page, "أدوات المشرف")
+        self.assertContains(page, "اتفاق منخفض")
+        # الأخصائي لا يرى أدوات المشرف
+        self.login("th")
+        self.assertEqual(self.client.get("/supervision/ioa/").status_code, 403)
+        self.assertNotContains(self.client.get("/children/"), "أدوات المشرف")
+
+
+class SupervisorReviewTests(Base):
+    def test_reviews_approve_and_return_with_notification(self):
+        from .models import Notification
+        rep = MonthlyReport.objects.create(child=self.kid, month=timezone.localdate().replace(day=1), content="نص", created_by=self.th)
+        plan = BehaviorPlan.objects.create(child=self.kid, behavior="الصراخ", updated_by=self.th)
+        self.login("th")
+        self.assertEqual(self.client.get("/supervision/reviews/").status_code, 403)
+        self.login("sup")
+        page = self.client.get("/supervision/reviews/")
+        self.assertContains(page, "الصراخ")
+        self.assertContains(page, "بانتظار الاعتماد")
+        self.client.post("/supervision/reviews/", {"kind": "report", "id": rep.pk, "action": "approve"})
+        rep.refresh_from_db()
+        self.assertEqual((rep.status, rep.approved_by), ("approved", self.sup))
+        self.client.post("/supervision/reviews/", {"kind": "bip", "id": plan.pk, "action": "return", "note": "أضف خطة الأزمات"})
+        plan.refresh_from_db()
+        self.assertEqual(plan.status, "draft")
+        n = Notification.objects.filter(user=self.th)
+        self.assertEqual(n.count(), 2)
+        self.assertTrue(any("أضف خطة الأزمات" in x.text for x in n))
+        self.login("th")
+        self.assertContains(self.client.get("/children/"), "nbadge")
+        self.client.get("/notifications/")
+        self.assertFalse(Notification.objects.filter(user=self.th, read_at__isnull=True).exists())
+
+
+class MaintenanceProbeTests(Base):
+    def test_due_probes_and_failed_probe_reopens_goal(self):
+        from .models import GoalProbe
+        today = timezone.localdate()
+        self.goal.status, self.goal.mastered_at, self.goal.phase = "mastered", today - timedelta(days=15), "maintenance"
+        self.goal.save()
+        d = S.probes_due([self.kid])
+        self.assertEqual([x["kind"] for x in d["due"]], ["m2w"])
+        self.assertEqual(d["gen_missing"], [self.goal])
+        self.login("th")
+        self.assertContains(self.client.get("/supervision/maintenance/"), "احتفاظ بعد أسبوعين")
+        self.client.post(f"/goals/{self.goal.pk}/probe/", {"kind": "m2w", "correct": "9", "total": "10"})
+        self.assertTrue(GoalProbe.objects.get().passed)
+        self.assertEqual(S.probes_due([self.kid])["due"], [])
+        self.client.post(f"/goals/{self.goal.pk}/probe/", {"kind": "gen", "correct": "3", "total": "10", "dimension": "person", "reopen": "on"})
+        self.goal.refresh_from_db()
+        self.assertEqual((self.goal.status, self.goal.phase), ("active", "training"))
+        self.assertEqual(self.client.post(f"/goals/{self.goal.pk}/probe/", {"kind": "m1m", "correct": "5", "total": "3"}).status_code, 302)
+        self.assertEqual(GoalProbe.objects.count(), 2)
+
+
+class CompetencyTests(Base):
+    def test_assessment_notifies_and_staff_acknowledges(self):
+        from .models import CompetencyAssessment, Notification
+        self.assertEqual(S.competency_score({"m1": 3, "m2": 2, "m3": 0, "s1": 1}), round(6 * 100 / 9, 1))
+        self.login("sup")
+        self.assertContains(self.client.get("/supervision/competency/"), self.th.name)
+        r = self.client.post(f"/supervision/competency/{self.th.pk}/new/", {"m1": "3", "m2": "3", "s1": "2", "needs": "التلقين"})
+        a = CompetencyAssessment.objects.get()
+        self.assertEqual((a.staff, a.assessor, a.pct), (self.th, self.sup, round(8 * 100 / 9, 1)))
+        self.assertRedirects(r, f"/competency/{a.pk}/", fetch_redirect_response=False)
+        self.assertTrue(Notification.objects.filter(user=self.th, url=f"/competency/{a.pk}/").exists())
+        # زميل آخر لا يرى التقييم
+        self.login("th2")
+        self.assertEqual(self.client.get(f"/competency/{a.pk}/").status_code, 403)
+        self.login("th")
+        self.assertEqual(self.client.get("/supervision/competency/").status_code, 403)
+        self.assertContains(self.client.get("/my/competency/"), "اطّلع الآن")
+        self.client.post(f"/competency/{a.pk}/", {"comment": "شكراً"})
+        a.refresh_from_db()
+        self.assertIsNotNone(a.acknowledged_at)
+        self.assertTrue(Notification.objects.filter(user=self.sup).exists())

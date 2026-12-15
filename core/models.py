@@ -676,3 +676,53 @@ class FamilyEngagement(models.Model):
 
     class Meta:
         ordering = ["-date", "-id"]
+
+
+class GoalProbe(models.Model):
+    """اختبار احتفاظ أو تعميم لهدف متقن: هل ما زال الطفل يؤدي المهارة بعد مدة، أو مع شخص/مكان/أدوات مختلفة؟"""
+    KINDS = [("m2w", "احتفاظ بعد أسبوعين"), ("m1m", "احتفاظ بعد شهر"), ("gen", "تعميم")]
+    GEN_DIMS = [("", "—"), ("person", "شخص مختلف"), ("place", "مكان مختلف"), ("materials", "أدوات مختلفة"), ("instruction", "تعليمات مختلفة")]
+    goal = models.ForeignKey(Goal, on_delete=models.CASCADE, related_name="probes")
+    kind = models.CharField("نوع الاختبار", max_length=4, choices=KINDS)
+    dimension = models.CharField("بُعد التعميم", max_length=12, choices=GEN_DIMS, blank=True)
+    date = models.DateField("التاريخ", default=date.today)
+    correct = models.PositiveIntegerField("الاستجابات الصحيحة", default=0)
+    total = models.PositiveIntegerField("عدد المحاولات", default=0)
+    pct = models.FloatField("النسبة %", default=0)
+    passed = models.BooleanField("ناجح", default=False)
+    notes = models.CharField("ملاحظة", max_length=500, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+
+class CompetencyAssessment(models.Model):
+    """تقييم كفاءة أخصائي بالملاحظة المباشرة، يُشعَر به الأخصائي ويؤكد اطلاعه."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="competency_assessments")
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="competency_assessments", verbose_name="الأخصائي")
+    assessor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+", verbose_name="المقيّم")
+    date = models.DateField("تاريخ التقييم", default=date.today)
+    scores = models.JSONField("الدرجات", default=dict)
+    pct = models.FloatField("النسبة %", default=0)
+    strengths = models.TextField("نقاط القوة", blank=True)
+    needs = models.TextField("جوانب التطوير والخطة", blank=True)
+    next_date = models.DateField("موعد التقييم القادم", null=True, blank=True)
+    acknowledged_at = models.DateTimeField("اطلع عليه الأخصائي", null=True, blank=True)
+    staff_comment = models.TextField("تعليق الأخصائي", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+
+class Notification(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
+    text = models.CharField(max_length=300)
+    url = models.CharField(max_length=300, blank=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]

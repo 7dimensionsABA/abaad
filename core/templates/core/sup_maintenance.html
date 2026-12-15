@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}{% block title %}الاحتفاظ والتعميم{% endblock %}
+{% block content %}
+<h1>اختبارات الاحتفاظ والتعميم</h1>
+<p class="help">بعد إتقان الهدف يُختبر مرة بعد أسبوعين ومرة بعد شهر من تاريخ الإتقان، بدون تلقين، للتأكد أن الطفل ما زال يؤدي المهارة. ويُختبر التعميم مع شخص أو مكان أو أدوات مختلفة. النجاح = الوصول لنسبة إتقان الهدف نفسها. إذا فشل الاختبار يمكن إعادة الهدف لمرحلة التدريب مباشرة.</p>
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="kpi"><b>{{ d.due|length }}</b><span>اختبارات مستحقة الآن</span></div>
+  <div class="kpi"><b>{{ d.upcoming|length }}</b><span>تستحق خلال 7 أيام</span></div>
+  <div class="kpi"><b>{{ d.failed|length }}</b><span>اختبارات لم ينجح فيها (آخر 30 يوماً)</span></div>
+  <div class="kpi"><b>{{ d.gen_missing|length }}</b><span>أهداف متقنة لم يُختبر تعميمها</span></div>
+</div>
+
+<div class="card"><h2>مستحقة الآن</h2>
+{% for x in d.due %}{% include "core/_probe_row.html" with g=x.goal kind=x.kind due=x.due state=x.state %}{% empty %}<p class="mut">لا توجد اختبارات مستحقة 👍</p>{% endfor %}</div>
+
+<div class="card"><h2>تستحق خلال الأسبوع القادم</h2>
+{% for x in d.upcoming %}{% include "core/_probe_row.html" with g=x.goal kind=x.kind due=x.due state="upcoming" %}{% empty %}<p class="mut">لا شيء هذا الأسبوع.</p>{% endfor %}</div>
+
+<div class="grid g2">
+<div class="card"><h2>لم ينجح فيها</h2><p class="help">الطفل لم يحتفظ بالمهارة. يُنصح بإعادة الهدف للتدريب ومراجعة جدول التعزيز وفرص الممارسة.</p>
+<table class="t"><tr><th>الطفل</th><th>الهدف</th><th>الاختبار</th><th>النتيجة</th></tr>
+{% for x in d.failed %}<tr><td><a href="{% url 'child' x.goal.child_id %}?tab=skills">{{ x.goal.child.name }}</a></td><td>{{ x.goal.title|truncatechars:50 }}</td><td>{{ x.probe.get_kind_display }}</td><td><span class="tag bad">{{ x.probe.pct }}%</span> <span class="mut">{{ x.probe.date|date:"m-d" }}</span></td></tr>
+{% empty %}<tr><td colspan="4" class="mut">لا يوجد.</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>لم يُختبر تعميمها</h2>
+{% for g in d.gen_missing %}{% include "core/_probe_row.html" with g=g kind="gen" due=None state="gen" %}{% empty %}<p class="mut">لا يوجد.</p>{% endfor %}</div>
+</div>
+{% endblock %}

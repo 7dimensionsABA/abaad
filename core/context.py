@@ -12,4 +12,5 @@ def app_context(request):
         "feat": P.Gate(lambda k: P.has_feature(center, k)),
         "can_approve": P.can_approve(request) if center else u.is_platform,
         "plan": P.plan_of(center) if center else None,
+        "unread_notifs": u.notifications.filter(read_at__isnull=True).count(),
     }
