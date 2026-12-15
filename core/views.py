@@ -17,7 +17,7 @@ from .access import audit, get_child, platform_required, require_perm, requires,
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (CHAINING, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
-                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent)
+                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES)
 
 TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
@@ -112,8 +112,9 @@ def child_detail(request, pk):
         ctx["today"] = timezone.localdate()
     elif tab == "prefs":
         prefs = []
+        from . import preferences as PF
         for a in child.preference_assessments.select_related("created_by")[:20]:
-            prefs.append({"a": a, "r": S.preference_results(a.items, a.trials)})
+            prefs.append({"a": a, "r": PF.results(a)})
         ctx["prefs"] = prefs
         ctx["tools_key"] = f"abaad_tools_{child.pk}"
     elif tab == "history":
@@ -747,10 +748,48 @@ def family_engagement_save(request, pk):
 
 @requires("sessions_record", feature="assessment")
 def pref_new(request, pk):
+    from . import preferences as PF
     child = get_child(request, pk)
-    last = child.preference_assessments.first()
-    return render(request, "core/pref_run.html", {"child": child, "nav": "children",
-                                                  "last_items": last.items if last else []})
+    method = request.GET.get("method")
+    if method not in dict(PREF_METHODS):
+        methods = [(k, dict(PREF_METHODS)[k], PF.METHOD_INFO[k][0], PF.METHOD_INFO[k][1]) for k in PF.METHOD_ORDER]
+        return render(request, "core/pref_choose.html", {"child": child, "nav": "children", "methods": methods})
+    if method == "raisd":
+        return pref_raisd(request, child)
+    # العناصر المبدئية: من مقابلة ولي الأمر المختارة، وإلا من آخر تقييم مباشر
+    src = child.preference_assessments.filter(pk=request.GET.get("from") or 0).first() if str(request.GET.get("from", "")).isdigit() else None
+    if src and src.method == "raisd":
+        last_items = [{"type": "name", "name": t, "img": ""} for t in (src.data or {}).get("top", [])]
+    else:
+        last = child.preference_assessments.exclude(method="raisd").first()
+        last_items = last.items if last else []
+    ctx = {"child": child, "nav": "children", "last_items": last_items, "method": method,
+           "method_label": dict(PREF_METHODS)[method], "method_desc": PF.METHOD_INFO[method][1],
+           "categories": PREF_CATEGORIES, "tools_key": f"abaad_tools_{child.pk}"}
+    return render(request, "core/pref_run.html" if method == "paired" else "core/pref_method.html", ctx)
+
+
+def pref_raisd(request, child, parent_mode=False):
+    from . import preferences as PF
+    error = None
+    if request.method == "POST":
+        data, error = PF.clean_raisd(request.POST)
+        if data:
+            data["by_parent"] = parent_mode
+            PreferenceAssessment.objects.create(child=child, method="raisd", data=data, created_by=request.user,
+                                                notes=("بواسطة ولي الأمر" if parent_mode else ""))
+            if not parent_mode:
+                audit(request, "preference_raisd", child)
+                messages.success(request, "✓ حُفظت المقابلة. استخدم العناصر المرشحة في تقييم مباشر.")
+                return redirect(f"/children/{child.pk}/?tab=prefs")
+            AuditLog.objects.create(center=child.center, user=request.user, action="preference_raisd_parent", target=child.name[:200])
+            messages.success(request, "✓ شكراً لك، وصلت إجاباتك للأخصائي")
+            return redirect("parent_child", pk=child.pk)
+    back = f"/parent/child/{child.pk}/" if parent_mode else f"/children/{child.pk}/?tab=prefs"
+    return render(request, "core/pref_raisd.html", {"child": child, "questions": PF.RAISD_QUESTIONS, "error": error,
+                                                    "post": request.POST if request.method == "POST" else {},
+                                                    "parent_mode": parent_mode, "back_url": back,
+                                                    "nav": "children"})
 
 
 @require_POST
@@ -761,19 +800,25 @@ def pref_save(request, pk):
         d = json.loads(request.body)
     except ValueError:
         return JsonResponse({"ok": False}, status=400)
-    items = []
-    for i in d.get("items") or []:
-        if not (isinstance(i, dict) and str(i.get("name", "")).strip()):
-            continue
-        img = str(i.get("img") or "")
-        if not (img.startswith("data:image/jpeg;base64,") or img.startswith("data:image/png;base64,")) or len(img) > 200_000:
-            img = ""
-        if i.get("type") == "img" and not img:
-            continue  # مثير من نوع صورة بدون صورة صالحة
-        items.append({"type": "img" if img else "name", "name": str(i["name"]).strip()[:60], "img": img})
-    if not 2 <= len(items) <= 12:
-        return JsonResponse({"ok": False, "error": "من عنصرين إلى 12 عنصراً"}, status=400)
+    from . import preferences as PF
+    method = d.get("method") or "paired"
+    if method not in dict(PREF_METHODS) or method == "raisd":
+        return JsonResponse({"ok": False, "error": "طريقة غير معروفة"}, status=400)
+    category = d.get("category") if d.get("category") in dict(PREF_CATEGORIES) else ""
+    items = PF.clean_items(d.get("items"))
+    lo = 1 if method in ("single", "pr") else 2
+    if not lo <= len(items) <= 12:
+        return JsonResponse({"ok": False, "error": f"من {lo} إلى 12 عنصراً"}, status=400)
     n = len(items)
+    if method != "paired":
+        data, err = PF.clean_data(method, d.get("data") or {}, n)
+        if err:
+            return JsonResponse({"ok": False, "error": err}, status=400)
+        a = PreferenceAssessment.objects.create(child=child, method=method, category=category, items=items, data=data,
+                                                notes=(d.get("notes") or "")[:2000], created_by=request.user)
+        audit(request, "preference_save", child, f"{method} {n} items")
+        rows = PF.results(a)["rows"]
+        return JsonResponse({"ok": True, "id": a.pk, "top": rows[0]["name"] if rows else ""})
     trials = []
     for t in d.get("trials") or []:
         if (isinstance(t, list) and len(t) == 3 and all(isinstance(x, int) for x in t[:2]) and 0 <= t[0] < n and 0 <= t[1] < n
@@ -782,7 +827,7 @@ def pref_save(request, pk):
     if not trials:
         return JsonResponse({"ok": False, "error": "لا توجد محاولات"}, status=400)
     a = PreferenceAssessment.objects.create(child=child, items=items, trials=trials[:500], notes=(d.get("notes") or "")[:2000],
-                                            created_by=request.user)
+                                            category=category, created_by=request.user)
     audit(request, "preference_save", child, f"{n} items")
     r = S.preference_results(items, trials)
     return JsonResponse({"ok": True, "id": a.pk, "top": r["rows"][0]["name"] if r["rows"] else ""})
@@ -966,6 +1011,15 @@ def parent_home(request):
         return redirect("home")
     kids = request.user.parent_children.filter(is_active=True)
     return render(request, "core/parent.html", {"kids": kids})
+
+
+@login_required
+def parent_prefs(request, pk):
+    """ولي الأمر يعبئ استبيان ما يحبه طفله (مقابلة التفضيلات) من بوابته."""
+    child = get_object_or_404(request.user.parent_children, pk=pk)
+    if not P.has_feature(child.center, "parent_portal"):
+        return render(request, "core/upgrade.html", {"feature": P.FEATURES["parent_portal"], "parent": True}, status=402)
+    return pref_raisd(request, child, parent_mode=True)
 
 
 @login_required

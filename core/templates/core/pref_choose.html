@@ -1,0 +1,10 @@
+{% extends "core/base.html" %}{% block title %}تقييم تفضيلات جديد — {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><div><h1 style="margin:0">تقييم تفضيلات جديد</h1><div class="mut">{{ child.name }}</div></div><a class="btn" href="{% url 'child' child.pk %}?tab=prefs">رجوع</a></div>
+<p class="help">الترتيب المقترح: ابدأ بمقابلة ولي الأمر لاختيار العناصر، ثم MSWO للترتيب، ثم MSWO المختصر في بداية الجلسات. افصل الأطعمة عن الألعاب والأنشطة في تقييمات مستقلة، لأن الأطعمة تطغى عادة على غيرها.</p>
+<div class="grid g2">
+{% for key, label, tag, desc in methods %}<a class="card" href="?method={{ key }}" style="text-decoration:none;color:inherit;display:block">
+<div class="row sb"><h3 style="margin:0">{{ label }}</h3><span class="tag p">{{ tag }}</span></div>
+<p class="mut" style="margin:8px 0 0">{{ desc }}</p></a>{% endfor %}
+</div>
+{% endblock %}

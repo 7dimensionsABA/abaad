@@ -422,7 +422,7 @@ PREF_EVERY_DAYS = 30
 
 def preference_due(child):
     """التفضيلات تتغير، فيُعاد تقييمها كل شهر. يرجع None إذا لم يحن الموعد، وإلا رسالة التنبيه."""
-    last = child.preference_assessments.order_by("-date", "-id").first()
+    last = child.preference_assessments.exclude(method="raisd").order_by("-date", "-id").first()
     if not last:
         return "لم يُجرَ تقييم تفضيلات لهذا الطفل بعد"
     days = (timezone.localdate() - last.date).days

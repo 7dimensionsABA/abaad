@@ -5,6 +5,8 @@
 """
 from datetime import date
 
+from .arabic import months as M
+
 MILESTONES = [  # (الحقل، الاسم، العمر المتوقع بالأشهر)
     ("m_sat", "الجلوس دون مساندة", 9),
     ("m_pointed", "الإشارة للطلب أو المشاركة", 15),
@@ -38,7 +40,7 @@ def suggestions(child):
         out.append(("alert", "يوجد تراجع في مهارات مكتسبة: فقدان أي مهارة في أي عمر علامة تستدعي مراجعة طبية نمائية إن لم تتم، وتوثيق العمر والمهارات بدقة."))
     for r in milestone_rows(h):
         if r["late"]:
-            out.append(("warn", f"{r['label']} في عمر {r['value']} شهراً، بينما يبلغه 75% من الأطفال بعمر {r['expected']} شهراً (CDC 2022). يُراعى في التقييم وترتيب الأهداف."))
+            out.append(("warn", f"{r['label']} في عمر {M(r['value'])}، بينما يبلغه 75% من الأطفال بعمر {M(r['expected'])} (CDC 2022). يُراعى في التقييم وترتيب الأهداف."))
     names = {d.name for d in dx}
     lang_concern = names & {"asd", "language", "gdd"} or (h and h.m_first_word and h.m_first_word > 15)
     if h and not h.hearing_test and lang_concern:
@@ -61,9 +63,9 @@ def suggestions(child):
     first_dx = min((d.date for d in dx if d.date), default=None)
     if first_dx and child.birth_date:
         age_dx = months_between(child.birth_date, first_dx)
-        txt = f"عمر أول تشخيص: {age_dx} شهراً."
+        txt = f"عمر أول تشخيص: {M(age_dx)}."
         if h and h.first_concern_months is not None and age_dx >= h.first_concern_months:
-            txt += f" الفجوة بين ملاحظة القلق والتشخيص: {age_dx - h.first_concern_months} شهراً."
+            txt += f" الفجوة بين ملاحظة القلق والتشخيص: {M(age_dx - h.first_concern_months)}."
         out.append(("info", txt))
     current = [s for s in sv if s.current]
     if not current:

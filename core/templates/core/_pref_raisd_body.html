@@ -1,0 +1,12 @@
+{% load abaad %}<div class="card" style="max-width:820px">
+<div class="row sb"><div><h1 style="margin:0">{% if parent_mode %}استبيان ما يحبه طفلك{% else %}مقابلة ولي الأمر عن التفضيلات (RAISD){% endif %}</h1><div class="mut">{{ child.name }}</div></div>
+<a class="btn" href="{{ back_url }}">رجوع</a></div>
+<p class="help">{% if parent_mode %}إجاباتك تساعد الأخصائي على اختيار ما يحفّز طفلك في الجلسات. اكتب كل ما يخطر لك، ولو كان بسيطاً.{% else %}اسأل ولي الأمر عن كل مجال، ثم اختر أهم 3–5 عناصر لتُعرض في تقييم مباشر (MSWO أو العرض الزوجي).{% endif %}</p>
+{% if error %}<ul class="msgs"><li class="error">{{ error }}</li></ul>{% endif %}
+<form method="post">{% csrf_token %}
+{% for key, label, hint in questions %}<p><label>{{ label }}</label><textarea name="{{ key }}" rows="2" placeholder="{{ hint }}">{{ post|get:key|default:"" }}</textarea></p>{% endfor %}
+<h3>{% if parent_mode %}أكثر الأشياء التي يحبها (حتى 5){% else %}العناصر المرشحة للتقييم المباشر (حتى 5){% endif %}</h3>
+<div class="grid g2">{% for i in "12345" %}<p><input name="top{{ i }}" maxlength="60" placeholder="{{ i }}." value="{% with k='top'|add:i %}{{ post|get:k|default:'' }}{% endwith %}"></p>{% endfor %}</div>
+<button class="btn pri">حفظ</button>
+</form>
+</div>
