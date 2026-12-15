@@ -399,6 +399,28 @@ class NewFeatureTests(Base):
         self.assertNotContains(r, "?tab=assessment")
         self.assertEqual(self.client.get(f"/children/{self.kid.pk}/assessment/new/").status_code, 402)
 
+    def test_trials_planned_per_goal(self):
+        self.login("sup")
+        base = f"/children/{self.kid.pk}/goals/new/"
+        self.client.post(base, {"title": "تقليد حركي", "kind": "dtt", "trials_planned": "5"})
+        self.client.post(base, {"title": "طلب بكلمة", "kind": "dtt", "trials_planned": "opp"})
+        self.client.post(base, {"title": "تسمية", "kind": "dtt"})
+        g5 = self.kid.goals.get(title="تقليد حركي")
+        self.assertEqual(g5.trials_planned, 5)
+        self.assertIsNone(self.kid.goals.get(title="طلب بكلمة").trials_planned)
+        self.assertEqual(self.kid.goals.get(title="تسمية").trials_planned, 10)
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        self.assertContains(r, "5 في كل جلسة")
+        self.assertContains(r, "حسب الفرص")
+        r = self.client.get(f"/children/{self.kid.pk}/live/")
+        self.assertContains(r, '"trials": 5')
+        self.client.post(f"/goals/{g5.pk}/", {"action": "trials", "trials_planned": "opp"})
+        g5.refresh_from_db()
+        self.assertIsNone(g5.trials_planned)
+        self.client.post(f"/goals/{g5.pk}/", {"action": "trials", "trials_planned": "10"})
+        g5.refresh_from_db()
+        self.assertEqual(g5.trials_planned, 10)
+
     def test_task_analysis_goal_and_session(self):
         self.login("sup")
         self.client.post(f"/children/{self.kid.pk}/goals/new/", {"title": "غسل اليدين", "kind": "ta", "chaining": "forward",

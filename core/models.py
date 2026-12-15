@@ -278,6 +278,8 @@ class Goal(models.Model):
     chaining = models.CharField("طريقة التسلسل", max_length=10, choices=CHAINING, default="total", blank=True)
     mastery_pct = models.PositiveIntegerField("نسبة الإتقان %", default=80)
     mastery_sessions = models.PositiveIntegerField("عدد الجلسات المتتالية", default=3)
+    trials_planned = models.PositiveSmallIntegerField("عدد المحاولات في الجلسة", null=True, blank=True, default=10,
+                                                      help_text="5 أو 10، أو فارغ = حسب الفرص الطبيعية في الجلسة")
     phase = models.CharField("المرحلة الحالية", max_length=12, choices=PHASES, default="baseline")
     status = models.CharField("الحالة", max_length=10, choices=STATUSES, default="active")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)

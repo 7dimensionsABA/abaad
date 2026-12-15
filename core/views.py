@@ -324,10 +324,12 @@ def goal_create(request, pk):
         mastery_sessions = min(20, max(1, int(request.POST.get("mastery_sessions") or 3)))
     except ValueError:
         mastery_pct, mastery_sessions = 80, 3
+    tp = request.POST.get("trials_planned", "10")
+    extra_tp = {"trials_planned": int(tp) if tp in ("5", "10") else None}
     disc = request.POST.get("discipline")
     if disc not in dict(DISCIPLINES):
         disc = (skill.domain.discipline if skill else "") or request.user.discipline or "aba"
-    extra = {"discipline": disc}
+    extra = {"discipline": disc, **extra_tp}
     if kind == "num":
         try:
             extra["target_value"] = float(request.POST.get("target_value") or "")
@@ -368,6 +370,9 @@ def goal_update(request, gid):
         g.status, g.mastered_at = "active", None
     elif act == "pause":
         g.status = "paused"
+    elif act == "trials":
+        tp = request.POST.get("trials_planned")
+        g.trials_planned = int(tp) if tp in ("5", "10") else None
     elif act == "level" and request.POST.get("speech_level") in dict(SPEECH_LEVELS):
         g.speech_level = request.POST["speech_level"]
     elif act in ("target_master", "target_activate"):
@@ -422,6 +427,7 @@ def live_session(request, pk):
               "discipline": g.get_discipline_display(), "unit": g.get_unit_display() if g.unit else "",
               "direction": g.direction, "target_value": g.target_value, "assist_target": g.assist_target,
               "level": g.get_speech_level_display() if g.speech_level else "",
+              "trials": g.trials_planned if g.kind in ("dtt", "assist") else None,
               "targets": [{"id": t.id, "title": t.title} for t in g.targets.all()
                           if g.kind == "ta" or t.status == "active" or t.id in used_targets]}
              for g in goal_qs.prefetch_related("targets").distinct()]

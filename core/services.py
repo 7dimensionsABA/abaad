@@ -69,6 +69,7 @@ def goal_status(goal):
     out = {"n": len(recs), "last": recs[-1].pct if recs else None, "mastery": False, "stagnant": False, "trend": "", "label": "لا توجد بيانات"}
     if not recs:
         return out
+    out["last_total"], out["last_correct"] = recs[-1].total, recs[-1].correct
     k = goal.mastery_sessions
     tail = [r for r in recs if r.phase != "baseline"][-k:]
     if len(tail) >= k and all(r.pct >= goal.mastery_pct for r in tail):
