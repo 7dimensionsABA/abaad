@@ -90,6 +90,7 @@ def child_detail(request, pk):
     if tab not in dict(tabs):
         tab = "skills"
     ctx = {"child": child, "tab": tab, "tabs": tabs, "nav": "children",
+           "pref_due": S.preference_due(child) if P.has_feature(request.center, "assessment") else None,
            "others": visible_children(request).filter(is_active=True).only("id", "name")}
     if tab == "assessment":
         ctx.update(_assessment_ctx(child))
@@ -651,8 +652,14 @@ def pref_save(request, pk):
         d = json.loads(request.body)
     except ValueError:
         return JsonResponse({"ok": False}, status=400)
-    items = [{"name": str(i.get("name", "")).strip()[:60], "icon": str(i.get("icon", ""))[:8]}
-             for i in (d.get("items") or []) if isinstance(i, dict) and str(i.get("name", "")).strip()]
+    items = []
+    for i in d.get("items") or []:
+        if not (isinstance(i, dict) and str(i.get("name", "")).strip()):
+            continue
+        img = str(i.get("img") or "")
+        if not (img.startswith("data:image/jpeg;base64,") or img.startswith("data:image/png;base64,")) or len(img) > 200_000:
+            img = ""
+        items.append({"name": str(i["name"]).strip()[:60], "img": img})
     if not 2 <= len(items) <= 12:
         return JsonResponse({"ok": False, "error": "من عنصرين إلى 12 عنصراً"}, status=400)
     n = len(items)

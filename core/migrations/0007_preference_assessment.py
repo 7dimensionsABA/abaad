@@ -17,7 +17,7 @@ class Migration(migrations.Migration):
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("date", models.DateField(default=datetime.date.today, verbose_name="التاريخ")),
-                ("items", models.JSONField(default=list, help_text='[{"name": "فقاعات", "icon": "🫧"}]', verbose_name="العناصر")),
+                ("items", models.JSONField(default=list, help_text='[{"name": "فقاعات", "img": "data:image/jpeg;base64,..."}]', verbose_name="العناصر")),
                 ("trials", models.JSONField(default=list, help_text="[[رقم العنصر الأيمن, رقم العنصر الأيسر, رقم المختار أو null]]",
                                             verbose_name="المحاولات")),
                 ("notes", models.TextField(blank=True, verbose_name="ملاحظات")),

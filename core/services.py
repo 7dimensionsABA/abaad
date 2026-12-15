@@ -248,11 +248,25 @@ def preference_results(items, trials):
     for i, it in enumerate(items):
         pct = round(chosen[i] * 100 / shown[i]) if shown[i] else 0
         level = "عالٍ" if pct >= 80 else ("متوسط" if pct >= 50 else "منخفض")
-        out.append({"name": it.get("name", ""), "icon": it.get("icon", ""), "pct": pct, "chosen": chosen[i], "shown": shown[i], "level": level})
+        out.append({"name": it.get("name", ""), "img": it.get("img", ""), "icon": it.get("icon", ""), "pct": pct, "chosen": chosen[i], "shown": shown[i], "level": level})
     out.sort(key=lambda x: (-x["pct"], x["name"]))
     no_choice = sum(1 for t in trials if isinstance(t, (list, tuple)) and len(t) == 3 and t[2] is None)
     return {"rows": out, "trials": len(trials), "no_choice": no_choice,
-            "chart": {"labels": [(r["icon"] + " " + r["name"]).strip() for r in out], "values": [r["pct"] for r in out]}}
+            "chart": {"labels": [r["name"] for r in out], "values": [r["pct"] for r in out]}}
+
+
+PREF_EVERY_DAYS = 30
+
+
+def preference_due(child):
+    """التفضيلات تتغير، فيُعاد تقييمها كل شهر. يرجع None إذا لم يحن الموعد، وإلا رسالة التنبيه."""
+    last = child.preference_assessments.order_by("-date", "-id").first()
+    if not last:
+        return "لم يُجرَ تقييم تفضيلات لهذا الطفل بعد"
+    days = (timezone.localdate() - last.date).days
+    if days >= PREF_EVERY_DAYS:
+        return f"آخر تقييم تفضيلات قبل {days} يوماً — يحتاج تقييماً جديداً"
+    return None
 
 
 # ---------------------------------------------------------------- تقرير الأسرة
@@ -349,10 +363,12 @@ def center_kpis(center):
         elif st["stagnant"]:
             alerts.append(("warn", g, "راكد"))
     inactive = [c for c in children if not c.sessions.filter(started_at__date__gte=week_ago).exists()]
+    pref_due = [c for c in children if preference_due(c)]
     plans_pending = BehaviorPlan.objects.filter(child__center=center, status="draft").count()
     return {
         "children": children.count(), "active_week": active_week, "sessions_month": sessions_month.count(),
         "mastered_month": mastered_month, "active_goals": goals.filter(status="active").count(),
         "therapists": therapists, "alerts": alerts[:30], "inactive": inactive[:30], "plans_pending": plans_pending,
+        "pref_due": pref_due[:30],
         "behavior_month": BehaviorRecord.objects.filter(child__center=center, recorded_at__date__gte=month_start).count(),
     }

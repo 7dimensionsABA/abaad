@@ -39,7 +39,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .tag.ok{background:#e3f5ea;color:#16794a}.tag.warn{background:#fdf2dc;color:#8a5a00}.tag.bad{background:#fde8e8;color:#a32020}.tag.p{background:var(--p2);color:var(--p)}
 .msgs{list-style:none;padding:0;margin:0 0 14px}
 .msgs li{padding:10px 14px;border-radius:10px;margin-bottom:8px;background:#e3f5ea;color:#16794a;font-weight:600}
-.msgs li.error{background:#fde8e8;color:#a32020}
+.msgs li.error{background:#fde8e8;color:#a32020}.msgs li.warning{background:#fdf2dc;color:#8a5a00}
 form p{margin:0 0 12px}
 label{font-weight:700;display:block;margin-bottom:4px}
 input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input:not([type]),select,textarea{width:100%;border:1px solid #cdd6e0;border-radius:10px;padding:8px 12px;font:inherit;background:#fff}
@@ -157,7 +157,11 @@ details summary{cursor:pointer;font-weight:700}
 @media(max-width:640px){.tslot{width:60px;height:60px;font-size:32px}.ftpic{font-size:72px;min-height:96px}.ftboard{grid-template-columns:1fr;}.ftarrow{transform:rotate(-90deg);justify-self:center}.pic{width:48px;height:48px;font-size:28px}}
 /* تقييم التفضيلات */
 .prow{margin-bottom:6px;flex-wrap:nowrap}.prow input{flex:1}.prow.sel input{border-color:var(--p)}
-.picon{width:44px;height:44px;border:1px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:26px;cursor:pointer;flex-shrink:0}
+.picon{width:52px;height:52px;border:1px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer;flex-shrink:0;background:#fff;padding:0;overflow:hidden}
+.picon img{width:100%;height:100%;object-fit:cover}
+.pthumb{width:40px;height:40px;object-fit:cover;border-radius:8px}
+.pcard .pimg{max-width:100%;max-height:240px;border-radius:16px;object-fit:contain}
+.pcard .pn.big{font-size:40px;line-height:1.3;padding:20px 6px}
 .pairs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
 .pcard{border:3px solid var(--line);border-radius:22px;background:#fff;padding:18px 10px;min-height:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
 .pcard:active{transform:scale(.96);border-color:var(--p);background:var(--p2)}
