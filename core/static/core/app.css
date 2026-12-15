@@ -93,6 +93,7 @@ details summary{cursor:pointer;font-weight:700}
 .login{max-width:380px;margin:9vh auto;background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px}
 .login .brand{font-size:28px;font-weight:800;color:var(--p);text-align:center}
 .print-only{display:none}
+.navback{display:none}
 @media(max-width:900px){
   .layout{display:block}
   .side{position:fixed;inset:0 0 0 auto;width:min(280px,84vw);height:100vh;height:100dvh;z-index:60;transform:translateX(110%);transition:transform .2s;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
@@ -223,7 +224,6 @@ details summary{cursor:pointer;font-weight:700}
 .probeform{display:flex;gap:6px;flex-wrap:wrap;align-items:end}.probeform input,.probeform select{width:auto;min-width:70px}
 
 /* ================= التجاوب مع الجوال والأجهزة اللوحية والشاشات الكبيرة ================= */
-.navback{display:none}
 img,video{max-width:100%;height:auto}
 .main{overflow-wrap:break-word}
 .main table,.main .btn,.main .tag,.main .chip{overflow-wrap:normal}
@@ -262,7 +262,8 @@ img,video{max-width:100%;height:auto}
   .famrec{flex-wrap:wrap}
   .probeform input,.probeform select{width:100%}
 }
-@media(max-width:380px){.g2,.g3,.g4,.g5{grid-template-columns:1fr}.bigbtns button{font-size:34px;min-height:90px}}
+@media(max-width:560px){.grid:has(>.kpi),.grid:has(>a>.kpi),.grid:has(>.wk){grid-template-columns:1fr 1fr}}
+@media(max-width:340px){.g2,.g3,.g4,.g5,.grid:has(>.kpi){grid-template-columns:1fr}.bigbtns button{font-size:34px;min-height:90px}}
 /* شاشات اللمس: أهداف ضغط لا تقل عن 40 بكسل تقريباً */
 @media(pointer:coarse){
   .btn{min-height:42px}.btn.sm{min-height:36px;padding:6px 12px}
