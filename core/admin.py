@@ -57,5 +57,5 @@ class BranchAdmin(admin.ModelAdmin):
     list_filter = ["center"]
 
 
-for model in [m.Goal, m.TrialRecord, m.BehaviorRecord, m.BehaviorPlan, m.MonthlyReport, m.Session, m.IEP, m.IOARecord, m.FamilyGoal, m.FamilyPractice, m.FamilyEngagement]:
+for model in [m.Goal, m.TrialRecord, m.BehaviorRecord, m.BehaviorPlan, m.MonthlyReport, m.Session, m.IEP, m.IOARecord, m.FamilyGoal, m.FamilyPractice, m.FamilyEngagement, m.GoalProbe, m.CompetencyAssessment, m.Notification]:
     admin.site.register(model)

@@ -1,0 +1,7 @@
+<div class="row" style="gap:6px;flex-wrap:wrap">
+{% if kind == "report" %}<a class="btn sm" href="{% url 'report' obj.child_id %}?month={{ obj.month|date:'Y-m' }}">مراجعة</a>{% else %}<a class="btn sm" href="{% url 'bip_edit' obj.child_id obj.pk %}">مراجعة</a>{% endif %}
+<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="id" value="{{ obj.pk }}"><button class="btn sm pri" name="action" value="approve">✓ اعتماد</button></form>
+<details style="display:inline-block"><summary class="btn sm">↩ إعادة مع ملاحظة</summary>
+<form method="post" style="margin-top:6px;min-width:240px">{% csrf_token %}<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="id" value="{{ obj.pk }}">
+<textarea name="note" rows="2" required placeholder="ما المطلوب تعديله؟"></textarea><button class="btn sm" name="action" value="return">إرسال للأخصائي</button></form></details>
+</div>

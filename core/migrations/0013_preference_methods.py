@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0011_dev_history"),
+        ("core", "0012_supervisor_tools"),
     ]
 
     operations = [

@@ -17,7 +17,16 @@
   {% if center and not user.is_parent %}
   {% if feat.center_dashboard and can.dashboard_view %}<a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}">لوحة المركز</a>{% endif %}
   <a href="{% url 'children' %}" class="{% if nav == 'children' %}on{% endif %}">الأطفال</a>
-  {% if feat.charts %}<a href="{% url 'progress_watch' %}" class="{% if nav == 'watch' %}on{% endif %}">متابعة التقدم</a>{% endif %}
+  {% if can.children_view_all and feat.charts or can.children_view_all and feat.ioa %}<div class="navgrp">أدوات المشرف</div>
+  {% if can.approve and feat.approvals %}<a href="{% url 'reviews' %}" class="sub {% if nav == 'sup_reviews' %}on{% endif %}">بانتظار الاعتماد</a>{% endif %}
+  {% if feat.charts %}<a href="{% url 'progress_watch' %}" class="sub {% if nav == 'watch' %}on{% endif %}">متابعة التقدم</a>{% endif %}
+  {% if feat.maintenance %}<a href="{% url 'maintenance' %}" class="sub {% if nav == 'sup_maint' %}on{% endif %}">الاحتفاظ والتعميم</a>{% endif %}
+  {% if feat.ioa %}<a href="{% url 'supervision_ioa' %}" class="sub {% if nav == 'sup_ioa' %}on{% endif %}">اتفاق الملاحظين</a>{% endif %}
+  {% if can.competency_assess and feat.competency %}<a href="{% url 'competency_list' %}" class="sub {% if nav == 'sup_comp' %}on{% endif %}">تقييم كفاءة الفريق</a>{% endif %}
+  <div class="navend"></div>
+  {% else %}{% if feat.charts %}<a href="{% url 'progress_watch' %}" class="{% if nav == 'watch' %}on{% endif %}">متابعة التقدم</a>{% endif %}
+  {% if feat.maintenance and can.sessions_record %}<a href="{% url 'maintenance' %}" class="{% if nav == 'sup_maint' %}on{% endif %}">الاحتفاظ والتعميم</a>{% endif %}
+  {% if feat.competency %}<a href="{% url 'my_competency' %}" class="{% if nav == 'my_comp' %}on{% endif %}">تقييمات كفاءتي</a>{% endif %}{% endif %}
   {% if can.staff_manage %}<a href="{% url 'staff' %}" class="{% if nav == 'staff' %}on{% endif %}">الفريق والحسابات</a>{% endif %}
   {% if can.skills_manage and feat.assessment %}<a href="{% url 'skills_bank' %}" class="{% if nav == 'skills' %}on{% endif %}">بنك المهارات</a>{% endif %}
   {% if can.settings_manage %}<a href="{% url 'permissions' %}" class="{% if nav == 'permissions' %}on{% endif %}">الصلاحيات والباقة</a>
@@ -29,6 +38,7 @@
   {% if center %}<a href="{% url 'platform_exit' %}">الخروج من المركز</a>{% endif %}
   <a href="/admin/">الإدارة المتقدمة</a>
   {% endif %}
+  {% if center and not user.is_parent %}<a href="{% url 'notifications' %}" class="{% if nav == 'notifs' %}on{% endif %}">الإشعارات{% if unread_notifs %} <span class="nbadge">{{ unread_notifs }}</span>{% endif %}</a>{% endif %}
   <div class="sp"></div>
   <div class="me">{{ user.name }} · {{ user.get_role_display }}<br>
     <a href="{% url 'security' %}" style="display:inline;padding:0;color:#9cc7be">الأمان</a> ·

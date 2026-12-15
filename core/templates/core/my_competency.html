@@ -1,0 +1,8 @@
+{% extends "core/base.html" %}{% block title %}تقييمات كفاءتي{% endblock %}
+{% block content %}
+<h1>تقييمات كفاءتي</h1>
+<div class="card"><table class="t"><tr><th>التاريخ</th><th>المقيّم</th><th>النتيجة</th><th>اطلاعي</th></tr>
+{% for a in items %}<tr><td><a href="{% url 'competency_detail' a.pk %}">{{ a.date|date:"Y-m-d" }}</a></td><td>{{ a.assessor.name|default:"-" }}</td><td><b>{{ a.pct }}%</b></td>
+<td>{% if a.acknowledged_at %}<span class="tag ok">✓</span>{% else %}<a class="btn sm pri" href="{% url 'competency_detail' a.pk %}">اطّلع الآن</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="4" class="mut">لا توجد تقييمات بعد.</td></tr>{% endfor %}</table></div>
+{% endblock %}

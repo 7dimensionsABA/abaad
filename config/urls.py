@@ -7,6 +7,7 @@ from core import views_parents as vp
 from core import views_board as vb
 from core import views_history as vh
 from core import views_security as sec
+from core import views_sup as vs
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -26,6 +27,15 @@ urlpatterns = [
     path("", v.home, name="home"),
     path("dashboard/", v.dashboard, name="dashboard"),
     path("progress-watch/", v.progress_watch, name="progress_watch"),
+    path("supervision/ioa/", v.supervision_ioa, name="supervision_ioa"),
+    path("supervision/reviews/", vs.reviews, name="reviews"),
+    path("supervision/maintenance/", vs.maintenance, name="maintenance"),
+    path("goals/<int:gid>/probe/", vs.probe_save, name="probe_save"),
+    path("supervision/competency/", vs.competency_list, name="competency_list"),
+    path("supervision/competency/<int:uid>/new/", vs.competency_new, name="competency_new"),
+    path("competency/<int:aid>/", vs.competency_detail, name="competency_detail"),
+    path("my/competency/", vs.my_competency, name="my_competency"),
+    path("notifications/", vs.notifications, name="notifications"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
     path("children/<int:pk>/", v.child_detail, name="child"),

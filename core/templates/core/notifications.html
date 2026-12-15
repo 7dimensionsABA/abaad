@@ -1,0 +1,6 @@
+{% extends "core/base.html" %}{% block title %}الإشعارات{% endblock %}
+{% block content %}
+<h1>الإشعارات</h1>
+<div class="card" style="padding:0">{% for n in items %}<a class="notif {% if n.pk in unread %}new{% endif %}" href="{{ n.url|default:'#' }}">{{ n.text }}<div class="mut" style="font-weight:400">{{ n.created_at|date:"Y-m-d H:i" }}</div></a>
+{% empty %}<p class="mut" style="padding:14px">لا توجد إشعارات.</p>{% endfor %}</div>
+{% endblock %}

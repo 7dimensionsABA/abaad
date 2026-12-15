@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}{% block title %}تقييم كفاءة {{ a.staff.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>تقييم كفاءة: {{ a.staff.name }}</h1><button class="btn sm noprint" onclick="print()">طباعة</button></div>
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="kpi"><b>{{ a.pct }}%</b><span><span class="tag {{ level.1 }}">{{ level.0 }}</span></span></div>
+  <div class="kpi"><b>{% if prev %}{{ prev.pct }}%{% else %}-{% endif %}</b><span>التقييم السابق{% if prev %} ({{ prev.date|date:"Y-m-d" }}){% endif %}</span></div>
+  <div class="kpi"><b style="font-size:18px">{{ a.date|date:"Y-m-d" }}</b><span>بواسطة {{ a.assessor.name|default:"-" }}</span></div>
+  <div class="kpi"><b style="font-size:18px">{{ a.next_date|date:"Y-m-d"|default:"-" }}</b><span>التقييم القادم</span></div>
+</div>
+<p class="help">المستوى: 90% فأكثر متقن، 75–89% كفء، أقل من 75% يحتاج خطة تطوير. النسبة = مجموع الدرجات ÷ (3 × عدد البنود الملاحَظة).</p>
+{% for g, items in groups %}<div class="card"><h2>{{ g }}</h2><table class="t">
+{% for k, t, v, pv in items %}<tr><td>{{ t }}</td><td style="white-space:nowrap">{% if v == 3 %}<span class="tag ok">متقن</span>{% elif v == 2 %}<span class="tag p">يؤديه مع ملاحظات</span>{% elif v == 1 %}<span class="tag bad">يحتاج تدريباً</span>{% else %}<span class="mut">لم يُلاحظ</span>{% endif %}
+{% if pv is not None and v and pv and v != pv %}<span class="mut">{% if v > pv %}↑{% else %}↓{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table></div>{% endfor %}
+<div class="grid g2"><div class="card"><h2>نقاط القوة</h2><p>{{ a.strengths|linebreaksbr|default:"-" }}</p></div>
+<div class="card"><h2>جوانب التطوير والخطة</h2><p>{{ a.needs|linebreaksbr|default:"-" }}</p></div></div>
+<div class="card"><h2>اطلاع الأخصائي</h2>
+{% if a.acknowledged_at %}<p><span class="tag ok">✓ اطّلع {{ a.acknowledged_at|date:"Y-m-d H:i" }}</span></p>{% if a.staff_comment %}<p>{{ a.staff_comment|linebreaksbr }}</p>{% endif %}
+{% elif is_staff %}<form method="post">{% csrf_token %}<p><label>تعليقك (اختياري)</label><textarea name="comment" rows="2"></textarea></p><button class="btn pri">اطّلعت على التقييم</button></form>
+{% else %}<p class="mut">لم يطّلع الأخصائي بعد.</p>{% endif %}</div>
+{% endblock %}
