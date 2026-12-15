@@ -78,6 +78,7 @@ urlpatterns = [
     path("invite/<str:token>/", vp.invite_accept, name="invite_accept"),
     path("parent/", v.parent_home, name="parent_home"),
     path("parent/child/<int:pk>/", v.parent_child, name="parent_child"),
+    path("parent/child/<int:pk>/preferences/", v.parent_prefs, name="parent_prefs"),
     path("parent/child/<int:pk>/report/<int:rid>/", v.parent_report, name="parent_report"),
     path("parent/child/<int:pk>/family-report/", v.parent_family_report, name="parent_family_report"),
     path("parent/child/<int:pk>/practice/", v.parent_practice, name="parent_practice"),

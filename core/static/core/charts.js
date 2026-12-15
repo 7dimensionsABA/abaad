@@ -25,9 +25,9 @@ function plan(cv){
 function pref(cv,data){
   var d=data||JSON.parse(cv.getAttribute('data-pref'));
   var col=d.values.map(function(v){return v>=80?'#1f9d55':(v>=50?'#d99a1e':'#94a3b8')});
-  return new Chart(cv,{type:'bar',data:{labels:d.labels,datasets:[{label:'نسبة الاختيار %',data:d.values,backgroundColor:col,borderRadius:6}]},
+  return new Chart(cv,{type:'bar',data:{labels:d.labels,datasets:[{label:d.measure||'نسبة الاختيار %',data:d.values,backgroundColor:col,borderRadius:6}]},
     options:{animation:false,maintainAspectRatio:false,plugins:{legend:{display:false},annotation:{annotations:{h:{type:'line',scaleID:'y',value:80,borderColor:'#1f9d55',borderDash:[5,4],borderWidth:1.5,label:{display:true,content:'80% تفضيل عالٍ',position:'end',font:{size:10}}}}}},
-      scales:{y:{min:0,max:100,title:{display:true,text:'% مرات الاختيار من مرات العرض'}},x:{ticks:{font:{size:13},maxRotation:45,autoSkip:false}}}}});
+      scales:{y:{min:0,max:100,title:{display:true,text:d.measure||'% مرات الاختيار من مرات العرض'}},x:{ticks:{font:{size:13},maxRotation:45,autoSkip:false}}}}});
 }
 function draw(cv){if(cv._drawn||!window.Chart)return;cv._drawn=true;if(cv.hasAttribute('data-goal'))goal(cv);}
 var SKEY='abaad_charts_open';

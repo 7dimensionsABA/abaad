@@ -486,9 +486,18 @@ class ParentConsent(models.Model):
         ordering = ["-accepted_at"]
 
 
+PREF_METHODS = [("paired", "العرض الزوجي"), ("mswo", "العرض المتعدد بدون إرجاع (MSWO)"), ("brief", "MSWO المختصر"),
+                ("free", "العمل الحر"), ("single", "العرض المفرد"), ("pr", "تقييم المعزز (نسبة متصاعدة)"),
+                ("raisd", "مقابلة ولي الأمر")]
+PREF_CATEGORIES = [("", "—"), ("edible", "أطعمة ومشروبات"), ("leisure", "ألعاب وأشياء"), ("activity", "أنشطة وأماكن"), ("mixed", "مختلطة")]
+
+
 class PreferenceAssessment(models.Model):
-    """تقييم التفضيلات بالعرض الزوجي (Paired Stimulus): كل عنصر يُعرض مع كل عنصر آخر، ونسبة الاختيار تحدد الترتيب."""
+    """تقييم التفضيلات بطرق متعددة. العرض الزوجي يستخدم trials، وباقي الطرق تحفظ بياناتها في data."""
     child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="preference_assessments")
+    method = models.CharField("الطريقة", max_length=10, choices=PREF_METHODS, default="paired")
+    category = models.CharField("فئة المثيرات", max_length=10, choices=PREF_CATEGORIES, blank=True)
+    data = models.JSONField("بيانات الطريقة", default=dict, blank=True)
     date = models.DateField("التاريخ", default=date.today)
     items = models.JSONField("العناصر", default=list, help_text='[{"name": "فقاعات", "img": "data:image/jpeg;base64,..."}]')
     trials = models.JSONField("المحاولات", default=list, help_text="[[رقم العنصر الأيمن, رقم العنصر الأيسر, رقم المختار أو null]]")

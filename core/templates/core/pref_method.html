@@ -1,0 +1,146 @@
+{% extends "core/base.html" %}{% block title %}{{ method_label }} — {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><div><h1 style="margin:0">{{ method_label }}</h1><div class="mut">{{ child.name }}</div></div><a class="btn" href="{% url 'pref_new' child.pk %}">تغيير الطريقة</a></div>
+<div class="card" id="setup">
+  <p class="help">{{ method_desc }}</p>
+  <div class="grid g2">
+    <p><label>فئة المثيرات</label><select id="cat">{% for k,l in categories %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select><span class="helptext">افصل الأطعمة عن الألعاب والأنشطة في تقييمات مستقلة.</span></p>
+    <p id="opt-mswo" style="display:none"><label>عدد الجولات</label><select id="rounds"><option>3</option><option>4</option><option selected>5</option></select></p>
+    <p id="opt-free" style="display:none"><label>مدة الملاحظة (دقائق)</label><select id="dur"><option>3</option><option selected>5</option><option>10</option></select></p>
+    <p id="opt-single" style="display:none"><label>عدد مرات عرض كل عنصر</label><select id="reps"><option>3</option><option selected>5</option><option>10</option></select></p>
+    <p id="opt-pr" style="display:none"><label>المهمة المطلوبة (مثال: وضع قطعة في الصندوق)</label><input id="task" maxlength="120"></p>
+    <p id="opt-pr2" style="display:none"><label>تزايد المطلوب</label><select id="sched"><option value="x2">مضاعفة: 1، 2، 4، 8، 16…</option><option value="+2">بإضافة 2: 1، 3، 5، 7…</option></select></p>
+  </div>
+  <h3>المثيرات</h3>
+  <p class="help">اكتب اسم المثير، أو اختر «صورة» وارفعها للأماكن والأنشطة التي لا يمكن إحضارها.</p>
+  <div id="items"></div>
+  <div class="row" style="margin-top:8px"><button type="button" class="btn sm" onclick="M.addRow()">+ مثير</button></div>
+  <input type="file" id="pfile" accept="image/*" style="display:none">
+  <p class="mut" id="count"></p>
+  <button type="button" class="btn pri big" onclick="M.start()">ابدأ</button>
+</div>
+<div class="card" id="run" style="display:none">
+  <div class="row sb"><b id="prog"></b><div class="row"><span id="clock" class="tag" style="display:none"></span><button type="button" class="btn sm" id="undo" onclick="M.undo()">↶ تراجع</button></div></div>
+  <p class="help" id="hint" style="text-align:center"></p>
+  <div id="stage"></div>
+  <div class="row" id="actions" style="justify-content:center;margin-top:10px"></div>
+</div>
+<div class="card" id="done" style="display:none">
+  <h3>انتهى التقييم</h3>
+  <div class="chartbox" style="height:300px"><canvas id="pref-chart"></canvas></div>
+  <p id="brief-opt" style="display:none;margin-top:10px"><label style="font-weight:600"><input type="checkbox" id="to-token" checked style="width:auto"> استخدم الأعلى تفضيلاً في لوحة التعزيز الرمزي للجلسة الحية</label></p>
+  <p style="margin-top:10px"><label>ملاحظات</label><input id="notes"></p>
+  <div class="row"><button type="button" class="btn pri big" onclick="M.save()">حفظ</button><button type="button" class="btn big" onclick="M.back()">↶ رجوع</button></div>
+</div>
+{{ last_items|json_script:"last-items" }}
+{% endblock %}
+{% block js %}<script>
+var M=(function(){
+  var METHOD='{{ method }}',TK='{{ tools_key|escapejs }}',$=function(i){return document.getElementById(i)};
+  var items=JSON.parse($('last-items').textContent||'[]').map(function(i){return{type:i.type||(i.img?'img':'name'),name:i.name||'',img:i.img||''}});
+  if(!items.length)items=[0,1,2,3].map(function(){return{type:'name',name:'',img:''}});
+  var focus=0,V=[],R={},hist=[],chart=null,timer=null;
+  function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function valid(){return items.filter(function(i){return i.name.trim()&&(i.type!=='img'||i.img)})}
+  function minItems(){return METHOD==='single'||METHOD==='pr'?1:2}
+  if(METHOD==='mswo')$('opt-mswo').style.display='';
+  if(METHOD==='free')$('opt-free').style.display='';
+  if(METHOD==='single')$('opt-single').style.display='';
+  if(METHOD==='pr'){$('opt-pr').style.display='';$('opt-pr2').style.display='';}
+  function count(){var n=valid().length;$('count').textContent=n>=minItems()?(n+' مثيرات'):'أضف '+(minItems()===1?'مثيراً':'مثيرين')+' على الأقل';}
+  function rows(){$('items').innerHTML=items.map(function(it,i){var img=it.type==='img';
+      return '<div class="prow2"><div class="row"><div class="seg"><button type="button" data-ty="name" data-i="'+i+'" class="'+(img?'':'on')+'">📝 اسم</button><button type="button" data-ty="img" data-i="'+i+'" class="'+(img?'on':'')+'">🖼️ صورة</button></div><span style="flex:1"></span><button type="button" class="btn sm danger" data-del="'+i+'">✕</button></div>'+
+      '<div class="row" style="margin-top:6px;flex-wrap:nowrap">'+(img?'<button type="button" class="picon" data-ph="'+i+'">'+(it.img?'<img src="'+it.img+'" alt="">':'📷')+'</button>':'')+
+      '<input value="'+esc(it.name)+'" placeholder="اسم المثير '+(i+1)+'" data-i="'+i+'" maxlength="60"></div></div>';}).join('');
+    document.querySelectorAll('#items [data-ty]').forEach(function(b){b.onclick=function(){var it=items[+b.dataset.i];it.type=b.dataset.ty;if(it.type==='name')it.img='';rows();};});
+    document.querySelectorAll('#items input').forEach(function(x){x.oninput=function(){items[+x.dataset.i].name=x.value;count();};});
+    document.querySelectorAll('#items [data-ph]').forEach(function(b){b.onclick=function(){focus=+b.dataset.ph;$('pfile').click();};});
+    document.querySelectorAll('#items [data-del]').forEach(function(b){b.onclick=function(){items.splice(+b.dataset.del,1);rows();};});
+    count();}
+  $('pfile').onchange=function(){var f=this.files[0];this.value='';if(!f||!items[focus])return;var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var m=320,sc=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);var x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);items[focus].img=cv.toDataURL('image/jpeg',0.75);rows();};im.src=r.result;};r.readAsDataURL(f);};
+  rows();
+  function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}
+  function card(i,extra){var it=V[i];return '<button type="button" class="pcard'+(extra||'')+'" data-i="'+i+'">'+(it.type==='img'&&it.img?'<img class="pimg" src="'+it.img+'" alt=""><span class="pn sm">'+esc(it.name)+'</span>':'<span class="pn big">'+esc(it.name)+'</span>')+'</button>';}
+  function snap(){hist.push(JSON.stringify(R));if(hist.length>200)hist.shift();}
+  /* ---------- MSWO والمختصر ---------- */
+  function mswoDraw(){
+    var nR=R.total,r=R.rounds[R.rounds.length-1];
+    if(R.rounds.length>nR||(R.rounds.length===nR&&r.closed)){finish();return;}
+    var left=R.left;$('prog').textContent='الجولة '+R.rounds.length+' من '+nR+' · اختيار '+(r.order.length+1);
+    $('hint').textContent='اعرض العناصر الباقية في صف أمام الطفل وقل «اختر واحداً». اضغط ما اختاره؛ يُسحب ويُعاد ترتيب الباقي.';
+    $('stage').innerHTML='<div class="pairs" style="grid-template-columns:repeat('+Math.min(4,left.length)+',1fr)">'+R.pos.map(function(i){return card(i)}).join('')+'</div>';
+    $('stage').querySelectorAll('.pcard').forEach(function(b){b.onclick=function(){snap();var i=+b.dataset.i;r.order.push(i);R.left=R.left.filter(function(x){return x!==i});if(navigator.vibrate)navigator.vibrate(25);
+      if(!R.left.length){r.closed=true;nextRound();}else{R.pos=shuffle(R.left);}mswoDraw();};});
+    $('actions').innerHTML='<button type="button" class="btn big" id="stop">لم يختر / رفض (إنهاء الجولة)</button>';
+    $('stop').onclick=function(){snap();r.stopped=true;r.closed=true;nextRound();mswoDraw();};
+  }
+  function nextRound(){if(R.rounds.length<R.total){R.rounds.push({order:[],stopped:false,closed:false});R.left=V.map(function(_,i){return i});R.pos=shuffle(R.left);}}
+  /* ---------- العمل الحر ---------- */
+  function freeDraw(){
+    $('prog').textContent='العمل الحر';$('clock').style.display='';
+    $('hint').textContent='اترك كل العناصر متاحة. اضغط العنصر الذي يتفاعل معه الطفل الآن، واضغطه مرة أخرى عند توقفه. لا تسحب أي عنصر.';
+    $('stage').innerHTML='<div class="pairs" style="grid-template-columns:repeat('+Math.min(4,V.length)+',1fr)">'+V.map(function(_,i){return card(i,R.on===i?' sel':'')+''}).join('')+'</div>';
+    $('stage').querySelectorAll('.pcard').forEach(function(b){var i=+b.dataset.i;if(R.on===i){b.style.borderColor='var(--ok)';b.style.background='#effaf3';}
+      var s=R.secs[i];b.insertAdjacentHTML('beforeend','<span class="tag">'+Math.floor(s/60)+':'+('0'+s%60).slice(-2)+'</span>');
+      b.onclick=function(){R.on=R.on===i?null:i;freeDraw();};});
+    $('actions').innerHTML='<button type="button" class="btn big pri" id="fin">إنهاء الملاحظة</button>';$('fin').onclick=function(){stopTimer();finish();};
+  }
+  function tick(){if(R.done)return;R.elapsed++;if(R.on!==null)R.secs[R.on]++;var left=R.duration-R.elapsed;$('clock').textContent='الوقت المتبقي '+Math.floor(left/60)+':'+('0'+left%60).slice(-2);
+    if(left<=0){stopTimer();finish();return;}if(R.elapsed%1===0)freeDraw();}
+  function stopTimer(){clearInterval(timer);timer=null;R.done=true;}
+  /* ---------- العرض المفرد ---------- */
+  function singleDraw(){
+    if(R.k>=R.seq.length){finish();return;}var i=R.seq[R.k];
+    $('prog').textContent='العرض '+(R.k+1)+' من '+R.seq.length;
+    $('hint').textContent='قدّم هذا العنصر وحده لمدة 5 ثوانٍ تقريباً. هل اقترب منه الطفل أو تفاعل معه؟';
+    $('stage').innerHTML='<div class="pairs" style="grid-template-columns:1fr">'+card(i)+'</div>';
+    $('actions').innerHTML='<button type="button" class="btn big pri" id="yes">✓ اقترب / تفاعل</button><button type="button" class="btn big" id="no">✕ لم يقترب</button>';
+    $('yes').onclick=function(){snap();R.trials.push([i,true]);R.k++;singleDraw();};$('no').onclick=function(){snap();R.trials.push([i,false]);R.k++;singleDraw();};
+  }
+  /* ---------- تقييم المعزز (نسبة متصاعدة) ---------- */
+  function req(step){return R.sched==='+2'?1+2*step:Math.pow(2,step);}
+  function prDraw(){
+    if(R.idx>=V.length){finish();return;}var i=R.idx,need=req(R.step);
+    $('prog').textContent='العنصر '+(i+1)+' من '+V.length+' · '+esc(V[i].name);
+    $('hint').innerHTML='المطلوب الآن: <b style="font-size:22px">'+need+'</b> '+(R.task?esc(R.task):'استجابات')+' مقابل «'+esc(V[i].name)+'». آخر مطلوب أكمله: '+R.last;
+    $('stage').innerHTML='<div class="pairs" style="grid-template-columns:1fr">'+card(i)+'</div>';
+    $('actions').innerHTML='<button type="button" class="btn big pri" id="ok">✓ أكمل المطلوب (أعطه العنصر)</button><button type="button" class="btn big" id="brk">✕ توقف عن العمل</button>';
+    $('ok').onclick=function(){snap();R.last=need;R.step++;if(R.step>12){R.runs.push({item:i,breakpoint:R.last,schedule:R.sched});R.idx++;R.step=0;R.last=0;}prDraw();};
+    $('brk').onclick=function(){snap();R.runs.push({item:i,breakpoint:R.last,schedule:R.sched});R.idx++;R.step=0;R.last=0;prDraw();};
+  }
+  function payload(){
+    if(METHOD==='mswo'||METHOD==='brief')return{rounds:R.rounds.filter(function(r){return r.order.length||r.stopped}).map(function(r){return{order:r.order,stopped:r.stopped}})};
+    if(METHOD==='free')return{secs:R.secs,duration:Math.max(1,R.elapsed)};
+    if(METHOD==='single')return{trials:R.trials};
+    return{runs:R.runs,task:R.task};
+  }
+  function scores(){var n=V.length,p=payload(),out=V.map(function(){return 0});
+    if(p.rounds){var av=out.slice(),ch=out.slice();p.rounds.forEach(function(r){var left=V.map(function(_,i){return i});r.order.forEach(function(c){left.forEach(function(j){av[j]++});ch[c]++;left=left.filter(function(x){return x!==c});});if(r.stopped)left.forEach(function(j){av[j]++});});out=out.map(function(_,i){return av[i]?Math.round(ch[i]*100/av[i]):0});}
+    else if(p.secs){var tot=Math.max(1,p.duration);out=p.secs.map(function(s){return Math.min(100,Math.round(s*100/tot))});}
+    else if(p.trials){var sh=out.slice(),y=out.slice();p.trials.forEach(function(t){sh[t[0]]++;if(t[1])y[t[0]]++;});out=out.map(function(_,i){return sh[i]?Math.round(y[i]*100/sh[i]):0});}
+    else{var bp=out.slice();p.runs.forEach(function(r){bp[r.item]=Math.max(bp[r.item],r.breakpoint)});var mx=Math.max.apply(null,bp)||1;out=bp.map(function(b){return Math.round(b*100/mx)});}
+    return V.map(function(v,i){return{l:v.name,p:out[i]}}).sort(function(a,b){return b.p-a.p});}
+  function finish(){$('run').style.display='none';$('done').style.display='';if(METHOD==='brief')$('brief-opt').style.display='';var r=scores();
+    if(chart)chart.destroy();chart=AbaadCharts.pref($('pref-chart'),{labels:r.map(function(x){return x.l}),values:r.map(function(x){return x.p})});}
+  function draw(){$('done').style.display='none';$('run').style.display='';
+    ({mswo:mswoDraw,brief:mswoDraw,free:freeDraw,single:singleDraw,pr:prDraw})[METHOD]();$('undo').style.display=METHOD==='free'?'none':'';}
+  return {
+    addRow:function(){if(items.length>=12){toast('الحد 12 مثيراً',false);return;}items.push({type:'name',name:'',img:''});rows();},
+    start:function(){if(items.some(function(i){return i.type==='img'&&!i.img&&i.name.trim()})){toast('ارفع الصورة لكل مثير من نوع «صورة»',false);return;}
+      V=valid();if(V.length<minItems()){toast(minItems()===1?'أضف مثيراً':'أضف مثيرين على الأقل',false);return;}if(V.length>12){toast('الحد 12 مثيراً',false);return;}
+      hist=[];$('setup').style.display='none';
+      if(METHOD==='mswo'||METHOD==='brief'){R={total:METHOD==='brief'?3:+$('rounds').value,rounds:[]};R.rounds.push({order:[],stopped:false,closed:false});R.left=V.map(function(_,i){return i});R.pos=shuffle(R.left);}
+      if(METHOD==='free'){R={secs:V.map(function(){return 0}),on:null,elapsed:0,duration:+$('dur').value*60,done:false};timer=setInterval(tick,1000);}
+      if(METHOD==='single'){var seq=[],reps=+$('reps').value;for(var k=0;k<reps;k++)seq=seq.concat(shuffle(V.map(function(_,i){return i})));R={seq:seq,k:0,trials:[]};}
+      if(METHOD==='pr'){R={idx:0,step:0,last:0,runs:[],sched:$('sched').value,task:$('task').value.trim()};}
+      draw();},
+    undo:function(){if(!hist.length)return;R=JSON.parse(hist.pop());draw();},
+    back:function(){if(METHOD==='free'){toast('انتهت الملاحظة — احفظ النتيجة',false);return;}if(!hist.length)return;R=JSON.parse(hist.pop());draw();},
+    save:function(){var top=scores()[0];
+      postJSON('{% url "pref_save" child.pk %}',{method:METHOD,category:$('cat').value,items:V,data:payload(),notes:$('notes').value}).then(function(j){
+        if(!j.ok){toast(j.error||'تعذر الحفظ',false);return;}
+        if(METHOD==='brief'&&$('to-token').checked&&j.top){var T;try{T=JSON.parse(localStorage.getItem(TK)||'{}')}catch(e){T={}}T.forr=j.top;T.tab='token';try{localStorage.setItem(TK,JSON.stringify(T))}catch(e){}}
+        toast('✓ حُفظ التقييم — الأعلى تفضيلاً: '+j.top);setTimeout(function(){location='{% url "child" child.pk %}?tab=prefs';},900);});}
+  };
+})();
+</script>{% endblock %}

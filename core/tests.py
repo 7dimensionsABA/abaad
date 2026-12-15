@@ -8,7 +8,7 @@ from . import services as S
 from . import permissions as P
 from .models import (BehaviorPlan, BehaviorRecord, Branch, Center, Child, Goal, IOARecord, MonthlyReport, Skill, SkillDomain, Target,
                      ParentConsent, ParentInvite, TrialRecord, User, CommBoard, CommCard, CommEvent,
-                     DevelopmentalHistory, Diagnosis)
+                     DevelopmentalHistory, Diagnosis, PreferenceAssessment)
 
 PW = "Test-Pass-12345"
 
@@ -898,3 +898,77 @@ class FamilyTrainingTests(Base):
             "blocks": [], "family": {"rated": True, "participation": 4}}), content_type="application/json")
         from .models import FamilyEngagement
         self.assertFalse(FamilyEngagement.objects.exists())
+
+
+class PreferenceMethodsTests(Base):
+    ITEMS = [{"name": "فقاعات"}, {"name": "كرة"}, {"name": "سيارة"}]
+
+    def setUp(self):
+        super().setUp()
+        self.c1.plan = "pro"
+        self.c1.save()
+        self.login("th")
+
+    def save(self, method, data, items=None, **kw):
+        body = {"method": method, "items": items or self.ITEMS, "data": data, "category": "leisure"}
+        body.update(kw)
+        return self.client.post(f"/api/children/{self.kid.pk}/preferences/", json.dumps(body), content_type="application/json")
+
+    def test_mswo_scoring_with_stop(self):
+        from . import preferences as PF
+        r = self.save("mswo", {"rounds": [{"order": [0, 1, 2]}, {"order": [0, 2, 1]}, {"order": [1], "stopped": True}]})
+        self.assertEqual(r.json()["top"], "فقاعات")
+        a = PreferenceAssessment.objects.get()
+        self.assertEqual((a.method, a.category), ("mswo", "leisure"))
+        rows = {x["name"]: x for x in PF.results(a)["rows"]}
+        # فقاعات: أُتيحت 4 مرات (مرة في كل جولة + مرة عند التوقف) واختيرت مرتين = 50%
+        self.assertEqual(rows["فقاعات"]["pct"], 50)
+        self.assertEqual(rows["كرة"]["score"], "3 / 6")
+        self.assertEqual(rows["سيارة"]["pct"], 29)
+
+    def test_free_single_and_pr(self):
+        from . import preferences as PF
+        self.assertTrue(self.save("free", {"secs": [150, 30, 0], "duration": 300}).json()["ok"])
+        self.assertTrue(self.save("single", {"trials": [[0, True], [0, True], [1, False], [2, True]]}).json()["ok"])
+        self.assertTrue(self.save("pr", {"runs": [{"item": 0, "breakpoint": 8}, {"item": 1, "breakpoint": 2}], "task": "قطع"}).json()["ok"])
+        res = {a.method: PF.results(a) for a in PreferenceAssessment.objects.all()}
+        self.assertEqual(res["free"]["rows"][0]["pct"], 50)
+        self.assertEqual(res["single"]["rows"][0]["name"], "فقاعات")
+        self.assertEqual(res["pr"]["rows"][0]["score"], "نقطة التوقف 8")
+        self.assertEqual(res["pr"]["rows"][1]["pct"], 25)
+
+    def test_invalid_data_rejected(self):
+        self.assertEqual(self.save("mswo", {"rounds": []}).status_code, 400)
+        self.assertEqual(self.save("free", {"secs": [1], "duration": 0}).status_code, 400)
+        self.assertEqual(self.save("raisd", {}).status_code, 400)
+        self.assertEqual(self.save("mswo", {"rounds": [{"order": [9, 9]}]}).status_code, 400)
+        self.assertFalse(PreferenceAssessment.objects.exists())
+
+    def test_paired_still_works_and_pages_render(self):
+        r = self.client.post(f"/api/children/{self.kid.pk}/preferences/", json.dumps(
+            {"items": self.ITEMS, "trials": [[0, 1, 0], [1, 2, 2], [0, 2, 0]]}), content_type="application/json")
+        self.assertTrue(r.json()["ok"])
+        self.assertEqual(PreferenceAssessment.objects.get().method, "paired")
+        for m in ("", "?method=mswo", "?method=brief", "?method=free", "?method=single", "?method=pr", "?method=paired", "?method=raisd"):
+            self.assertEqual(self.client.get(f"/children/{self.kid.pk}/preferences/new/{m}").status_code, 200, m)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/?tab=prefs").status_code, 200)
+
+    def test_raisd_by_staff_then_mswo_prefill_and_by_parent(self):
+        r = self.client.post(f"/children/{self.kid.pk}/preferences/new/?method=raisd", {"edible": "تمر", "toys": "سيارات", "top1": "سيارة", "top2": "فقاعات"})
+        self.assertEqual(r.status_code, 302)
+        a = PreferenceAssessment.objects.get(method="raisd")
+        self.assertEqual(a.data["top"], ["سيارة", "فقاعات"])
+        r = self.client.get(f"/children/{self.kid.pk}/preferences/new/?method=mswo&from={a.pk}")
+        self.assertEqual([i["name"] for i in r.context["last_items"]], ["سيارة", "فقاعات"])
+        self.assertIsNotNone(S.preference_due(self.kid))  # المقابلة لا تُحسب تقييماً مباشراً
+        self.client.logout()
+        self.login("par")
+        r = self.client.post(f"/parent/child/{self.kid.pk}/preferences/", {"activities": "الحديقة", "top1": "مرجيحة"})
+        self.assertEqual(r.status_code, 302)
+        p = PreferenceAssessment.objects.filter(method="raisd", created_by=self.parent).get()
+        self.assertTrue(p.data["by_parent"])
+        self.assertEqual(self.client.post(f"/parent/child/{self.kid2.pk}/preferences/", {"top1": "x"}).status_code, 404)
+
+    def test_arabic_counts(self):
+        from .arabic import months, years
+        self.assertEqual([months(9), months(12), months(2), years(5)], ["9 أشهر", "12 شهراً", "شهران", "5 سنوات"])

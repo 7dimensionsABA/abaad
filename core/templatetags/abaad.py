@@ -17,3 +17,17 @@ def get(d, key):
         return d.get(key)
     except AttributeError:
         return None
+
+
+@register.filter
+def months(n):
+    """{{ 9|months }} → 9 أشهر"""
+    from core.arabic import months as m
+    return m(n)
+
+
+@register.filter
+def years(n):
+    """{{ 5|years }} → 5 سنوات"""
+    from core.arabic import years as y
+    return y(n)

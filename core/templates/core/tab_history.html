@@ -1,4 +1,4 @@
-<div class="grid g2">
+{% load abaad %}<div class="grid g2">
 <div class="card"><div class="row sb"><h2 style="margin:0">اقتراحات للفريق</h2></div>
 <p class="help">مبنية على السجل النمائي والتشخيصات والخدمات المسجلة. للمساعدة في التخطيط، وليست تشخيصاً.</p>
 {% for lvl, t in suggestions %}<p style="margin:6px 0"><span class="tag {% if lvl == 'alert' %}bad{% elif lvl == 'warn' %}warn{% endif %}">{% if lvl == 'alert' %}عاجل{% elif lvl == 'warn' %}يُنصح{% else %}معلومة{% endif %}</span> {{ t }}</p>
@@ -7,12 +7,12 @@
 
 <div class="card"><div class="row sb"><h2 style="margin:0">المحطات النمائية</h2>{% if can.children_manage %}<a class="btn sm" href="{% url 'history_edit' child.pk %}">{% if hist %}تعديل السجل النمائي{% else %}+ تعبئة السجل النمائي{% endif %}</a>{% endif %}</div>
 <table class="t"><tr><th>المهارة</th><th>عمر الطفل عند ظهورها</th><th>يبلغها 75% بعمر</th></tr>
-{% for m in milestones %}<tr><td>{{ m.label }}</td><td>{% if m.value is not None %}{{ m.value }} شهراً {% if m.late %}<span class="tag warn">متأخر</span>{% endif %}{% else %}<span class="mut">—</span>{% endif %}</td><td class="mut">{{ m.expected }} شهراً</td></tr>{% endfor %}
+{% for m in milestones %}<tr><td>{{ m.label }}</td><td>{% if m.value is not None %}{{ m.value|months }} {% if m.late %}<span class="tag warn">متأخر</span>{% endif %}{% else %}<span class="mut">—</span>{% endif %}</td><td class="mut">{{ m.expected|months }}</td></tr>{% endfor %}
 </table>
 <p class="help">المرجع: قوائم CDC/AAP المحدّثة 2022.</p>
 {% if hist %}<table class="t" style="margin-top:8px">
 {% if hist.regression %}<tr><th>تراجع في المهارات</th><td>{{ hist.get_regression_display }}{% if hist.regression_notes %} — {{ hist.regression_notes }}{% endif %}</td></tr>{% endif %}
-{% if hist.first_concern_months is not None %}<tr><th>ملاحظة القلق لأول مرة</th><td>{{ hist.first_concern_months }} شهراً{% if hist.first_concern_by %} ({{ hist.first_concern_by }}){% endif %}</td></tr>{% endif %}
+{% if hist.first_concern_months is not None %}<tr><th>ملاحظة القلق لأول مرة</th><td>{{ hist.first_concern_months|months }}{% if hist.first_concern_by %} ({{ hist.first_concern_by }}){% endif %}</td></tr>{% endif %}
 <tr><th>فحص السمع</th><td>{{ hist.get_hearing_test_display }}{% if hist.hearing_test_date %} ({{ hist.hearing_test_date }}){% endif %}</td></tr>
 <tr><th>فحص النظر</th><td>{{ hist.get_vision_test_display }}{% if hist.vision_test_date %} ({{ hist.vision_test_date }}){% endif %}</td></tr>
 {% if hist.gestation_weeks or hist.birth_type or hist.birth_weight_kg %}<tr><th>الحمل والولادة</th><td>{% if hist.gestation_weeks %}{{ hist.gestation_weeks }} أسبوعاً{% endif %} {{ hist.get_birth_type_display }}{% if hist.birth_weight_kg %} · {{ hist.birth_weight_kg }} كغ{% endif %}{% if hist.nicu == 'yes' %} · دخل العناية المركزة{% endif %}</td></tr>{% endif %}
@@ -44,5 +44,5 @@
 
 {% if timeline %}<div class="card"><h2>الخط الزمني</h2>
 <table class="t"><tr><th>التاريخ</th><th>عمر الطفل</th><th>الحدث</th></tr>
-{% for e in timeline %}<tr><td>{{ e.date|date:"Y-m-d" }}</td><td>{% if e.age is not None %}{{ e.age }} شهراً{% else %}—{% endif %}</td><td><span class="tag {% if e.kind == 'dx' %}warn{% elif e.kind == 'start' %}ok{% endif %}">{% if e.kind == 'dx' %}تشخيص{% elif e.kind == 'start' %}بدء{% else %}انتهاء{% endif %}</span> {{ e.text }}</td></tr>{% endfor %}
+{% for e in timeline %}<tr><td>{{ e.date|date:"Y-m-d" }}</td><td>{% if e.age is not None %}{{ e.age|months }}{% else %}—{% endif %}</td><td><span class="tag {% if e.kind == 'dx' %}warn{% elif e.kind == 'start' %}ok{% endif %}">{% if e.kind == 'dx' %}تشخيص{% elif e.kind == 'start' %}بدء{% else %}انتهاء{% endif %}</span> {{ e.text }}</td></tr>{% endfor %}
 </table></div>{% endif %}
