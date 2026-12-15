@@ -73,10 +73,44 @@ class BehaviorPlanForm(forms.ModelForm):
         return b
 
 
+LOGO_TYPES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIFF": "image/webp"}
+LOGO_MAX = 400 * 1024
+
+
 class CenterSettingsForm(forms.ModelForm):
+    logo_file = forms.FileField(label="شعار المركز", required=False,
+                                help_text="PNG أو JPG أو WebP، بحد أقصى 400 كيلوبايت. يظهر في رأس كل التقارير المطبوعة.",
+                                widget=forms.ClearableFileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}))
+    remove_logo = forms.BooleanField(label="إزالة الشعار الحالي", required=False)
+
     class Meta:
         model = Center
         fields = ["name", "city", "phones", "rights_text"]
+
+    def clean_logo_file(self):
+        f = self.cleaned_data.get("logo_file")
+        if not f:
+            return None
+        if f.size > LOGO_MAX:
+            raise forms.ValidationError("حجم الشعار أكبر من 400 كيلوبايت. صغّر الصورة ثم أعد رفعها.")
+        data = f.read()
+        mime = next((m for sig, m in LOGO_TYPES.items() if data.startswith(sig)), None)
+        if mime == "image/webp" and data[8:12] != b"WEBP":
+            mime = None
+        if not mime:
+            raise forms.ValidationError("الملف ليس صورة PNG أو JPG أو WebP.")
+        import base64
+        return f"data:{mime};base64," + base64.b64encode(data).decode()
+
+    def save(self, commit=True):
+        c = super().save(commit=False)
+        if self.cleaned_data.get("logo_file"):
+            c.logo = self.cleaned_data["logo_file"]
+        elif self.cleaned_data.get("remove_logo"):
+            c.logo = ""
+        if commit:
+            c.save()
+        return c
 
 
 class CenterAdminForm(forms.ModelForm):

@@ -25,18 +25,27 @@
 <p class="help" style="margin-top:8px">إذا انقطع الإنترنت تُحفظ الجلسة على الجهاز وتُرسل تلقائياً عند عودة الاتصال.</p></div>
 {% endif %}
 {% if feat.session_tools %}<div class="card" id="tools">
-  <div class="row sb"><h3 style="margin:0">أدوات الجلسة</h3><div class="phase" id="tool-tabs" style="margin:0"><button type="button" data-t="token" class="on">لوحة التعزيز الرمزي</button><button type="button" data-t="ft">أولاً / ثم</button></div></div>
+  <div class="row sb"><h3 style="margin:0">أدوات الجلسة</h3>
+    <div class="row"><div class="phase" id="tool-tabs" style="margin:0"><button type="button" data-t="token" class="on">لوحة التعزيز الرمزي</button><button type="button" data-t="ft">أولاً / ثم</button></div>
+    <button type="button" class="btn sm" id="snd" onclick="TOOLS.sound()" aria-label="الصوت">🔊 الصوت</button></div></div>
   <div data-tool="token" style="margin-top:10px">
-    <div class="grid g2"><p><label>أعمل من أجل (المعزز)</label><input id="tk-for" placeholder="مثال: الآيباد 3 دقائق 🎮"></p><p><label>عدد الرموز</label><select id="tk-n">{% for n in "3456789" %}<option value="{{ n }}" {% if n == "5" %}selected{% endif %}>{{ n }}</option>{% endfor %}<option value="10">10</option></select></p></div>
-    <div class="tboard" id="tk-board"><div class="tfor" id="tk-show"></div><div class="tslots" id="tk-slots"></div><div class="tdone" id="tk-done" style="display:none">🎉 أحسنت! حان وقت المعزز</div></div>
-    <div class="row" style="justify-content:center;margin-top:8px"><button type="button" class="btn pri" onclick="TOOLS.add()">⭐ أعطِ رمزاً</button><button type="button" class="btn" onclick="TOOLS.take()">↶ تراجع</button><button type="button" class="btn" onclick="TOOLS.reset()">بدء من جديد</button><button type="button" class="btn" onclick="TOOLS.full('tk-board')">⛶ ملء الشاشة</button></div>
+    <div class="grid g3"><p><label>أعمل من أجل (المعزز)</label><input id="tk-for" placeholder="مثال: الآيباد 3 دقائق 🎮"></p>
+    <p><label>عدد الرموز</label><select id="tk-n"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option></select></p>
+    <p><label>شكل الرمز</label><select id="tk-icon"><option>⭐</option><option>🌟</option><option>❤️</option><option>😀</option><option>🚗</option><option>⚽</option><option>🦖</option><option>🐱</option><option>🦋</option><option>🍓</option></select></p></div>
+    <div class="tboard" id="tk-board"><button type="button" class="fsx" onclick="TOOLS.full('tk-board')" aria-label="خروج من ملء الشاشة">✕</button><div class="tfor" id="tk-show"></div><div class="tslots" id="tk-slots"></div><div class="tdone" id="tk-done" style="display:none">🎉 أحسنت! حان وقت المعزز</div>
+      <p class="help thint">اضغط على الدائرة الفارغة التالية لإضافة رمز، أو على آخر رمز لإزالته — يعمل باللمس على الجوال والآيباد.</p></div>
+    <div class="row" style="justify-content:center;margin-top:8px"><button type="button" class="btn pri big" onclick="TOOLS.add()">⭐ أعطِ رمزاً</button><button type="button" class="btn big" onclick="TOOLS.take()">↶ تراجع</button><button type="button" class="btn big" onclick="TOOLS.reset()">بدء من جديد</button><button type="button" class="btn big" onclick="TOOLS.full('tk-board')">⛶ ملء الشاشة</button></div>
   </div>
   <div data-tool="ft" style="margin-top:10px;display:none">
-    <div class="grid g2"><p><label>أولاً (المهمة)</label><input id="ft-first" placeholder="مثال: 5 بطاقات ✏️"></p><p><label>ثم (المعزز)</label><input id="ft-then" placeholder="مثال: فقاعات 🫧"></p></div>
-    <div class="chips" id="ft-emoji"><button type="button" class="chip">✏️</button><button type="button" class="chip">📚</button><button type="button" class="chip">🧩</button><button type="button" class="chip">🧱</button><button type="button" class="chip">🍽️</button><button type="button" class="chip">🚽</button><button type="button" class="chip">🧼</button><button type="button" class="chip">👕</button><button type="button" class="chip">🎮</button><button type="button" class="chip">🫧</button><button type="button" class="chip">🍪</button><button type="button" class="chip">📺</button><button type="button" class="chip">🎵</button><button type="button" class="chip">⚽</button><button type="button" class="chip">🛝</button><button type="button" class="chip">🚗</button></div>
-    <p class="help">اختر الحقل ثم اضغط رمزاً لإضافته.</p>
-    <div class="ftboard" id="ft-board"><div class="ftcol" id="ft-c1"><div class="fth">أولاً</div><div class="ftv" id="ft-v1"></div></div><div class="ftcol" id="ft-c2"><div class="fth">ثم</div><div class="ftv" id="ft-v2"></div></div></div>
-    <div class="row" style="justify-content:center;margin-top:8px"><button type="button" class="btn pri" onclick="TOOLS.ftDone()">✓ انتهى «أولاً»</button><button type="button" class="btn" onclick="TOOLS.ftReset()">إعادة</button><button type="button" class="btn" onclick="TOOLS.full('ft-board')">⛶ ملء الشاشة</button></div>
+    <div class="phase" id="ft-target" style="margin-bottom:8px"><button type="button" data-s="first" class="on">أختار صورة «أولاً»</button><button type="button" data-s="then">أختار صورة «ثم»</button></div>
+    <div class="grid g2"><p><label>نص «أولاً» (المهمة)</label><input id="ft-first" placeholder="مثال: 5 بطاقات"></p><p><label>نص «ثم» (المعزز)</label><input id="ft-then" placeholder="مثال: فقاعات"></p></div>
+    <div class="mut" style="margin:6px 0 4px">صور المهام</div><div class="pics" id="ft-pics1"><button type="button" class="pic" data-e="✏️">✏️</button><button type="button" class="pic" data-e="📚">📚</button><button type="button" class="pic" data-e="🧩">🧩</button><button type="button" class="pic" data-e="🧱">🧱</button><button type="button" class="pic" data-e="🍽️">🍽️</button><button type="button" class="pic" data-e="🚽">🚽</button><button type="button" class="pic" data-e="🧼">🧼</button><button type="button" class="pic" data-e="🪥">🪥</button><button type="button" class="pic" data-e="👕">👕</button><button type="button" class="pic" data-e="👟">👟</button><button type="button" class="pic" data-e="🛏️">🛏️</button><button type="button" class="pic" data-e="🎒">🎒</button><button type="button" class="pic" data-e="🧹">🧹</button><button type="button" class="pic" data-e="✂️">✂️</button><button type="button" class="pic" data-e="🖍️">🖍️</button><button type="button" class="pic" data-e="🔢">🔢</button><button type="button" class="pic" data-e="🔤">🔤</button><button type="button" class="pic" data-e="🗣️">🗣️</button><button type="button" class="pic" data-e="🪑">🪑</button><button type="button" class="pic" data-e="🙌">🙌</button></div>
+    <div class="mut" style="margin:8px 0 4px">صور المعززات</div><div class="pics" id="ft-pics2"><button type="button" class="pic" data-e="🎮">🎮</button><button type="button" class="pic" data-e="📱">📱</button><button type="button" class="pic" data-e="📺">📺</button><button type="button" class="pic" data-e="🫧">🫧</button><button type="button" class="pic" data-e="🍪">🍪</button><button type="button" class="pic" data-e="🍫">🍫</button><button type="button" class="pic" data-e="🍭">🍭</button><button type="button" class="pic" data-e="🧃">🧃</button><button type="button" class="pic" data-e="🎵">🎵</button><button type="button" class="pic" data-e="⚽">⚽</button><button type="button" class="pic" data-e="🛝">🛝</button><button type="button" class="pic" data-e="🚗">🚗</button><button type="button" class="pic" data-e="🧸">🧸</button><button type="button" class="pic" data-e="🎨">🎨</button><button type="button" class="pic" data-e="🦖">🦖</button><button type="button" class="pic" data-e="🐶">🐶</button><button type="button" class="pic" data-e="🎈">🎈</button><button type="button" class="pic" data-e="🏃">🏃</button><button type="button" class="pic" data-e="🤗">🤗</button><button type="button" class="pic" data-e="⭐">⭐</button></div>
+    <div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">📷 صورة من الجهاز<input type="file" id="ft-file" accept="image/*" style="display:none"></label><button type="button" class="btn sm" onclick="TOOLS.clearPic()">إزالة صورة المربع المختار</button></div>
+    <div class="ftboard" id="ft-board"><button type="button" class="fsx" onclick="TOOLS.full('ft-board')" aria-label="خروج من ملء الشاشة">✕</button><div class="ftcol" id="ft-c1" onclick="TOOLS.pickSide('first')"><div class="fth">أولاً</div><div class="ftpic" id="ft-p1"></div><div class="ftv" id="ft-v1"></div></div>
+      <div class="ftarrow">←</div>
+      <div class="ftcol" id="ft-c2" onclick="TOOLS.pickSide('then')"><div class="fth">ثم</div><div class="ftpic" id="ft-p2"></div><div class="ftv" id="ft-v2"></div></div></div>
+    <div class="row" style="justify-content:center;margin-top:8px"><button type="button" class="btn pri big" onclick="TOOLS.ftDone()">✓ انتهى «أولاً»</button><button type="button" class="btn big" onclick="TOOLS.ftReset()">إعادة</button><button type="button" class="btn big" onclick="TOOLS.full('ft-board')">⛶ ملء الشاشة</button></div>
   </div>
 </div>{% endif %}
 </div>
@@ -122,32 +131,53 @@ var LV=(function(){
 {% if feat.session_tools %}
 var TOOLS=(function(){
   var K='{{ tools_key|escapejs }}',T;try{T=JSON.parse(localStorage.getItem(K)||'null')}catch(e){}
-  T=T||{n:5,got:0,forr:'',first:'',then:'',done:false,tab:'token'};
-  function save(){try{localStorage.setItem(K,JSON.stringify(T))}catch(e){}}
-  var $=function(i){return document.getElementById(i)},lastField='ft-first';
+  T=T||{};var D={n:5,got:0,forr:'',icon:'⭐',first:{t:'',e:'',img:''},then:{t:'',e:'',img:''},done:false,tab:'token',sound:true,side:'first'};
+  Object.keys(D).forEach(function(k){if(T[k]===undefined)T[k]=D[k];});
+  if(typeof T.first==='string')T.first={t:T.first,e:'',img:''};if(typeof T.then==='string')T.then={t:T.then,e:'',img:''};
+  function save(){try{localStorage.setItem(K,JSON.stringify(T))}catch(e){toast('الصورة كبيرة ولم تُحفظ على الجهاز',false)}}
+  var $=function(i){return document.getElementById(i)};
+  /* الأصوات (Web Audio — بدون ملفات) */
+  var AC=null;
+  function tone(f,t0,d,type,vol){var c=AC,o=c.createOscillator(),g=c.createGain();o.type=type||'sine';o.frequency.value=f;g.gain.setValueAtTime(0.0001,c.currentTime+t0);g.gain.exponentialRampToValueAtTime(vol||0.25,c.currentTime+t0+0.02);g.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+t0+d);o.connect(g);g.connect(c.destination);o.start(c.currentTime+t0);o.stop(c.currentTime+t0+d+0.05);}
+  function play(kind){if(!T.sound)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();}catch(e){return}
+    if(kind==='add'){tone(880,0,0.15,'triangle');tone(1320,0.08,0.18,'triangle',0.18);}
+    else if(kind==='full'){[523,659,784,1047,784,1047].forEach(function(f,i){tone(f,i*0.12,0.22,'triangle',0.28)});}
+    else if(kind==='undo'){tone(330,0,0.15,'sine',0.15);}
+    else if(kind==='done'){tone(659,0,0.2,'sine');tone(988,0.15,0.3,'sine');}}
+  function picHtml(s){return s.img?'<img src="'+s.img+'" alt="">':(s.e||'');}
   function draw(){
-    $('tk-n').value=String(T.n);$('tk-for').value=T.forr;$('tk-show').textContent=T.forr?('أعمل من أجل: '+T.forr):'';
-    var h='';for(var i=0;i<T.n;i++)h+='<span class="tslot'+(i<T.got?' on':'')+'">'+(i<T.got?'⭐':'')+'</span>';$('tk-slots').innerHTML=h;
-    $('tk-done').style.display=T.got>=T.n?'':'none';
-    $('ft-first').value=T.first;$('ft-then').value=T.then;$('ft-v1').textContent=T.first||'—';$('ft-v2').textContent=T.then||'—';
+    $('tk-n').value=String(T.n);$('tk-icon').value=T.icon;$('tk-for').value=T.forr;$('tk-show').textContent=T.forr?('أعمل من أجل: '+T.forr):'';
+    var h='';for(var i=0;i<T.n;i++)h+='<button type="button" class="tslot'+(i<T.got?' on':'')+'" data-i="'+i+'" aria-label="رمز '+(i+1)+'">'+(i<T.got?T.icon:'')+'</button>';$('tk-slots').innerHTML=h;
+    $('tk-slots').querySelectorAll('.tslot').forEach(function(b){b.onclick=function(){var i=+b.dataset.i;if(i<T.got){if(i===T.got-1)TOOLS.take();}else TOOLS.add();};});
+    $('tk-done').style.display=T.got>=T.n?'':'none';$('tk-board').classList.toggle('full',T.got>=T.n);
+    $('ft-first').value=T.first.t;$('ft-then').value=T.then.t;$('ft-v1').textContent=T.first.t;$('ft-v2').textContent=T.then.t;
+    $('ft-p1').innerHTML=picHtml(T.first)||'—';$('ft-p2').innerHTML=picHtml(T.then)||'—';
     $('ft-c1').classList.toggle('done',!!T.done);$('ft-c2').classList.toggle('now',!!T.done);
+    $('ft-c1').classList.toggle('sel',T.side==='first');$('ft-c2').classList.toggle('sel',T.side==='then');
+    document.querySelectorAll('#ft-target button').forEach(function(b){b.classList.toggle('on',b.dataset.s===T.side)});
+    $('snd').textContent=T.sound?'🔊 الصوت':'🔇 بدون صوت';
     document.querySelectorAll('#tool-tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===T.tab)});
     document.querySelectorAll('#tools [data-tool]').forEach(function(p){p.style.display=p.dataset.tool===T.tab?'':'none'});
   }
   document.querySelectorAll('#tool-tabs button').forEach(function(b){b.onclick=function(){T.tab=b.dataset.t;save();draw();};});
+  document.querySelectorAll('#ft-target button').forEach(function(b){b.onclick=function(){T.side=b.dataset.s;save();draw();};});
   $('tk-n').onchange=function(){T.n=+this.value;T.got=Math.min(T.got,T.n);save();draw();};
+  $('tk-icon').onchange=function(){T.icon=this.value;save();draw();};
   $('tk-for').oninput=function(){T.forr=this.value;save();draw();};
-  $('ft-first').onfocus=function(){lastField='ft-first'};$('ft-then').onfocus=function(){lastField='ft-then'};
-  $('ft-first').oninput=function(){T.first=this.value;save();draw();};$('ft-then').oninput=function(){T.then=this.value;save();draw();};
-  document.querySelectorAll('#ft-emoji .chip').forEach(function(c){c.onclick=function(){var f=$(lastField);f.value=(f.value+' '+c.textContent).trim();if(lastField==='ft-first')T.first=f.value;else T.then=f.value;save();draw();};});
+  $('ft-first').oninput=function(){T.first.t=this.value;save();draw();};$('ft-then').oninput=function(){T.then.t=this.value;save();draw();};
+  document.querySelectorAll('#tools .pic').forEach(function(c){c.onclick=function(){var s=T[T.side];s.e=c.dataset.e;s.img='';if(T.side==='first')T.side='then';save();draw();};});
+  $('ft-file').onchange=function(){var f=this.files[0];this.value='';if(!f)return;var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var m=400,sc=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);var s=T[T.side];s.img=cv.toDataURL('image/jpeg',0.8);s.e='';save();draw();};im.src=r.result;};r.readAsDataURL(f);};
   draw();
   return {
-    add:function(){if(T.got<T.n){T.got++;if(navigator.vibrate)navigator.vibrate(40);save();draw();}},
-    take:function(){if(T.got>0){T.got--;save();draw();}},
+    add:function(){if(T.got<T.n){T.got++;if(navigator.vibrate)navigator.vibrate(40);play(T.got>=T.n?'full':'add');save();draw();}},
+    take:function(){if(T.got>0){T.got--;play('undo');save();draw();}},
     reset:function(){T.got=0;save();draw();},
-    ftDone:function(){T.done=true;save();draw();},
+    sound:function(){T.sound=!T.sound;save();draw();if(T.sound)play('add');},
+    pickSide:function(s){T.side=s;save();draw();},
+    clearPic:function(){var s=T[T.side];s.e='';s.img='';save();draw();},
+    ftDone:function(){T.done=true;play('done');save();draw();},
     ftReset:function(){T.done=false;save();draw();},
-    full:function(id){var e=$(id);if(document.fullscreenElement){document.exitFullscreen();}else if(e.requestFullscreen){e.requestFullscreen();}}
+    full:function(id){var e=$(id);var fs=document.fullscreenElement||document.webkitFullscreenElement;if(fs){(document.exitFullscreen||document.webkitExitFullscreen).call(document);}else{var rq=e.requestFullscreen||e.webkitRequestFullscreen;if(rq)rq.call(e);else e.classList.toggle('pseudo-full');}}
   };
 })();
 {% endif %}

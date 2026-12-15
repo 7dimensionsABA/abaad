@@ -28,6 +28,7 @@ class Center(models.Model):
     city = models.CharField("المدينة", max_length=100, blank=True)
     phones = models.CharField("أرقام التواصل", max_length=200, blank=True)
     rights_text = models.CharField("حقوق المنشأة", max_length=300, blank=True)
+    logo = models.TextField("الشعار", blank=True, help_text="صورة الشعار (data URL) تظهر في رأس التقارير")
     plan = models.CharField("الباقة", max_length=12, choices=PLAN_CHOICES, default="trial")
     max_children = models.PositiveIntegerField("حد الأطفال (استثناء)", null=True, blank=True, help_text="فارغ = حد الباقة")
     max_staff = models.PositiveIntegerField("حد الحسابات (استثناء)", null=True, blank=True, help_text="فارغ = حد الباقة. أولياء الأمور لا يُحسبون")

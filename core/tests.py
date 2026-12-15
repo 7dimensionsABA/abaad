@@ -467,3 +467,22 @@ class NewFeatureTests(Base):
         self.sup.branch = b1
         self.sup.save()
         self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)
+
+
+class LogoTests(Base):
+    def test_center_logo_upload_and_report_header(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+        self.login("adm")
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
+        self.client.post("/settings/", {"name": "مركز 1", "logo_file": SimpleUploadedFile("l.png", png, "image/png")})
+        self.c1.refresh_from_db()
+        self.assertTrue(self.c1.logo.startswith("data:image/png;base64,"))
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/progress/print/"), 'class="logo"')
+        # ملف ليس صورة يُرفض
+        self.client.post("/settings/", {"name": "مركز 1", "logo_file": SimpleUploadedFile("x.png", b"<svg></svg>", "image/png")})
+        self.c1.refresh_from_db()
+        self.assertTrue(self.c1.logo.startswith("data:image/png"))
+        self.client.post("/settings/", {"name": "مركز 1", "remove_logo": "on"})
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.logo, "")
