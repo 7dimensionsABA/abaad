@@ -102,6 +102,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"
+PASSWORD_RESET_TIMEOUT = 60 * 60  # رابط استعادة كلمة المرور صالح لساعة
 
 # أمان الإنتاج
 SESSION_COOKIE_AGE = 60 * 60 * 10
