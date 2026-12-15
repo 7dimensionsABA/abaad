@@ -149,11 +149,14 @@ LOGGING = {
 }
 
 # البريد: إذا ضُبط EMAIL_HOST تُرسل دعوات أولياء الأمور تلقائياً، وإلا يفتح برنامج البريد برسالة جاهزة
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "").strip()
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587").strip() or "587")
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").strip()
+if EMAIL_HOST.endswith("gmail.com"):  # كلمة مرور تطبيق Google تُعرض بمسافات، والخادم يريدها بدونها
+    EMAIL_HOST_PASSWORD = EMAIL_HOST_PASSWORD.replace(" ", "")
+EMAIL_TIMEOUT = 20  # لا تعلق الصفحة إذا لم يرد خادم البريد
 EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "no-reply@abadc.com.sa")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "").strip() or EMAIL_HOST_USER or "no-reply@abadc.com.sa"
 if not EMAIL_HOST:
     EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend" if "test" in sys.argv else "django.core.mail.backends.console.EmailBackend"

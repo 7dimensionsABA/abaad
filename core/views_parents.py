@@ -1,4 +1,5 @@
 """أولياء الأمور: الدعوة عبر واتساب أو البريد، التفعيل والموافقة، وفك الربط."""
+import logging
 from datetime import timedelta
 
 from django.conf import settings
@@ -119,6 +120,7 @@ def invite_send(request, iid):
             send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, [inv.email])
             sent_now = True
         except Exception:  # noqa: BLE001 — نعرض الرابط بدل الفشل
+            logging.getLogger("core").exception("email send failed")
             messages.error(request, "تعذر الإرسال من بريد المنصة. استخدم «فتح البريد» أو انسخ الرابط.")
     audit(request, "parent_invite_send", inv.child, f"{inv.name} via {via}")
     return render(request, "core/invite_send.html", {
