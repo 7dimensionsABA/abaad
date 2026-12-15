@@ -205,3 +205,7 @@ details summary{cursor:pointer;font-weight:700}
 .stars{display:flex;gap:4px}.stars button{font-size:30px;line-height:1;background:none;border:0;color:#d5dde5;cursor:pointer;padding:2px;touch-action:manipulation}.stars button.on{color:#e0a800}
 .famrec .btn{flex:1;justify-content:center;padding:12px}.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 .kpi small{font-size:14px;color:var(--mut)}
+/* قائمة أدوات المشرف */
+.side .navgrp{font-size:12px;font-weight:700;color:#9cc7be;margin:14px 12px 4px;letter-spacing:.2px}
+.side a.sub{padding-inline-start:22px;font-weight:500}
+.side .navend{border-bottom:1px solid rgba(255,255,255,.1);margin:6px 8px 10px}

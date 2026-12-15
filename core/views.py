@@ -816,6 +816,17 @@ def progress_watch(request):
     return render(request, "core/progress_watch.html", {"w": w, "days": days, "nav": "watch"})
 
 
+@requires("children_view_all", feature="ioa")
+def supervision_ioa(request):
+    try:
+        days = int(request.GET.get("days", 30))
+    except ValueError:
+        days = 30
+    days = days if days in (30, 90, 180) else 30
+    o = S.ioa_overview(visible_children(request).filter(is_active=True), days)
+    return render(request, "core/supervision_ioa.html", {"o": o, "days": days, "nav": "sup_ioa"})
+
+
 @requires("export", feature="export")
 def export_xlsx(request, pk):
     from openpyxl import Workbook
