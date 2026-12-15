@@ -66,21 +66,23 @@ FEATURES = OrderedDict([
     ("family_report", "تقرير الأسرة"),
     ("maintenance", "اختبارات الاحتفاظ والتعميم"),
     ("competency", "تقييم كفاءة الأخصائيين"),
+    ("session_notes", "ملاحظة الجلسة التلقائية"),
+    ("decision_rules", "قواعد القرار المبنية على البيانات"),
 ])
 
 # انطلاقة (مجانية): جمع البيانات الأساسي فقط
 _FREE = {"live_session", "behavior"}
 # المحترف: كل الأدوات السريرية وفريق صغير
 _PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa", "reports", "family_report",
-                "parent_portal", "export", "team", "approvals", "maintenance", "competency"}
+                "parent_portal", "export", "team", "approvals", "maintenance", "competency", "session_notes", "decision_rules"}
 # المؤسسات: المحترف + الإدارة والفروع
 _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch"}
 
 # الأسعار بالريال لكل طفل نشط، غير شاملة ضريبة القيمة المضافة
 PLANS = OrderedDict([
     # children: حد الأطفال الافتراضي (None = حسب المقاعد المدفوعة في max_children)، staff: حد الحسابات (None = بلا حد)
-    ("trial", {"name": "تجربة المحترف (30 يوماً)", "features": _PRO, "children": 10, "staff": 5,
-               "month": 0, "year": 0, "days": 30}),
+    ("trial", {"name": "تجربة المحترف (14 يوماً)", "features": _PRO, "children": 10, "staff": 5,
+               "month": 0, "year": 0, "days": 14}),
     ("free", {"name": "انطلاقة", "features": _FREE, "children": 2, "staff": 1, "month": 0, "year": 0}),
     ("pro", {"name": "المحترف", "features": _PRO, "children": None, "staff": 5, "month": 23, "year": 199,
              "cap": {"children": 15, "year": 1490}}),

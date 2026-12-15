@@ -8,6 +8,7 @@ from core import views_board as vb
 from core import views_history as vh
 from core import views_security as sec
 from core import views_sup as vs
+from core import views_notes as vn
 from core import views_password as vpw
 from core import views_transfer as vt
 
@@ -36,6 +37,7 @@ urlpatterns = [
     path("supervision/ioa/", v.supervision_ioa, name="supervision_ioa"),
     path("supervision/reviews/", vs.reviews, name="reviews"),
     path("supervision/maintenance/", vs.maintenance, name="maintenance"),
+    path("supervision/decisions/", vn.decisions, name="decisions"),
     path("goals/<int:gid>/probe/", vs.probe_save, name="probe_save"),
     path("supervision/competency/", vs.competency_list, name="competency_list"),
     path("supervision/competency/settings/", vs.competency_settings, name="competency_settings"),
@@ -64,6 +66,8 @@ urlpatterns = [
     path("goals/<int:gid>/", v.goal_update, name="goal_update"),
     path("children/<int:pk>/live/", v.live_session, name="live"),
     path("api/children/<int:pk>/session/", v.live_save, name="live_save"),
+    path("children/<int:pk>/sessions/<int:sid>/note/", vn.session_note, name="session_note"),
+    path("children/<int:pk>/sessions/<int:sid>/note/print/", vn.session_note_print, name="session_note_print"),
     path("api/children/<int:pk>/behavior/", v.behavior_save, name="behavior_save"),
     path("behavior/<int:rid>/delete/", v.behavior_delete, name="behavior_delete"),
     path("children/<int:pk>/bip/new/", v.bip_edit, name="bip_new"),

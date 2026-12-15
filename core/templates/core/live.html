@@ -70,7 +70,7 @@
 var LV=(function(){
   var G=JSON.parse(document.getElementById('goals-data').textContent);if(!G.length)return{};
   var SD=JSON.parse(document.getElementById('session-data').textContent);
-  var KEY='abaad_live_{{ child.pk }}'+(SD?'_s'+SD.id:''),QKEY='abaad_queue',URL='{% url "live_save" child.pk %}',CKEY='abaad_live_chart';
+  var NOTES={% if feat.session_notes %}true{% else %}false{% endif %};var KEY='abaad_live_{{ child.pk }}'+(SD?'_s'+SD.id:''),QKEY='abaad_queue',URL='{% url "live_save" child.pk %}',CKEY='abaad_live_chart';
   var S=JSON.parse(localStorage.getItem(KEY)||'null');
   if(!S){S={start:Date.now(),blocks:{},cur:0};if(SD){S.start=SD.started_at;SD.blocks.forEach(function(b){var gg=G.filter(function(x){return x.id===b.goal})[0],ta=!!(gg&&isTA(gg));S.blocks[b.goal+':'+(b.target||'')]={goal:b.goal,target:b.target?String(b.target):null,phase:b.phase,seq:ta?gg.targets.map(function(_,i){return b.seq[i]||null}):b.seq,ta:ta,title:b.title};});
     var first=SD.blocks[0];if(first){G.forEach(function(g,i){if(g.id===first.goal)S.cur=i;});}}}
@@ -141,8 +141,8 @@ var LV=(function(){
       if(window.FAMR&&FAMR.rated())data.family=FAMR.data();
       if(SD)data.session=SD.id;
       data.comm=comm;
-      function done(msg){localStorage.removeItem(KEY);if(window.BOARD&&BOARD.reset)BOARD.reset();toast(msg);setTimeout(function(){location='{% url "child" child.pk %}?tab=skills';},900);}
-      postJSON(URL,data).then(function(j){if(j.ok)done(SD?'✓ حُفظت التعديلات':'✓ حُفظت الجلسة');else toast('تعذر الحفظ',false);}).catch(function(){var q=JSON.parse(localStorage.getItem(QKEY)||'[]');q.push({url:URL,data:data});localStorage.setItem(QKEY,JSON.stringify(q));done('لا يوجد اتصال — حُفظت على الجهاز وستُرسل تلقائياً');});
+      function done(msg,sid){localStorage.removeItem(KEY);if(window.BOARD&&BOARD.reset)BOARD.reset();toast(msg);setTimeout(function(){location=(NOTES&&sid)?'/children/{{ child.pk }}/sessions/'+sid+'/note/':'{% url "child" child.pk %}?tab=skills';},900);}
+      postJSON(URL,data).then(function(j){if(j.ok)done(SD?'✓ حُفظت التعديلات':(NOTES?'✓ حُفظت الجلسة — جاري تجهيز ملاحظة الجلسة':'✓ حُفظت الجلسة'),j.session&&j.blocks?j.session:null);else toast('تعذر الحفظ',false);}).catch(function(){var q=JSON.parse(localStorage.getItem(QKEY)||'[]');q.push({url:URL,data:data});localStorage.setItem(QKEY,JSON.stringify(q));done('لا يوجد اتصال — حُفظت على الجهاز وستُرسل تلقائياً');});
     }
   };
 })();

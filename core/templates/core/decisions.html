@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}{% block title %}قرارات مقترحة{% endblock %}
+{% block content %}
+<h1>قرارات مقترحة من البيانات</h1>
+<p class="help">يقرأ البرنامج بيانات كل هدف نشط جلسةً بجلسة ويطبّق قواعد القرار المعروفة في تحليل السلوك التطبيقي، ثم يقترح الخطوة التالية. الاقتراح مساعد للأخصائي والمشرف، والقرار النهائي لهم.</p>
+<div class="grid g3" style="margin-bottom:16px">{% for k,t,h,items in groups %}<div class="kpi"><b>{{ items|length }}</b><span>{{ t }}</span></div>{% endfor %}</div>
+{% for k,t,h,items in groups %}<div class="card"><h2>{{ t }} <span class="mut">({{ items|length }})</span></h2><p class="help">{{ h }}</p>
+{% for x in items %}<div class="goal">
+<div class="row sb"><div class="gt"><a href="{% url 'child' x.child.pk %}?tab=skills#g{{ x.goal.pk }}">{{ x.child.name }}</a> — {{ x.goal.title }}</div><span class="tag p">{{ x.goal.get_phase_display }}</span></div>
+{% include "core/_decisions.html" with decs=x.all goal=x.goal next=request.path %}
+</div>{% empty %}<p class="mut">لا يوجد.</p>{% endfor %}</div>{% endfor %}
+<details class="card"><summary><b>كيف تعمل القواعد؟</b></summary>
+<table class="t" style="margin-top:8px">{% for n,d in rules %}<tr><th style="width:170px">{{ n }}</th><td>{{ d }}</td></tr>{% endfor %}</table>
+<p class="help">كل نقطة = جلسة واحدة، والنسبة = الاستجابات الصحيحة المستقلة من مجموع المحاولات.</p></details>
+{% endblock %}

@@ -23,6 +23,8 @@
   <div class="mut">معيار الإتقان: {{ g.mastery_pct }}% في {{ g.mastery_sessions }} جلسات متتالية · المرحلة: {{ g.get_phase_display }} · الحالة: {{ g.get_status_display }}</div>
   {% if g.targets.all %}<div class="chips">{% for t in g.targets.all %}<span class="tag">{% if g.kind == 'ta' %}{{ forloop.counter }}. {% endif %}{{ t.title }}</span>{% endfor %}</div>{% endif %}
   {% if g.kind == 'ta' %}<div class="mut">النسبة = الخطوات التي نفّذها مستقلاً من مجموع الخطوات.</div>{% endif %}
+  {% if feat.decision_rules and x.decs %}<details class="noprint" {% if x.decs.0.level == 'bad' or x.decs.0.level == 'warn' or x.decs.0.action %}open{% endif %}><summary class="mut">🧭 القرار المقترح من البيانات ({{ x.decs|length }})</summary>
+  {% include "core/_decisions.html" with decs=x.decs goal=g %}</details>{% endif %}
   {% if x.chart.values and feat.charts %}<details class="chartdet" data-key="g{{ g.pk }}"><summary class="noprint">📈 الرسم البياني <span class="mut">({{ x.chart.values|length }} جلسة)</span></summary>
   <div class="chartbox"><canvas data-goal="{{ x.chart|tojson }}" data-lazy="1"></canvas></div></details>{% endif %}
   {% if can.goals_manage %}<form method="post" action="{% url 'goal_update' g.pk %}" class="row noprint" style="margin-top:8px">{% csrf_token %}
@@ -40,7 +42,8 @@
 <p class="help">افتح جلسة محفوظة لمتابعة التسجيل فيها أو تصحيح بياناتها. الحفظ يستبدل بيانات الجلسة نفسها ولا ينشئ جلسة جديدة.</p>
 <table class="t"><tr><th>التاريخ</th><th>الأخصائي</th><th>المكان</th><th>البرامج</th><th></th></tr>
 {% for s in sessions %}<tr><td>{{ s.started_at|date:"Y-m-d H:i" }}</td><td>{{ s.therapist.display_name|default:s.therapist.username|default:"—" }}</td><td>{{ s.get_location_display }}</td><td>{{ s.n_blocks }}</td>
-<td class="noprint">{% if feat.live_session and can.sessions_record %}{% if can.goals_manage or s.therapist_id == request.user.pk %}<a class="btn sm" href="{% url 'live' child.pk %}?session={{ s.pk }}">متابعة / تعديل</a>{% endif %}{% endif %}</td></tr>{% endfor %}
+<td class="noprint">{% if feat.session_notes %}<a class="btn sm" href="{% url 'session_note' child.pk s.pk %}">📝 الملاحظة{% if s.note_doc %} · {% if s.note_doc.status == 'final' %}معتمدة{% else %}مسودة{% endif %}{% endif %}</a>{% endif %}
+{% if feat.live_session and can.sessions_record %}{% if can.goals_manage or s.therapist_id == request.user.pk %}<a class="btn sm" href="{% url 'live' child.pk %}?session={{ s.pk }}">متابعة / تعديل</a>{% endif %}{% endif %}</td></tr>{% endfor %}
 </table></div>{% endif %}
 
 {% if can.goals_manage %}<div class="card noprint"><h2>إضافة هدف</h2>

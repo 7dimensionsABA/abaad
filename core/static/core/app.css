@@ -282,3 +282,10 @@ img,video{max-width:100%;height:auto}
   .side{padding-top:10px}
 }
 @media print{.tscroll{overflow:visible;background:none}.tscroll.wide>table{min-width:0}.navback{display:none!important}}
+/* قواعد القرار وملاحظة الجلسة */
+.dec{border-radius:10px;padding:9px 12px;margin-top:8px;border:1px solid var(--line);background:#fbfcfd}
+.dec.bad{border-color:#f3c4c4;background:#fff7f7}.dec.warn{border-color:#f1dcae;background:#fffaf0}.dec.ok{border-color:#bfe5cd;background:#f5fbf7}
+.dec .dt{font-weight:800}.dec .dw{font-size:13px;color:var(--mut);margin-top:2px}.dec ul{margin:6px 0 0;padding-inline-start:20px;font-size:13px}
+.dec form{display:inline}.dec .da{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap}
+.notebox{width:100%;min-height:460px;font:inherit;line-height:1.9;padding:12px;border:1px solid var(--line);border-radius:10px}
+.noteview{white-space:pre-wrap;line-height:1.9}

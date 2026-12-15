@@ -11,6 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from . import decisions as DEC
 from . import services as S
 from . import permissions as P
 from .access import active_children_count, audit, get_child, platform_required, require_perm, requires, staff_required, upgrade_page, visible_children
@@ -192,7 +193,7 @@ def assessment_edit(request, pk, aid=None):
 def _skills_ctx(child):
     goals = []
     for g in child.goals.prefetch_related("targets").select_related("skill"):
-        goals.append({"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g)})
+        goals.append({"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g), "decs": DEC.goal_decisions(g)})
     latest = child.assessments.first()
     unknown_skills = []
     if latest:
@@ -202,7 +203,7 @@ def _skills_ctx(child):
         for sk in unknown_skills:
             sk.below = sk.below_age(months)
         unknown_skills.sort(key=lambda sk: (sk.age_min_months is None, sk.age_min_months or 0))
-    sessions = (child.sessions.select_related("therapist").annotate(n_blocks=Count("trials"))
+    sessions = (child.sessions.select_related("therapist", "note_doc").annotate(n_blocks=Count("trials"))
                 .filter(n_blocks__gt=0)[:15])
     return {"goals": goals, "iep": child.ieps.filter(is_active=True).first(), "iep_form": IEPForm(),
             "unknown_skills": unknown_skills, "phases": PHASES, "sessions": sessions, "goal_kinds": GOAL_KINDS,
@@ -279,6 +280,9 @@ def goal_update(request, gid):
         return redirect(f"/children/{cid}/?tab=skills")
     g.save()
     audit(request, "goal_" + (act or ""), g)
+    nxt = request.POST.get("next") or ""
+    if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt:
+        return redirect(nxt)
     return redirect(f"/children/{g.child_id}/?tab=skills#g{g.pk}")
 
 

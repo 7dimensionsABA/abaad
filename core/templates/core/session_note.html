@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}{% block title %}ملاحظة الجلسة — {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>ملاحظة الجلسة</h1>
+<div class="row noprint"><a class="btn" href="{% url 'session_note_print' child.pk sess.pk %}" target="_blank">طباعة / PDF</a><a class="btn" href="{% url 'child' child.pk %}?tab=skills">رجوع للطفل</a></div></div>
+<p class="mut"><b>{{ child.name }}</b> · {{ sess.started_at|date:"Y-m-d H:i" }} · {{ sess.get_location_display }} · {{ sess.therapist.name|default:"—" }}
+· {% if note.status == 'final' %}<span class="tag ok">معتمدة{% if note.finalized_by %} — {{ note.finalized_by.name }}{% endif %} {{ note.finalized_at|date:"Y-m-d" }}</span>{% elif note %}<span class="tag warn">مسودة محفوظة</span>{% else %}<span class="tag p">مسودة جديدة لم تُحفظ</span>{% endif %}</p>
+{% if stale %}<p class="help">⚠️ عُدّلت بيانات الجلسة بعد آخر حفظ لهذه الملاحظة. اضغط «إعادة التوليد من البيانات» لتحديثها (سيُستبدل النص الحالي).</p>{% endif %}
+<div class="card">
+{% if can_edit %}
+<p class="help">كُتبت المسودة آلياً من بيانات الجلسة: المحاولات والتلقين، والسلوك، ولوحة التواصل، ومشاركة الأسرة، وتوصيات قواعد القرار. راجعها وعدّل ما تريد، ثم اعتمدها.</p>
+<form method="post">{% csrf_token %}
+<textarea name="text" class="notebox">{{ text }}</textarea>
+<div class="row" style="margin-top:10px">
+<button class="btn pri" name="action" value="final" onclick="return confirm('اعتماد الملاحظة؟ لن يمكن تعديلها بعد الاعتماد إلا بإعادة فتحها.')">✓ اعتماد الملاحظة</button>
+<button class="btn" name="action" value="save">حفظ مسودة</button>
+<button class="btn" name="action" value="regen" onclick="return confirm('سيُستبدل النص الحالي بمسودة جديدة من بيانات الجلسة. متابعة؟')">↻ إعادة التوليد من البيانات</button>
+</div></form>
+{% else %}
+<div class="noteview">{{ text }}</div>
+{% if can_reopen %}<form method="post" style="margin-top:12px">{% csrf_token %}<button class="btn sm" name="action" value="reopen">إعادة فتح للتعديل</button></form>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

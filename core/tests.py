@@ -1384,3 +1384,155 @@ class ChildShareTests(ChildTransferTests):
         before = active_children_count(self.c2)
         self._share_via_link()
         self.assertEqual(active_children_count(self.c2), before + 1)
+
+
+class DecisionRulesTests(Base):
+    def pts(self, goal, rows, phase="training", start_days=None):
+        """rows: [(correct, incorrect, prompted_correct, prompted_incorrect), ...] جلسة لكل صف."""
+        from .models import Session
+        n = len(rows)
+        base = timezone.now() - timedelta(days=start_days if start_days is not None else n)
+        for i, (c, inc, pc, pi) in enumerate(rows):
+            at = base + timedelta(days=i)
+            s = Session.objects.create(child=goal.child, therapist=self.th, started_at=at, ended_at=at + timedelta(minutes=45))
+            TrialRecord.objects.create(session=s, goal=goal, phase=phase, correct=c, incorrect=inc, prompted_correct=pc,
+                                       prompted_incorrect=pi, recorded_at=at)
+
+    def codes(self, goal):
+        from . import decisions as D
+        goal.refresh_from_db()
+        return [d["code"] for d in D.goal_decisions(goal)]
+
+    def test_stable_baseline_suggests_training(self):
+        g = Goal.objects.create(child=self.kid, title="خط أساس", phase="baseline")
+        self.pts(g, [(2, 8, 0, 0), (3, 7, 0, 0), (2, 8, 0, 0)], phase="baseline")
+        from . import decisions as D
+        d = D.goal_decisions(g)[0]
+        self.assertEqual(d["code"], "start_training")
+        self.assertEqual(d["action"]["phase"], "training")
+
+    def test_baseline_already_known(self):
+        g = Goal.objects.create(child=self.kid, title="يعرفها", phase="baseline")
+        self.pts(g, [(9, 1, 0, 0)] * 3, phase="baseline")
+        self.assertIn("baseline_known", self.codes(g))
+
+    def test_mastery_suggests_maintenance(self):
+        self.pts(self.goal, [(5, 5, 0, 0), (9, 1, 0, 0), (9, 1, 0, 0), (10, 0, 0, 0)])
+        self.assertEqual(self.codes(self.goal)[0], "mastered")
+
+    def test_prompt_dependence(self):
+        self.pts(self.goal, [(2, 1, 7, 0)] * 3)
+        self.assertIn("prompt_dependence", self.codes(self.goal))
+
+    def test_weak_prompt(self):
+        self.pts(self.goal, [(2, 2, 3, 3)] * 3)
+        self.assertIn("prompt_weak", self.codes(self.goal))
+
+    def test_no_progress(self):
+        self.pts(self.goal, [(3, 7, 0, 0), (3, 7, 0, 0), (4, 6, 0, 0), (3, 7, 0, 0), (3, 7, 0, 0)])
+        self.assertIn("no_progress", self.codes(self.goal))
+
+    def test_declining(self):
+        self.pts(self.goal, [(7, 3, 0, 0), (7, 3, 0, 0), (7, 3, 0, 0), (4, 6, 0, 0), (4, 6, 0, 0), (4, 6, 0, 0)])
+        self.assertIn("declining", self.codes(self.goal))
+
+    def test_improving(self):
+        self.pts(self.goal, [(2, 8, 0, 0), (4, 6, 0, 0), (5, 5, 0, 0), (6, 4, 0, 0)])
+        self.assertEqual(self.codes(self.goal), ["improving"])
+
+    def test_stale_goal(self):
+        self.pts(self.goal, [(5, 5, 0, 0)], start_days=20)
+        self.assertIn("stale", self.codes(self.goal))
+
+    def test_mastered_goal_has_no_suggestions(self):
+        self.goal.status = "mastered"
+        self.goal.save()
+        self.pts(self.goal, [(2, 8, 0, 0)] * 5)
+        self.assertEqual(self.codes(self.goal), [])
+
+    def test_maintenance_drop_suggests_retraining(self):
+        g = Goal.objects.create(child=self.kid, title="محافظة", phase="maintenance")
+        self.pts(g, [(4, 6, 0, 0)], phase="maintenance")
+        self.assertEqual(self.codes(g), ["maintenance_drop"])
+
+    def test_decisions_page_and_apply_action(self):
+        self.pts(self.goal, [(9, 1, 0, 0)] * 3)
+        self.login("th")
+        r = self.client.get("/supervision/decisions/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "حقق معيار الإتقان")
+        r = self.client.post(f"/goals/{self.goal.pk}/", {"action": "master", "next": "/supervision/decisions/"})
+        self.assertRedirects(r, "/supervision/decisions/", fetch_redirect_response=False)
+        self.goal.refresh_from_db()
+        self.assertEqual((self.goal.status, self.goal.phase), ("mastered", "maintenance"))
+
+    def test_goal_update_ignores_external_next(self):
+        self.login("th")
+        r = self.client.post(f"/goals/{self.goal.pk}/", {"action": "pause", "next": "//evil.example/"})
+        self.assertTrue(r["Location"].startswith(f"/children/{self.kid.pk}/"))
+
+    def test_skills_tab_shows_decision(self):
+        self.pts(self.goal, [(2, 1, 7, 0)] * 3)
+        self.login("th")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        self.assertContains(r, "يعتمد على التلقين")
+
+
+class SessionNoteTests(Base):
+    def make_session(self):
+        from .models import Session
+        s = Session.objects.create(child=self.kid, therapist=self.th, notes="تعاون جيد", ended_at=timezone.now())
+        TrialRecord.objects.create(session=s, goal=self.goal, phase="training", correct=6, incorrect=2, prompted_correct=2)
+        BehaviorRecord.objects.create(child=self.kid, behavior="صراخ", measure="freq", value=3, session=s, recorded_by=self.th)
+        return s
+
+    def test_draft_contains_session_data(self):
+        from . import session_notes as N
+        s = self.make_session()
+        txt = N.draft_note(s)
+        for part in ("هدف", "صحيح مستقل 6 (60%)", "صحيح بتلقين 2", "صراخ", "تعاون جيد", "توصيات للجلسة القادمة"):
+            self.assertIn(part, txt)
+
+    def test_note_flow_save_final_and_reopen(self):
+        from .models import SessionNote
+        s = self.make_session()
+        url = f"/children/{self.kid.pk}/sessions/{s.pk}/note/"
+        self.login("th")
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "صحيح مستقل 6")
+        self.client.post(url, {"action": "save", "text": "نص معدّل"})
+        self.assertEqual(SessionNote.objects.get(session=s).text, "نص معدّل")
+        self.client.post(url, {"action": "final", "text": "نص نهائي"})
+        n = SessionNote.objects.get(session=s)
+        self.assertEqual((n.status, n.text, n.finalized_by_id), ("final", "نص نهائي", self.th.pk))
+        self.assertEqual(self.client.post(url, {"action": "save", "text": "تغيير"}).status_code, 403)
+        self.login("sup")
+        self.client.post(url, {"action": "reopen"})
+        self.assertEqual(SessionNote.objects.get(session=s).status, "draft")
+        self.assertEqual(self.client.get(url + "print/").status_code, 200)
+
+    def test_regen_replaces_text(self):
+        from .models import SessionNote
+        s = self.make_session()
+        url = f"/children/{self.kid.pk}/sessions/{s.pk}/note/"
+        self.login("th")
+        self.client.post(url, {"action": "save", "text": "قديم"})
+        self.client.post(url, {"action": "regen"})
+        self.assertIn("صحيح مستقل 6", SessionNote.objects.get(session=s).text)
+
+    def test_other_center_and_unassigned_blocked(self):
+        s = self.make_session()
+        url = f"/children/{self.kid.pk}/sessions/{s.pk}/note/"
+        self.login("other")
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.login("th2")
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_free_plan_has_no_notes(self):
+        self.c1.plan = "free"
+        self.c1.save()
+        s = self.make_session()
+        self.login("th")
+        r = self.client.get(f"/children/{self.kid.pk}/sessions/{s.pk}/note/")
+        self.assertNotContains(r, "صحيح مستقل 6", status_code=r.status_code)
