@@ -110,6 +110,9 @@ def staff_invite_create(request):
         return redirect("staff")
     inv = StaffInvite.objects.create(center=c, name=name, email=email, phone=phone, role=role, branch=branch, created_by=request.user,
                                      all_children=request.POST.get("scope") == "all")
+    if role == "supervisor" and P.can(request, "settings_manage"):
+        inv.approver = None if request.POST.get("approver") else False
+        inv.save(update_fields=["approver"])
     if role == "therapist" and not inv.all_children:
         inv.children.set(Child.objects.filter(center=c, is_active=True, pk__in=request.POST.getlist("children")))
     audit(request, "staff_invite_create", name, inv.get_role_display())
@@ -206,6 +209,7 @@ def staff_invite_accept(request, token):
                      phone=inv.phone, display_name=inv.name)
             u.set_password(p1)
             u.all_children = inv.all_children and inv.role == "therapist"
+            u.approver = inv.approver
             u.save()
             for ch in inv.children.filter(is_active=True, center=inv.center):
                 ch.therapists.add(u)

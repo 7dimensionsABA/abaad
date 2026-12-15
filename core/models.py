@@ -97,6 +97,8 @@ class User(AbstractUser):
                                   help_text="يحدد التخصص الافتراضي لأهدافه وبنك المهارات الذي يظهر له أولاً")
     all_children = models.BooleanField("يرى كل أطفال المركز", default=False,
                                        help_text="للأخصائي: بدونها يرى الأطفال المسندين إليه فقط. المشرف والمدير يريان الكل دائماً.")
+    approver = models.BooleanField("صلاحية اعتماد التقارير والخطط", null=True, blank=True,
+                                   help_text="يحددها مدير المركز. «حسب الدور»: المشرف يعتمد والأخصائي لا.")
 
     class Meta:
         verbose_name = "مستخدم"
@@ -563,6 +565,7 @@ class StaffInvite(models.Model):
     # نطاق الأطفال للأخصائي: كل أطفال المركز، أو أطفال محددون يُسند إليهم عند قبول الدعوة
     all_children = models.BooleanField(default=False)
     children = models.ManyToManyField("Child", blank=True, related_name="+")
+    approver = models.BooleanField(null=True, blank=True)  # للمشرف: يعتمد أم لا، بقرار مدير المركز
 
     class Meta:
         ordering = ["-created_at"]

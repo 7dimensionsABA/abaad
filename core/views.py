@@ -1036,7 +1036,7 @@ def staff_list(request):
         "users": users, "nav": "staff", "staff_count": _staff_count(request.center), "staff_limit": P.limit_staff(request.center),
         "invites": invites, "can_invite": P.has_feature(request.center, "team"), "seats_left": seats_left(request.center),
         "branches": Branch.objects.filter(center=request.center) if P.has_feature(request.center, "multi_branch") else [],
-        "smtp_on": bool(settings.EMAIL_HOST), "invite_roles": StaffInvite.ROLES,
+        "smtp_on": bool(settings.EMAIL_HOST), "invite_roles": StaffInvite.ROLES, "is_admin": P.can(request, "settings_manage"),
         "invite_children": Child.objects.filter(center=request.center, is_active=True).only("id", "name", "code").order_by("name")})
 
 
@@ -1047,6 +1047,8 @@ def staff_edit(request, uid=None):
     if u and u.role == "center_admin" and not is_admin:
         raise PermissionDenied("تعديل مدير المركز لمدير المركز فقط")
     form = StaffForm(request.POST or None, instance=u, center=request.center)
+    if not is_admin:  # صلاحية الاعتماد بيد مدير المركز فقط
+        form.fields.pop("approver", None)
     if not is_admin:
         form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] in ("therapist", "parent", "supervisor")]
     if not P.has_feature(request.center, "team"):

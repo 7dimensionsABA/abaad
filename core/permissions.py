@@ -175,6 +175,10 @@ def user_perms(user, center):
     perms = role_perms(center, user.role)
     if getattr(user, "all_children", False) and user.role != "parent":
         perms = perms | {"children_view_all"}  # منحت عند الدعوة أو من تعديل المستخدم
+    # صلاحية الاعتماد لكل مستخدم بقرار مدير المركز؛ مدير المركز نفسه يعتمد دائماً
+    ap = getattr(user, "approver", None)
+    if user.role in ("supervisor", "therapist") and ap is not None:
+        perms = (perms | {"approve"}) if ap else (perms - {"approve"})
     return perms
 
 
