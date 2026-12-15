@@ -1198,3 +1198,95 @@ class ResponsiveLayoutTests(Base):
         self.assertContains(r, 'id="navback"')
         self.assertContains(r, "wrapTables")
         self.assertContains(r, "viewport-fit=cover")
+
+
+class ChildTransferTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import date as _d
+        from .models import Assessment, BehaviorPlan, Diagnosis, IEP, Session
+        self.kid.birth_date = _d(2020, 5, 1)
+        self.kid.guardian_phone = "0551112222"
+        self.kid.save()
+        self.iep = IEP.objects.create(child=self.kid)
+        self.goal = Goal.objects.create(child=self.kid, iep=self.iep, title="يطلب بالإشارة")
+        s = Session.objects.create(child=self.kid, therapist=self.th)
+        TrialRecord.objects.create(session=s, goal=self.goal, phase="training", correct=3, incorrect=1)
+        BehaviorPlan.objects.create(child=self.kid, behavior="ضرب", status="approved")
+        Diagnosis.objects.create(child=self.kid, name="asd")
+        self.new_admin = self.other  # مدير المركز 2
+
+    def _request(self):
+        self.client.force_login(self.new_admin)
+        r = self.client.post("/children/transfers/", {"phone": "966551112222", "birth_date": "2020-05-01"})
+        from .models import ChildTransfer
+        tr = ChildTransfer.objects.get(from_child=self.kid)
+        self.assertRedirects(r, f"/children/transfers/{tr.pk}/send/")
+        r = self.client.post(f"/children/transfers/{tr.pk}/send/", {"via": "link"})
+        import re
+        token = re.search(r"/transfer/([^/\"']+)/", r.content.decode()).group(1)
+        self.client.logout()
+        return tr, token
+
+    def test_no_match_reveals_nothing(self):
+        self.client.force_login(self.new_admin)
+        r = self.client.post("/children/transfers/", {"phone": "0551112222", "birth_date": "2019-01-01"}, follow=True)
+        self.assertContains(r, "لم نجد ملفاً مطابقاً")
+        from .models import ChildTransfer
+        self.assertFalse(ChildTransfer.objects.exists())
+
+    def test_same_center_cannot_request(self):
+        self.client.force_login(User.objects.create_user("adm1", password=PW, role="center_admin", center=self.c1))
+        r = self.client.post("/children/transfers/", {"phone": "0551112222", "birth_date": "2020-05-01"}, follow=True)
+        self.assertContains(r, "لم نجد ملفاً مطابقاً")
+
+    def test_accept_copies_chosen_sections_and_archives_old(self):
+        tr, token = self._request()
+        r = self.client.post(f"/transfer/{token}/", {"digits": "2222", "consent": "1", "decision": "accept",
+                                                    "sections": ["history", "goals", "sessions", "behavior"]})
+        self.assertContains(r, "تم نقل الملف")
+        tr.refresh_from_db()
+        new = tr.new_child
+        self.assertEqual(new.center, self.c2)
+        self.assertEqual(new.goals.count(), 1)
+        self.assertEqual(TrialRecord.objects.filter(goal__child=new).count(), 1)
+        self.assertEqual(new.diagnoses.count(), 1)
+        self.assertEqual(new.behavior_plans.get().status, "draft")
+        self.assertEqual(new.assessments.count(), 0)  # لم يُختر
+        self.assertIn(self.parent, new.parents.all())
+        self.kid.refresh_from_db()
+        self.assertFalse(self.kid.is_active)
+        self.assertEqual(self.kid.transferred_to, self.c2)
+        self.assertEqual(self.kid.goals.count(), 1)  # الأصل باقٍ
+        self.parent.refresh_from_db()
+        self.assertEqual(self.parent.center, self.c2)
+        # المركز القديم: قراءة فقط
+        self.client.force_login(self.sup)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)
+        r = self.client.post(f"/children/{self.kid.pk}/edit/", {"name": "x"})
+        self.assertEqual(r.status_code, 404)
+        # الرابط لا يُستخدم مرتين
+        self.client.logout()
+        self.assertEqual(self.client.get(f"/transfer/{token}/").status_code, 410)
+
+    def test_wrong_digits_then_lock(self):
+        tr, token = self._request()
+        for _ in range(5):
+            self.client.post(f"/transfer/{token}/", {"digits": "0000", "consent": "1", "decision": "accept"})
+        tr.refresh_from_db()
+        self.assertEqual(tr.status, "locked")
+        self.kid.refresh_from_db()
+        self.assertTrue(self.kid.is_active)
+
+    def test_decline(self):
+        tr, token = self._request()
+        r = self.client.post(f"/transfer/{token}/", {"digits": "2222", "decision": "decline"})
+        self.assertContains(r, "رُفض الطلب")
+        tr.refresh_from_db()
+        self.assertEqual(tr.status, "declined")
+        self.assertIsNone(tr.new_child)
+
+    def test_other_center_cannot_see_requests(self):
+        tr, _ = self._request()
+        self.client.force_login(self.sup)  # من المركز القديم
+        self.assertEqual(self.client.get(f"/children/transfers/{tr.pk}/send/").status_code, 404)

@@ -1,0 +1,31 @@
+{% extends "core/bare.html" %}{% block title %}نقل ملف الطفل{% endblock %}
+{% block body %}
+{% if invalid %}
+  <h2 style="text-align:center;margin-top:14px">الرابط غير صالح</h2>
+  <p class="mut" style="text-align:center">{% if locked %}أُغلق الطلب بعد محاولات تحقق خاطئة متكررة.{% else %}انتهت صلاحية الرابط أو استُخدم من قبل.{% endif %} اطلب من المركز الجديد إرسال الطلب مرة أخرى.</p>
+{% elif done == "accepted" %}
+  <h2 style="text-align:center;margin-top:14px">✓ تم نقل الملف</h2>
+  <p>نُقل ملف <b>{{ tr.new_child.name }}</b> إلى <b>{{ tr.to_center.name }}</b>{% if moved %} مع: {{ moved|join:"، " }}{% endif %}.</p>
+  <p class="mut">يحتفظ {{ tr.from_center.name }} بسجلاته حتى اليوم للقراءة فقط، ولا يرى ما يُسجَّل بعد النقل. إن كان لك حساب ولي أمر على أبعاد فستجد الطفل فيه.</p>
+  <p style="text-align:center"><a class="btn" href="{% url 'login' %}">صفحة الدخول</a></p>
+{% elif done == "declined" %}
+  <h2 style="text-align:center;margin-top:14px">رُفض الطلب</h2>
+  <p class="mut" style="text-align:center">لم يُنقل أي شيء، وأُبلغ المركز الجديد بالرفض.</p>
+{% else %}
+  <h2 style="margin-top:14px">طلب نقل ملف {{ tr.from_child.name }}</h2>
+  <p>يطلب <b>{{ tr.to_center.name }}</b> نقل ملف طفلك إليه من <b>{{ tr.from_center.name }}</b>.</p>
+  {% if errors %}<ul class="msgs">{% for e in errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post">{% csrf_token %}
+    <p><label for="dg">آخر 4 أرقام من رقم جوالك</label><input id="dg" name="digits" inputmode="numeric" maxlength="4" dir="ltr" required autocomplete="off"></p>
+    <label>ما الذي يُنقل؟</label>
+    <ul style="list-style:none;padding:0;margin:4px 0 12px">{% for k,l in sections %}
+      <li style="margin-bottom:6px"><label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input type="checkbox" name="sections" value="{{ k }}" {% if k in chosen %}checked{% endif %} style="width:auto;margin-top:4px"> {{ l }}</label></li>{% endfor %}
+    </ul>
+    <p class="help">البيانات الأساسية (الاسم وتاريخ الميلاد والتشخيص) تُنقل دائماً. ما لا تختاره يبقى عند المركز السابق فقط.</p>
+    <div class="card" style="background:#f6f8f9;font-size:14px;margin:10px 0">{{ consent }}</div>
+    <p><label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" name="consent" value="1" style="width:auto;margin-top:4px"> أوافق على النقل كما هو موضح أعلاه</label></p>
+    <div class="row"><button class="btn pri" name="decision" value="accept" style="flex:1;justify-content:center">موافقة ونقل الملف</button>
+      <button class="btn danger" name="decision" value="decline" formnovalidate>رفض الطلب</button></div>
+  </form>
+{% endif %}
+{% endblock %}

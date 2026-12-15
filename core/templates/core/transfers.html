@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}{% block title %}استقبال طفل من مركز آخر{% endblock %}
+{% block content %}
+<div class="row sb"><h1>استقبال طفل من مركز آخر</h1><a class="btn" href="{% url 'children' %}">رجوع للأطفال</a></div>
+<div class="card" style="max-width:760px">
+  <h2>طلب نقل ملف</h2>
+  <p class="help">إذا كان الطفل مسجلاً في مركز آخر على أبعاد، يمكن نقل ملفه إليكم بموافقة ولي الأمر بدل البدء من الصفر. يختار ولي الأمر ما يُنقل، ويبقى سجل المركز السابق عنده للقراءة فقط.</p>
+  <form method="post" class="grid g2">{% csrf_token %}
+    <p><label for="tp">جوال ولي الأمر المسجل لدى المركز السابق</label><input id="tp" name="phone" inputmode="tel" dir="ltr" placeholder="05XXXXXXXX" required></p>
+    <p><label for="tb">تاريخ ميلاد الطفل</label><input id="tb" type="date" name="birth_date" required></p>
+    <p><button class="btn pri">بحث وإنشاء الطلب</button></p>
+  </form>
+  <p class="help">يصل ولي الأمر رابط صالح {{ hours }} ساعة، يتحقق فيه بآخر 4 أرقام من جواله، ويختار الأقسام، ثم يوافق أو يرفض.</p>
+</div>
+<div class="card">
+  <h2>طلبات النقل</h2>
+  <table class="t"><tr><th>الطفل</th><th>الحالة</th><th>أُرسل</th><th>الأقسام المنقولة</th><th></th></tr>
+  {% for t in transfers %}<tr>
+    <td>{% if t.new_child %}<a href="{% url 'child' t.new_child.pk %}"><b>{{ t.new_child.name }}</b></a>{% else %}{{ t.from_child.name|truncatewords:1 }}{% endif %}</td>
+    <td><span class="tag {% if t.state == 'accepted' %}ok{% elif t.state == 'pending' %}p{% elif t.state == 'declined' or t.state == 'locked' %}bad{% else %}warn{% endif %}">{{ t.state_label }}</span></td>
+    <td>{{ t.sent_at|date:"Y-m-d H:i"|default:"—" }}</td>
+    <td class="mut">{% if t.state == 'accepted' %}{{ t.sections|length }} من 6{% else %}—{% endif %}</td>
+    <td class="row">{% if t.status == 'pending' %}<a class="btn sm pri" href="{% url 'transfer_send' t.pk %}">{% if t.sent_at %}إعادة الإرسال{% else %}إرسال{% endif %}</a>
+      <form method="post" action="{% url 'transfer_cancel' t.pk %}">{% csrf_token %}<button class="btn sm danger">إلغاء</button></form>{% endif %}</td>
+  </tr>{% empty %}<tr><td colspan="5" class="mut">لا توجد طلبات نقل.</td></tr>{% endfor %}</table>
+</div>
+{% endblock %}

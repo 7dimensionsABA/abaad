@@ -9,6 +9,7 @@ from core import views_history as vh
 from core import views_security as sec
 from core import views_sup as vs
 from core import views_password as vpw
+from core import views_transfer as vt
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -44,6 +45,10 @@ urlpatterns = [
     path("notifications/", vs.notifications, name="notifications"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
+    path("children/transfers/", vt.transfer_list, name="transfers"),
+    path("children/transfers/<int:tid>/send/", vt.transfer_send, name="transfer_send"),
+    path("children/transfers/<int:tid>/cancel/", vt.transfer_cancel, name="transfer_cancel"),
+    path("transfer/<str:token>/", vt.transfer_accept, name="transfer_accept"),
     path("children/<int:pk>/", v.child_detail, name="child"),
     path("children/<int:pk>/edit/", v.child_edit, name="child_edit"),
     path("children/<int:pk>/assessment/new/", v.assessment_edit, name="assessment_new"),

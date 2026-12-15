@@ -60,6 +60,8 @@ def platform_required(view):
 
 def visible_children(request):
     qs = Child.objects.filter(center=request.center)
+    if request.method == "POST":  # ملف نُقل لمركز آخر: أرشيف للقراءة فقط
+        qs = qs.filter(transferred_at__isnull=True)
     if not P.can(request, "children_view_all"):
         qs = qs.filter(therapists=request.user)
     # الفروع: من ارتبط حسابه بفرع يرى أطفال فرعه فقط (مدير المركز يرى الكل)
