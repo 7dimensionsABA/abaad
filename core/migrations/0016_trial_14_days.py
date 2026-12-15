@@ -5,7 +5,7 @@ class Migration(migrations.Migration):
     """تقصير تجربة الباقة الاحترافية إلى 14 يوماً (تغيير اسم الخيار فقط)."""
 
     dependencies = [
-        ("core", "0014_merge_competency_preference"),
+        ("core", "0015_child_transfer"),
     ]
 
     operations = [
