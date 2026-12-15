@@ -694,7 +694,7 @@ def center_settings(request):
             b.delete()
             messages.success(request, "حُذف الفرع. الأطفال والحسابات التابعة له صارت بلا فرع.")
         return redirect("settings")
-    form = CenterSettingsForm(request.POST or None, instance=request.center)
+    form = CenterSettingsForm(request.POST or None, request.FILES or None, instance=request.center)
     if request.method == "POST" and form.is_valid():
         form.save()
         audit(request, "settings_save")
