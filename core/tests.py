@@ -1099,3 +1099,92 @@ class CompetencyFrameworkTests(Base):
         self.assertEqual(len(S.center_framework(self.c1)["domains"]), 5)
         bad = self.client.post("/supervision/competency/settings/", {"dname": ["x"], "ditems": ["y"], "lval": ["0"], "llabel": ["لا"]})
         self.assertEqual(bad.status_code, 200)
+
+
+class PasswordResetTests(Base):
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()
+        self.th.email = "th@example.com"
+        self.th.phone = "0501234567"
+        self.th.save()
+
+    def _link(self):
+        import re
+        from django.core import mail
+        self.assertEqual(len(mail.outbox), 1)
+        m = re.search(r"https?://[^/]+(/password-reset/[^\s]+/)", mail.outbox[0].body)
+        self.assertIsNotNone(m)
+        return m.group(1)
+
+    def test_login_page_links_to_reset(self):
+        r = self.client.get("/login/")
+        self.assertContains(r, "/password-reset/")
+
+    def test_request_by_email_phone_or_username_sends_link(self):
+        from django.core import mail
+        for ident in ["TH@example.com", "966501234567", "th"]:
+            mail.outbox.clear()
+            r = self.client.post("/password-reset/", {"ident": ident})
+            self.assertRedirects(r, "/password-reset/sent/")
+            self.assertEqual(len(mail.outbox), 1, ident)
+            self.assertEqual(mail.outbox[0].to, ["th@example.com"])
+
+    def test_unknown_or_no_email_gives_same_answer(self):
+        from django.core import mail
+        r = self.client.post("/password-reset/", {"ident": "nobody@example.com"})
+        self.assertRedirects(r, "/password-reset/sent/")
+        r = self.client.post("/password-reset/", {"ident": "th2"})  # بلا بريد
+        self.assertRedirects(r, "/password-reset/sent/")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_inactive_user_gets_nothing(self):
+        from django.core import mail
+        self.th.is_active = False
+        self.th.save()
+        self.client.post("/password-reset/", {"ident": "th@example.com"})
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_full_reset_flow_and_link_single_use(self):
+        self.client.post("/password-reset/", {"ident": "th@example.com"})
+        link = self._link()
+        r = self.client.get(link)
+        self.assertEqual(r.status_code, 302)  # يحوّل إلى set-password
+        set_url = r["Location"]
+        new = "Brand-New-Pass-987"
+        r = self.client.post(set_url, {"new_password1": new, "new_password2": new})
+        self.assertRedirects(r, "/password-reset/complete/")
+        self.th.refresh_from_db()
+        self.assertTrue(self.th.check_password(new))
+        self.assertFalse(self.client.session.get("_auth_user_id"))  # لا دخول تلقائي
+        r = self.client.get(link, follow=True)
+        self.assertContains(r, "الرابط غير صالح")
+        from .models import AuditLog
+        self.assertTrue(AuditLog.objects.filter(user=self.th, action="password_reset").exists())
+
+    def test_weak_password_rejected(self):
+        self.client.post("/password-reset/", {"ident": "th"})
+        r = self.client.get(self._link())
+        r = self.client.post(r["Location"], {"new_password1": "123", "new_password2": "123"})
+        self.assertEqual(r.status_code, 200)
+        self.th.refresh_from_db()
+        self.assertTrue(self.th.check_password(PW))
+
+    def test_rate_limit(self):
+        from django.core import mail
+        for _ in range(8):
+            self.client.post("/password-reset/", {"ident": "th"})
+        self.assertEqual(len(mail.outbox), 5)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend", EMAIL_HOST="")
+    def test_no_mail_server_sends_nothing(self):
+        r = self.client.post("/password-reset/", {"ident": "th"})
+        self.assertRedirects(r, "/password-reset/sent/")
+        from .models import AuditLog
+        self.assertFalse(AuditLog.objects.filter(action="password_reset_request").exists())
+
+    def test_logged_in_user_goes_to_change(self):
+        self.client.login(username="th", password=PW)
+        r = self.client.get("/password-reset/")
+        self.assertRedirects(r, "/password/", fetch_redirect_response=False)

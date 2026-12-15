@@ -8,6 +8,7 @@ from core import views_board as vb
 from core import views_history as vh
 from core import views_security as sec
 from core import views_sup as vs
+from core import views_password as vpw
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -18,6 +19,10 @@ urlpatterns = [
     path("login/", auth_views.LoginView.as_view(template_name="core/login.html", redirect_authenticated_user=True), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("password/", auth_views.PasswordChangeView.as_view(template_name="core/form_page.html", success_url="/", extra_context={"title": "تغيير كلمة المرور"}), name="password_change"),
+    path("password-reset/", vpw.reset_request, name="password_reset"),
+    path("password-reset/sent/", vpw.reset_done, name="password_reset_done"),
+    path("password-reset/<uidb64>/<token>/", vpw.ResetConfirmView.as_view(), name="password_reset_confirm"),
+    path("password-reset/complete/", vpw.reset_complete, name="password_reset_complete"),
     path("2fa/", sec.security, name="security"),
     path("2fa/setup/", sec.setup, name="two_factor_setup"),
     path("2fa/verify/", sec.verify, name="two_factor_verify"),
