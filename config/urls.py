@@ -4,6 +4,7 @@ from django.urls import path
 
 from core import views as v
 from core import views_parents as vp
+from core import views_board as vb
 from core import views_security as sec
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
@@ -60,6 +61,10 @@ urlpatterns = [
     path("permissions/", v.permissions_page, name="permissions"),
     path("children/<int:pk>/parents/invite/", vp.invite_create, name="invite_create"),
     path("children/<int:pk>/parents/<int:uid>/unlink/", vp.parent_unlink, name="parent_unlink"),
+    path("children/<int:pk>/board/", vb.board_edit, name="board_edit"),
+    path("api/children/<int:pk>/board/", vb.board_card_save, name="board_card_save"),
+    path("api/cards/<int:cid>/delete/", vb.board_card_delete, name="board_card_delete"),
+    path("api/cards/<int:cid>/audio/", vb.board_card_audio, name="board_card_audio"),
     path("invites/<int:iid>/send/", vp.invite_send, name="invite_send"),
     path("invites/<int:iid>/revoke/", vp.invite_revoke, name="invite_revoke"),
     path("invite/<str:token>/", vp.invite_accept, name="invite_accept"),

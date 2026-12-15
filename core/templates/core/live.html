@@ -1,4 +1,4 @@
-{% extends "core/base.html" %}{% block title %}الجلسة الحية — {{ child.name }}{% endblock %}
+{% extends "core/base.html" %}{% load static %}{% block title %}الجلسة الحية — {{ child.name }}{% endblock %}
 {% block content %}
 <div class="live">
 <div class="row sb"><div><h1 style="margin:0">{% if sess %}تعديل جلسة سابقة{% else %}الجلسة الحية{% endif %}</h1><div class="mut">{{ child.name }}{% if sess %} · جلسة {{ session_data.label }}{% endif %} · المدة <b id="clock">0:00</b> · <span id="net"></span></div></div><a class="btn" href="{% url 'child' child.pk %}?tab=skills" onclick="return LV.leave()">إنهاء بدون حفظ</a></div>
@@ -26,7 +26,7 @@
 {% endif %}
 {% if feat.session_tools %}<div class="card" id="tools">
   <div class="row sb"><h3 style="margin:0">أدوات الجلسة</h3>
-    <div class="row"><div class="phase" id="tool-tabs" style="margin:0"><button type="button" data-t="token" class="on">لوحة التعزيز الرمزي</button><button type="button" data-t="ft">أولاً / ثم</button></div>
+    <div class="row"><div class="phase" id="tool-tabs" style="margin:0"><button type="button" data-t="token" class="on">لوحة التعزيز الرمزي</button><button type="button" data-t="ft">أولاً / ثم</button><button type="button" data-t="board">لوحة التواصل</button></div>
     <button type="button" class="btn sm" id="snd" onclick="TOOLS.sound()" aria-label="الصوت">🔊 الصوت</button></div></div>
   <div data-tool="token" style="margin-top:10px">
     <div class="grid g3"><p><label>أعمل من أجل (المعزز)</label><input id="tk-for" placeholder="مثال: الآيباد 3 دقائق 🎮"></p>
@@ -47,11 +47,22 @@
       <div class="ftcol" id="ft-c2" onclick="TOOLS.pickSide('then')"><div class="fth">ثم</div><div class="ftpic" id="ft-p2"></div><div class="ftv" id="ft-v2"></div></div></div>
     <div class="row" style="justify-content:center;margin-top:8px"><button type="button" class="btn pri big" onclick="TOOLS.ftDone()">✓ انتهى «أولاً»</button><button type="button" class="btn big" onclick="TOOLS.ftReset()">إعادة</button><button type="button" class="btn big" onclick="TOOLS.full('ft-board')">⛶ ملء الشاشة</button></div>
   </div>
+  <div data-tool="board" style="margin-top:10px;display:none">
+    <div class="row sb" style="margin-bottom:8px">
+      <div class="cmode"><span class="mut">تسجيل الضغطة:</span><button type="button" class="btn sm on" data-ind="1">مستقلة</button><button type="button" class="btn sm" data-ind="0">بتلقين</button></div>
+      <div class="row"><a class="btn sm" href="{% url 'board_edit' child.pk %}">✎ إعداد البطاقات</a><button type="button" class="btn sm" onclick="BOARD.full()">⛶ ملء الشاشة</button></div>
+    </div>
+    <div class="cboard" id="c-board"><button type="button" class="fsx" onclick="BOARD.full()" aria-label="خروج من ملء الشاشة">✕</button>
+      <div class="cstrip"><div class="words" id="c-words"></div><button type="button" onclick="BOARD.say()" aria-label="نطق الجملة">▶</button><button type="button" onclick="BOARD.back()" aria-label="حذف آخر كلمة">⌫</button><button type="button" onclick="BOARD.clear()" aria-label="مسح">✕</button></div>
+      <div class="cgrid" id="c-grid"></div>
+    </div>
+    <p class="help" id="c-stat" style="margin-top:8px"></p>
+  </div>
 </div>{% endif %}
 </div>
-{{ goals|json_script:"goals-data" }}{{ session_data|json_script:"session-data" }}
+{{ goals|json_script:"goals-data" }}{{ board_cards|json_script:"board-data" }}{{ session_data|json_script:"session-data" }}
 {% endblock %}
-{% block js %}<script>
+{% block js %}{% if feat.session_tools %}<script src="{% static 'core/board.js' %}"></script>{% endif %}<script>
 var LV=(function(){
   var G=JSON.parse(document.getElementById('goals-data').textContent);if(!G.length)return{};
   var SD=JSON.parse(document.getElementById('session-data').textContent);
@@ -119,11 +130,13 @@ var LV=(function(){
       var blocks=Object.keys(S.blocks).map(function(k){return S.blocks[k]}).filter(function(b){return cnt(b)});
       var part=blocks.filter(function(b){return b.ta&&cnt(b)<b.seq.length})[0];
       if(part){toast('أكمل تسجيل كل خطوات «'+part.title+'» قبل الحفظ',false);return;}
-      if(!blocks.length&&!SD){toast('لا توجد محاولات للحفظ',false);return;}
+      var comm=window.BOARD&&BOARD.events?BOARD.events():[];
+      if(!blocks.length&&!SD&&!comm.length){toast('لا توجد محاولات للحفظ',false);return;}
       if(SD&&!blocks.length&&!confirm('الجلسة لا تحتوي أي محاولات الآن، وسيُحذف كل ما سُجل فيها. متابعة؟'))return;
       var data={started_at:S.start,location:document.getElementById('loc').value,notes:document.getElementById('notes').value,blocks:blocks};
       if(SD)data.session=SD.id;
-      function done(msg){localStorage.removeItem(KEY);toast(msg);setTimeout(function(){location='{% url "child" child.pk %}?tab=skills';},900);}
+      data.comm=comm;
+      function done(msg){localStorage.removeItem(KEY);if(window.BOARD&&BOARD.reset)BOARD.reset();toast(msg);setTimeout(function(){location='{% url "child" child.pk %}?tab=skills';},900);}
       postJSON(URL,data).then(function(j){if(j.ok)done(SD?'✓ حُفظت التعديلات':'✓ حُفظت الجلسة');else toast('تعذر الحفظ',false);}).catch(function(){var q=JSON.parse(localStorage.getItem(QKEY)||'[]');q.push({url:URL,data:data});localStorage.setItem(QKEY,JSON.stringify(q));done('لا يوجد اتصال — حُفظت على الجهاز وستُرسل تلقائياً');});
     }
   };
@@ -178,6 +191,30 @@ var TOOLS=(function(){
     ftDone:function(){T.done=true;play('done');save();draw();},
     ftReset:function(){T.done=false;save();draw();},
     full:function(id){var e=$(id);var fs=document.fullscreenElement||document.webkitFullscreenElement;if(fs){(document.exitFullscreen||document.webkitExitFullscreen).call(document);}else{var rq=e.requestFullscreen||e.webkitRequestFullscreen;if(rq)rq.call(e);else e.classList.toggle('pseudo-full');}}
+  };
+})();
+var BOARD=(function(){
+  var B=JSON.parse(document.getElementById('board-data').textContent||'null');if(!B||!B.cards)return{};
+  var K='abaad_comm_{{ child.pk }}{% if sess %}_s{{ sess.pk }}{% endif %}',E=[],words=[],ind=true;try{E=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){E=[]}
+  var $=function(i){return document.getElementById(i)},byId={};B.cards.forEach(function(c){byId[c.id]=c});
+  function persist(){try{localStorage.setItem(K,JSON.stringify(E))}catch(e){}}
+  function stat(){var n=E.length,i=E.filter(function(e){return e.independent}).length;$('c-stat').textContent=n?('ضغطات هذه الجلسة: '+n+' (مستقلة '+i+'، بتلقين '+(n-i)+') — تُحفظ مع «حفظ الجلسة».'):'كل ضغطة تُنطق وتُسجَّل في الجلسة مستقلة أو بتلقين، وتُحفظ مع «حفظ الجلسة».';}
+  function strip(){$('c-words').innerHTML=words.map(function(c){return '<span class="w">'+(c.image?'<img src="'+c.image+'" alt="">':'<span class="e">🖼️</span>')+BoardKit.esc(c.label)+'</span>'}).join('');var w=$('c-words');w.scrollLeft=w.scrollWidth;}
+  function draw(){
+    $('c-grid').style.gridTemplateColumns='repeat('+(B.cols||3)+',1fr)';
+    $('c-grid').innerHTML=B.cards.length?B.cards.map(function(c){return BoardKit.cardHtml(c)}).join(''):'<p class="mut" style="grid-column:1/-1">لا توجد بطاقات لهذا الطفل. أضفها من «✎ إعداد البطاقات».</p>';
+    $('c-grid').querySelectorAll('.ccard').forEach(function(b){b.onclick=function(){var c=byId[+b.dataset.id];if(!c)return;BoardKit.speak(c);words.push(c);strip();E.push({card:c.id,label:c.label,independent:ind,t:Date.now()});persist();stat();if(navigator.vibrate)navigator.vibrate(30);};});
+    document.querySelectorAll('.cmode button').forEach(function(b){b.classList.toggle('on',(b.dataset.ind==='1')===ind);b.onclick=function(){ind=b.dataset.ind==='1';draw();};});
+    strip();stat();
+  }
+  draw();
+  return {
+    say:function(){BoardKit.speakSeq(words)},
+    back:function(){words.pop();strip();},
+    clear:function(){words=[];strip();},
+    events:function(){return E.slice()},
+    reset:function(){E=[];words=[];try{localStorage.removeItem(K)}catch(e){}},
+    full:function(){var e=$('c-board');var fs=document.fullscreenElement||document.webkitFullscreenElement;if(fs){(document.exitFullscreen||document.webkitExitFullscreen).call(document);}else{var rq=e.requestFullscreen||e.webkitRequestFullscreen;if(rq)rq.call(e);else e.classList.toggle('pseudo-full');}}
   };
 })();
 {% endif %}

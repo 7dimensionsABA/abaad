@@ -7,7 +7,7 @@ from django.utils import timezone
 from . import services as S
 from . import permissions as P
 from .models import (BehaviorPlan, BehaviorRecord, Branch, Center, Child, Goal, IOARecord, MonthlyReport, Skill, SkillDomain, Target,
-                     ParentConsent, ParentInvite, TrialRecord, User)
+                     ParentConsent, ParentInvite, TrialRecord, User, CommBoard, CommCard, CommEvent)
 
 PW = "Test-Pass-12345"
 
@@ -698,6 +698,70 @@ class PreferenceTests(Base):
         self.assertEqual((b.items[0]["img"], b.items[1]["img"]), (img, ""))
         self.assertIsNone(S.preference_due(self.kid))
 
+
+class CommBoardTests(Base):
+    IMG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ=="
+    AUD = "data:audio/webm;codecs=opus;base64,GkXfo0AgQoaBAUL3gQFC8oEEQvOBCEKC"
+
+    def setUp(self):
+        super().setUp()
+        self.c1.plan = "pro"
+        self.c1.save()
+        self.url = f"/api/children/{self.kid.pk}/board/"
+
+    def post(self, data, user="th"):
+        self.login(user)
+        return self.client.post(self.url, json.dumps(data), content_type="application/json")
+
+    def test_create_card_with_image_and_audio_then_audio_endpoint(self):
+        r = self.post({"label": "ماء", "cat": "thing", "image": self.IMG, "audio": self.AUD})
+        self.assertTrue(r.json()["ok"])
+        card = CommCard.objects.get()
+        self.assertEqual((card.label, card.board.child), ("ماء", self.kid))
+        self.assertTrue(r.json()["card"]["audio"])
+        self.assertEqual(self.client.get(f"/api/cards/{card.pk}/audio/").json()["audio"], self.AUD)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/board/").status_code, 200)
+
+    def test_rejects_non_image_data_and_scripts(self):
+        self.assertEqual(self.post({"label": "x", "image": "data:text/html;base64,PHNjcmlwdD4="}).status_code, 400)
+        self.assertEqual(self.post({"label": "x", "image": "javascript:alert(1)"}).status_code, 400)
+        self.assertEqual(self.post({"label": "x", "audio": "data:audio/webm;base64," + "A" * 700_000}).status_code, 400)
+        self.assertEqual(self.post({"label": ""}).status_code, 400)
+        self.assertFalse(CommCard.objects.exists())
+
+    def test_cols_order_hidden_and_delete(self):
+        a = self.post({"label": "أريد", "cat": "action"}).json()["card"]["id"]
+        b = self.post({"label": "كرة"}).json()["card"]["id"]
+        self.post({"cols": 9})
+        self.assertEqual(CommBoard.objects.get().cols, 6)
+        self.post({"order": [b, a]})
+        self.assertEqual(list(CommCard.objects.values_list("label", flat=True)), ["كرة", "أريد"])
+        self.post({"id": a, "label": "أريد", "hidden": True})
+        r = self.client.get(f"/children/{self.kid.pk}/live/")
+        self.assertEqual([c["label"] for c in r.context["board_cards"]["cards"]], ["كرة"])
+        self.client.post(f"/api/cards/{b}/delete/")
+        self.assertEqual(CommCard.objects.count(), 1)
+
+    def test_taps_saved_with_session_even_without_trials(self):
+        cid = self.post({"label": "ماء"}).json()["card"]["id"]
+        r = self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps({"blocks": [], "comm": [
+            {"card": cid, "label": "ماء", "independent": True, "t": 1765760000000},
+            {"card": cid, "label": "ماء", "independent": False},
+            {"card": 999999, "label": "بطاقة محذوفة"}, "bad"]}), content_type="application/json")
+        self.assertEqual(r.json()["comm"], 3)
+        ev = CommEvent.objects.filter(session_id=r.json()["session"])
+        self.assertEqual(ev.filter(independent=True).count(), 2)
+        self.assertIsNone(ev.get(label="بطاقة محذوفة").card)
+
+    def test_isolation_and_plan(self):
+        cid = self.post({"label": "ماء"}).json()["card"]["id"]
+        self.client.logout()
+        self.login("other")
+        self.assertEqual(self.client.get(f"/api/cards/{cid}/audio/").status_code, 404)
+        self.assertEqual(self.client.post(f"/api/cards/{cid}/delete/").status_code, 404)
+        self.c1.plan = "free"
+        self.c1.save()
+        self.assertEqual(self.post({"label": "x"}).status_code, 402)  # الميزة في المحترف
 
 class ProgressWatchTests(Base):
     def test_children_without_progress(self):
