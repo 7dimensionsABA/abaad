@@ -929,7 +929,7 @@ class PreferenceMethodsTests(Base):
     def test_free_single_and_pr(self):
         from . import preferences as PF
         self.assertTrue(self.save("free", {"secs": [150, 30, 0], "duration": 300}).json()["ok"])
-        self.assertTrue(self.save("single", {"trials": [[0, True], [0, True], [1, False], [2, True]]}).json()["ok"])
+        self.assertTrue(self.save("single", {"trials": [[0, True], [0, True], [1, False], [2, True], [2, False]]}).json()["ok"])
         self.assertTrue(self.save("pr", {"runs": [{"item": 0, "breakpoint": 8}, {"item": 1, "breakpoint": 2}], "task": "قطع"}).json()["ok"])
         res = {a.method: PF.results(a) for a in PreferenceAssessment.objects.all()}
         self.assertEqual(res["free"]["rows"][0]["pct"], 50)
