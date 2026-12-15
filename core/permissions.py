@@ -79,8 +79,8 @@ _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "pri
 # الأسعار بالريال لكل طفل نشط، غير شاملة ضريبة القيمة المضافة
 PLANS = OrderedDict([
     # children: حد الأطفال الافتراضي (None = حسب المقاعد المدفوعة في max_children)، staff: حد الحسابات (None = بلا حد)
-    ("trial", {"name": "تجربة المحترف (30 يوماً)", "features": _PRO, "children": 10, "staff": 5,
-               "month": 0, "year": 0, "days": 30}),
+    ("trial", {"name": "تجربة المحترف (14 يوماً)", "features": _PRO, "children": 10, "staff": 5,
+               "month": 0, "year": 0, "days": 14}),
     ("free", {"name": "انطلاقة", "features": _FREE, "children": 2, "staff": 1, "month": 0, "year": 0}),
     ("pro", {"name": "المحترف", "features": _PRO, "children": None, "staff": 5, "month": 23, "year": 199,
              "cap": {"children": 15, "year": 1490}}),
