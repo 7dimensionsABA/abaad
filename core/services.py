@@ -189,8 +189,11 @@ def target_rows(goal, today=None):
 
 
 # ---------------------------------------------------------------- السلوك
-def behavior_daily(records, measure):
-    """قيمة يومية واحدة لكل يوم حسب طريقة القياس."""
+def behavior_daily(records, measure, rate=False):
+    """قيمة يومية واحدة لكل يوم حسب طريقة القياس.
+
+    rate=True مع التكرار: المعدل في الساعة (مجموع المرات ÷ مجموع دقائق الملاحظة × 60)،
+    حتى لا تُقارن 6 مرات في نصف ساعة بـ6 مرات في 3 ساعات."""
     days = defaultdict(list)
     for r in records:
         if r.measure != measure:
@@ -199,7 +202,10 @@ def behavior_daily(records, measure):
     out = []
     for d in sorted(days):
         rs = days[d]
-        if measure in ("freq", "dur"):
+        mins = sum(r.observation_minutes or 0 for r in rs)
+        if measure == "freq" and rate and mins > 0:
+            v = sum(r.value for r in rs) * 60 / mins
+        elif measure in ("freq", "dur"):
             v = sum(r.value for r in rs)
         elif measure == "lat":
             # متوسط الكمون موزوناً بعدد المحاولات (intervals_total = عدد المحاولات المقاسة)
@@ -269,24 +275,150 @@ def fba_text(records):
     return txt, top
 
 
+def plan_uses_rate(recs, measure):
+    """التكرار يُحسب معدلاً في الساعة إذا سُجّل زمن الملاحظة في كل التسجيلات."""
+    if measure != "freq":
+        return False
+    rs = [r for r in recs if r.measure == "freq"]
+    return bool(rs) and all((r.observation_minutes or 0) > 0 for r in rs)
+
+
+def desired_down(measure):
+    """السلوك المشكل يُراد خفضه؛ الكمون (زمن ما قبل ظهور السلوك) يُراد زيادته."""
+    return measure != "lat"
+
+
+def _slope(vals):
+    """ميل خط الاتجاه (لكل نقطة) بالمربعات الصغرى."""
+    n = len(vals)
+    if n < 2:
+        return 0.0
+    mx, my = (n - 1) / 2, sum(vals) / n
+    den = sum((i - mx) ** 2 for i in range(n))
+    return sum((i - mx) * (v - my) for i, v in enumerate(vals)) / den if den else 0.0
+
+
+def baseline_readiness(vals, down=True):
+    """هل خط الأساس كافٍ لبدء التدخل؟ يعيد (الحالة، النص): ready / need / warn."""
+    n = len(vals)
+    if n < 3:
+        return "need", f"سجّل {3 - n} {'جلسة' if 3 - n == 1 else 'جلسات'} أخرى على الأقل قبل بدء التدخل (الحد الأدنى 3، والأفضل 5)."
+    m = mean(vals) or 0
+    drift = _slope(vals) * (n - 1)  # التغير المقدّر من أول خط الأساس لآخره
+    improving = (drift < 0) if down else (drift > 0)
+    if m and improving and abs(drift) >= 0.25 * m:
+        return "warn", ("السلوك يتحسن قبل التدخل. واصل القياس حتى يستقر، وإلا فقد لا يكون التحسن اللاحق بسبب الخطة.")
+    sd = (sum((v - m) ** 2 for v in vals) / n) ** 0.5
+    if m and sd / m > 0.5 and n < 5:
+        return "warn", "القيم متذبذبة كثيراً. سجّل نقطتين أو أكثر ليتضح المستوى قبل بدء التدخل."
+    return "ready", f"{n} {'نقاط' if n <= 10 else 'نقطة'} مستقرة بمتوسط {round(m, 1):g}. يمكنك بدء التدخل."
+
+
+def _aim_line(dates, start, base_mean, goal, goal_date):
+    """خط الهدف: من متوسط خط الأساس عند بدء التدخل إلى القيمة المستهدفة في تاريخ الهدف."""
+    if base_mean is None or goal is None or not start or not goal_date or goal_date <= start:
+        return [None] * len(dates)
+    span = (goal_date - start).days
+    out = []
+    for d in dates:
+        if d < start:
+            out.append(None)
+        elif d >= goal_date:
+            out.append(round(goal, 2))
+        else:
+            out.append(round(base_mean + (goal - base_mean) * (d - start).days / span, 2))
+    return out
+
+
 def plan_chart(plan):
-    """خط الأساس والتدخل حسب مرحلة كل تسجيل (قبل التدخل / بعد التدخل)."""
+    """خط الأساس والتدخل حسب مرحلة كل تسجيل (قبل التدخل / بعد التدخل)، مع خط الهدف وتقييم التدخل."""
     recs = plan.child.behavior_records.filter(behavior=plan.behavior)
-    bd = behavior_daily(recs.filter(phase="baseline"), plan.measure)
-    idd = behavior_daily(recs.filter(phase="intervention"), plan.measure)
-    points = sorted([(d, 0, v) for d, v in bd] + [(d, 1, v) for d, v in idd])
+    rate = plan_uses_rate(recs, plan.measure)
+    bd = behavior_daily(recs.filter(phase="baseline"), plan.measure, rate)
+    idd = behavior_daily(recs.filter(phase="intervention"), plan.measure, rate)
+    points = sorted([(d, 0, round(v, 2)) for d, v in bd] + [(d, 1, round(v, 2)) for d, v in idd])
     base, inter = [v for _, v in bd], [v for _, v in idd]
     bm, im = mean(base), mean(inter)
     change = round((im - bm) * 100 / bm) if bm and im is not None else None
     first_int = next((i for i, (_, ph, _) in enumerate(points) if ph == 1), None)
-    return {
-        "labels": [str(d) for d, _, _ in points],
+    start = plan.intervention_start or (idd[0][0] if idd else None)
+    dates = [d for d, _, _ in points]
+    aim = _aim_line(dates, start, bm, plan.goal_value, plan.goal_date)
+    unit = "مرة/ساعة" if rate else UNIT[plan.measure]
+    ch = {
+        "labels": [str(d) for d in dates],
         "baseline": [v if ph == 0 else None for _, ph, v in points],
         "intervention": [v if ph == 1 else None for _, ph, v in points],
+        "aim": aim if any(v is not None for v in aim) else None,
         "split": first_int if first_int else None,
         "goal": plan.goal_value,
-        "base_mean": bm, "int_mean": im, "change": change, "unit": UNIT[plan.measure],
+        "base_mean": bm, "int_mean": im, "change": change, "unit": unit, "rate": rate,
     }
+    ch["eval"] = evaluate_plan(plan, base, inter, [a for a, (_, ph, _) in zip(aim, points) if ph == 1], ch)
+    return ch
+
+
+def evaluate_plan(plan, base, inter, aim_int, ch):
+    """تقييم التدخل: جاهزية خط الأساس، المستوى، الاتجاه، سرعة الأثر، عدم التداخل، وقواعد القرار."""
+    down = desired_down(plan.measure)
+    better = (lambda a, b: a < b) if down else (lambda a, b: a > b)
+    ev = {"down": down, "readiness": None, "level": ch["change"], "trend": None, "immediacy": None, "pnd": None,
+          "alerts": [], "verdict": None, "sentence": ""}
+    if base:
+        ev["readiness"] = baseline_readiness(base, down)
+    if not inter:
+        return ev
+    bm, im = ch["base_mean"], ch["int_mean"]
+    # الاتجاه داخل مرحلة التدخل
+    if len(inter) >= 3 and im:
+        drift = _slope(inter) * (len(inter) - 1)
+        if abs(drift) < 0.1 * max(im, bm or 0, 1e-9):
+            ev["trend"] = ("flat", "ثابت")
+        elif better(drift, 0):
+            ev["trend"] = ("good", "يتحسن")
+        else:
+            ev["trend"] = ("bad", "يسوء")
+    # سرعة الأثر: آخر 3 نقاط قبل التدخل مقابل أول 3 بعده
+    if len(base) >= 2 and len(inter) >= 2:
+        b3, i3 = mean(base[-3:]), mean(inter[:3])
+        if b3:
+            ev["immediacy"] = round((i3 - b3) * 100 / b3)
+    # عدم التداخل: نسبة نقاط التدخل الأفضل من أفضل نقطة في خط الأساس
+    if len(base) >= 3:
+        edge = min(base) if down else max(base)
+        ev["pnd"] = round(sum(1 for v in inter if better(v, edge)) * 100 / len(inter))
+    # قواعد القرار
+    n = len(inter)
+    if n <= 5 and bm and len(inter) >= 2 and not better(mean(inter[:3]), bm) and abs(mean(inter[:3]) - bm) >= 0.2 * bm:
+        ev["alerts"].append(("info", "ارتفاع في بداية التدخل",
+                             "قد يكون انفجار انطفاء متوقعاً عند إيقاف التعزيز. لا تتوقف عن الخطة، وطبّق خطة السلامة، وراقب الأيام القادمة."))
+    last3 = inter[-3:]
+    aim3 = [a for a in aim_int[-3:] if a is not None]
+    if n >= 3 and len(aim3) == 3 and all(not better(v, a) and v != a for v, a in zip(last3, aim3)):
+        ev["alerts"].append(("warn", "راجع الخطة", "آخر 3 نقاط أسوأ من خط الهدف. تحقق من تطبيق الخطة، ومن فرضية الوظيفة، وقوة المعزز."))
+    if plan.goal_value is not None and n >= 3 and all(v == plan.goal_value or better(v, plan.goal_value) for v in last3):
+        ev["alerts"].append(("ok", "تحقق الهدف", "آخر 3 نقاط عند الهدف أو أفضل. فكّر في الانتقال للمحافظة وتخفيف جدول التعزيز تدريجياً."))
+    elif n >= 6 and ch["change"] is not None and not (ch["change"] <= -10 if down else ch["change"] >= 10):
+        ev["alerts"].append(("warn", "لا تحسن واضح", f"بعد {n} أيام تسجيل من التدخل لم يتحسن السلوك عن خط الأساس. راجع الخطة مع المشرف."))
+    # الحكم العام
+    c = ch["change"]
+    if c is not None and n >= 3:
+        gain = -c if down else c
+        ev["verdict"] = ("good", "تحسن واضح") if gain >= 30 else (("partial", "تحسن جزئي") if gain >= 10 else ("none", "لا تحسن بعد"))
+    # جملة للتقرير
+    if bm is not None and im is not None:
+        u = ch["unit"]
+        if c is None:
+            word = f"بلغ متوسطه {im:g} {u} بعد التدخل"
+        elif (c < 0) == down and c != 0:
+            word = f"{'انخفض' if c < 0 else 'ارتفع'} بنسبة {abs(c)}% عن خط الأساس (من {bm:g} إلى {im:g} {u})"
+        elif c == 0:
+            word = f"بقي عند مستوى خط الأساس ({bm:g} {u})"
+        else:
+            word = f"{'ارتفع' if c > 0 else 'انخفض'} بنسبة {abs(c)}% عن خط الأساس (من {bm:g} إلى {im:g} {u})، ويحتاج مراجعة الخطة"
+        tail = f"، واتجاهه {ev['trend'][1]}" if ev["trend"] else ""
+        ev["sentence"] = f"سلوك «{plan.behavior}»: بعد {n} {'أيام' if 3 <= n <= 10 else ('يوماً' if n > 10 else 'يوم')} تسجيل من التدخل {word}{tail}."
+    return ev
 
 
 # ---------------------------------------------------------------- اتفاق المراقبين
@@ -599,6 +731,12 @@ def draft_monthly_report(child, month):
         m = br.first().measure
         daily = behavior_daily(br, m)
         lines.append(f"- {beh} ({MEASURE_LABEL[m]}): {len(daily)} يوم تسجيل، المتوسط {mean([v for _, v in daily])} {UNIT[m]}.")
+    evals = [plan_chart(p)["eval"]["sentence"] for p in child.behavior_plans.exclude(intervention_start=None)]
+    evals = [e for e in evals if e]
+    if evals:
+        lines.append("")
+        lines.append("تقييم خطط خفض المشاكل السلوكية:")
+        lines += [f"- {e}" for e in evals]
     lines += ["", "ثالثاً: التوصيات", "- ", "", "أُعد هذا التقرير آلياً من بيانات الجلسات ويُراجع من الأخصائي والمشرف قبل الاعتماد."]
     return "\n".join(lines)
 
