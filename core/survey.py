@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-FIRST_AFTER_DAYS = 7      # لا يظهر قبل أسبوع من إنشاء الحساب
+FIRST_AFTER_DAYS = 0      # يظهر من أول دخول
 SNOOZE_DAYS = 14          # «لاحقاً» يؤجله أسبوعين
 MAX_SNOOZES = 2           # بعد تأجيلين لا يظهر مرة أخرى
 HIDE_ON = {"live", "live_session", "survey", "survey_action", "intake_form", "login", "logout"}
@@ -74,7 +74,7 @@ def should_show(request):
     if name in HIDE_ON or "print" in (name or "") or request.method != "GET":
         return False
     now = timezone.now()
-    if not u.date_joined or u.date_joined > now - timedelta(days=FIRST_AFTER_DAYS):
+    if FIRST_AFTER_DAYS and (not u.date_joined or u.date_joined > now - timedelta(days=FIRST_AFTER_DAYS)):
         return False
     from .models import SurveyResponse
     r = SurveyResponse.objects.filter(user=u).only("status", "snooze_until", "snoozes").first()

@@ -2382,8 +2382,6 @@ class SurveyTests(Base):
     def test_shows_once_after_a_week_and_respects_later_never(self):
         from .models import SurveyResponse
         self.login("th")
-        self.assertNotContains(self.client.get("/children/"), 'id="svcard"')
-        self._age(self.th, 8)
         self.assertContains(self.client.get("/children/"), 'id="svcard"')
         self.assertNotContains(self.client.get(f"/children/{self.kid.pk}/live/"), 'id="svcard"')
         self.client.post("/survey/action/", {"action": "later"})

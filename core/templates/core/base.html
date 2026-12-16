@@ -62,7 +62,7 @@
   <div class="row"><a class="btn pri sm" href="{% url 'survey' %}?next={{ request.get_full_path|urlencode }}">ابدأ التقييم</a><button type="button" class="btn sm" onclick="svAct('later')">لاحقاً</button></div>
 </div>
 <script>function svAct(a){var c=document.getElementById('svcard');c.hidden=true;var f=new FormData();f.append('action',a);fetch('{% url "survey_action" %}',{method:'POST',headers:{'X-CSRFToken':csrf()},credentials:'same-origin',body:f});}
-setTimeout(function(){var c=document.getElementById('svcard');if(c&&!document.querySelector('form textarea:focus,form input:focus'))c.hidden=false;},20000);</script>{% endif %}
+setTimeout(function(){var c=document.getElementById('svcard');if(c&&!document.querySelector('form textarea:focus,form input:focus'))c.hidden=false;},1500);</script>{% endif %}
 <script>
 function toast(t,ok){var e=document.getElementById('toast');e.textContent=t;e.style.background=ok===false?'#a32020':'#123c36';e.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(function(){e.style.display='none'},2600);}
 {% if ai_on %}function aiPolish(btn){var t=document.getElementById(btn.dataset.target);if(!t)return;var old=t.value,lbl=btn.textContent;btn.disabled=true;btn.textContent='⏳ يكتب المساعد…';
