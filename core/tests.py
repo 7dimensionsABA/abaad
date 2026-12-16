@@ -2425,3 +2425,20 @@ class SurveyTests(Base):
         self.assertContains(self.client.get("/platform/survey/?csv=1"), "أقل بكثير")
         self.client.force_login(self.th)
         self.assertNotEqual(self.client.get("/platform/survey/").status_code, 200)
+
+
+class SurveyAdminTests(Base):
+    def test_admin_reference(self):
+        from .models import SurveyResponse
+        SurveyResponse.objects.create(user=self.th, center=self.c1, role="therapist", status="submitted",
+                                      answers={"ease": 4, "measure": 2, "missing": "تقويم"}, nps=8, submitted_at=timezone.now())
+        su = User.objects.create_superuser("root", "r@x.sa", PW)
+        self.client.force_login(su)
+        r = self.client.get("/admin/core/surveyresponse/")
+        self.assertContains(r, "3.0")
+        pk = SurveyResponse.objects.get().pk
+        r = self.client.get(f"/admin/core/surveyresponse/{pk}/change/")
+        self.assertContains(r, "سهولة استخدام البرنامج")
+        self.assertContains(r, "تقويم")
+        r = self.client.post("/admin/core/surveyresponse/", {"action": "export_csv", "_selected_action": [pk]})
+        self.assertContains(r, "تقويم")

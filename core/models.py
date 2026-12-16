@@ -1003,16 +1003,21 @@ class FamilyIntake(models.Model):
 class SurveyResponse(models.Model):
     """استبيان تقييم البرنامج: يظهر مرة واحدة لكل مستخدم بعد أسبوع من الاستخدام، ويمكن تأجيله أو إغلاقه نهائياً."""
     STATUSES = [("snoozed", "مؤجل"), ("dismissed", "رفض"), ("submitted", "أُرسل")]
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="survey")
-    center = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
-    role = models.CharField(max_length=20, blank=True)
-    status = models.CharField(max_length=10, choices=STATUSES, default="snoozed")
-    snooze_until = models.DateTimeField(null=True, blank=True)
-    snoozes = models.PositiveSmallIntegerField(default=0)
-    answers = models.JSONField(default=dict, blank=True)
-    nps = models.PositiveSmallIntegerField(null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    submitted_at = models.DateTimeField(null=True, blank=True)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="survey", verbose_name="المستخدم")
+    center = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="المركز")
+    role = models.CharField("الدور", max_length=20, blank=True)
+    status = models.CharField("الحالة", max_length=10, choices=STATUSES, default="snoozed")
+    snooze_until = models.DateTimeField("مؤجل حتى", null=True, blank=True)
+    snoozes = models.PositiveSmallIntegerField("مرات التأجيل", default=0)
+    answers = models.JSONField("الإجابات", default=dict, blank=True)
+    nps = models.PositiveSmallIntegerField("التوصية (0–10)", null=True, blank=True)
+    created_at = models.DateTimeField("أول ظهور", auto_now_add=True)
+    submitted_at = models.DateTimeField("تاريخ الإرسال", null=True, blank=True)
 
     class Meta:
         ordering = ["-submitted_at", "-id"]
+        verbose_name = "تقييم البرنامج"
+        verbose_name_plural = "تقييمات البرنامج"
+
+    def __str__(self):
+        return f"{self.user} — {self.get_status_display()}"
