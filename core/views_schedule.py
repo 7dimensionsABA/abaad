@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -252,19 +253,21 @@ def book(request):
             made = A.generate(pkg, days, times, start=d, therapist=th, limit=min(count, A.balance(pkg)["to_schedule"]) if count else None,
                               report=rep, minutes=None if minutes == pkg.minutes else minutes)
         else:
-            made, day, guard, need = [], d, 0, count or 4
-            wd = {int(x) for x in days if str(x).isdigit()}
-            while len(made) < need and guard < 200:
-                if day.weekday() in wd:
-                    tt = times.get(day.weekday(), t)
-                    iss = SC.blocking(SC.check(request.center, th, child, day, tt, minutes), force)
-                    if iss:
-                        rep.setdefault("skipped", []).append((day, iss[0]["text"]))
-                    else:
-                        made.append(Appointment.objects.create(child=child, therapist=th, date=day, original_date=day,
-                                                               time=tt, minutes=minutes))
-                day += timedelta(days=1)
-                guard += 1
+            with transaction.atomic():
+                SC.lock([th], [child])
+                made, day, guard, need = [], d, 0, count or 4
+                wd = {int(x) for x in days if str(x).isdigit()}
+                while len(made) < need and guard < 200:
+                    if day.weekday() in wd:
+                        tt = times.get(day.weekday(), t)
+                        iss = SC.blocking(SC.check(request.center, th, child, day, tt, minutes), force)
+                        if iss:
+                            rep.setdefault("skipped", []).append((day, iss[0]["text"]))
+                        else:
+                            made.append(Appointment.objects.create(child=child, therapist=th, date=day, original_date=day,
+                                                                   time=tt, minutes=minutes))
+                    day += timedelta(days=1)
+                    guard += 1
         sk = rep.get("skipped") or []
         if made:
             messages.success(request, f"جُدول {len(made)} موعداً لـ{child.name}" + (" من رصيد الباقة." if pkg else " (بدون باقة)."))
@@ -274,12 +277,15 @@ def book(request):
             messages.warning(request, f"تُجووز {len(sk)} يوماً لتعارضها: " + "، ".join(f"{x:%m-%d} ({why})" for x, why in sk[:5]))
         audit(request, "schedule_book", child, f"{len(made)} موعد متكرر")
         return redirect(back)
-    issues = SC.blocking(SC.check(request.center, th, child, d, t, minutes), force)
+    with transaction.atomic():
+        SC.lock([th], [child])  # حجزان متزامنان لنفس الأخصائي/الطفل لا يمران معاً
+        issues = SC.blocking(SC.check(request.center, th, child, d, t, minutes), force)
+        if not issues:
+            a = Appointment.objects.create(package=pkg, child=child, therapist=th, date=d, original_date=d, time=t,
+                                           minutes=None if pkg and minutes == pkg.minutes else minutes)
     if issues:
         messages.error(request, "تعذّر الحجز: " + "، ".join(i["text"] for i in issues))
         return redirect(back)
-    a = Appointment.objects.create(package=pkg, child=child, therapist=th, date=d, original_date=d, time=t,
-                                   minutes=None if pkg and minutes == pkg.minutes else minutes)
     audit(request, "schedule_book", child, f"{d} {SC.fmt(SC.mins(t))}")
     messages.success(request, f"حُجز موعد {child.name} {d:%m-%d} {SC.fmt(SC.mins(t))}" +
                      ("" if pkg else ". الطفل بلا رصيد في باقة نشطة، فأُضيف الموعد خارج الباقات."))
@@ -301,14 +307,20 @@ def move_api(request):
     d = SC.parse_date(j.get("date")) or a.date
     t = SC.parse_time(j.get("time")) or a.time
     th = _staff_get(request, j.get("therapist")) if j.get("therapist") not in (None, "") else a.therapist
-    issues = SC.blocking(SC.check(request.center, th, child, d, t, SC.duration(a), exclude=a), bool(j.get("force")))
+    old = f"{a.date} {SC.fmt(SC.mins(a.time)) if a.time else ''}"
+    with transaction.atomic():
+        SC.lock([th, a.therapist_id], [child])
+        a = Appointment.objects.select_for_update(of=("self",)).select_related("package").get(pk=a.pk)
+        if a.status != "scheduled":
+            return JsonResponse({"error": "تغيّرت حالة الموعد. حدّث الصفحة."}, status=409)
+        issues = SC.blocking(SC.check(request.center, th, child, d, t, SC.duration(a), exclude=a), bool(j.get("force")))
+        if not issues:
+            a.original_date = a.original_date or a.date
+            a.date, a.time, a.therapist = d, t, th
+            a.save()
     if issues:
         return JsonResponse({"issues": issues, "soft": not any(i["hard"] for i in issues),
                              "suggestions": SC.suggest(request.center, th, child, d, t, SC.duration(a), exclude=a)}, status=409)
-    old = f"{a.date} {SC.fmt(SC.mins(a.time)) if a.time else ''}"
-    a.original_date = a.original_date or a.date
-    a.date, a.time, a.therapist = d, t, th
-    a.save()
     audit(request, "appt_move", child, f"{old} ← {d} {SC.fmt(SC.mins(t)) if t else ''}")
     return JsonResponse({"ok": True})
 

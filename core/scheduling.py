@@ -6,9 +6,10 @@
 """
 from datetime import datetime, time as dtime, timedelta
 
+from django.db import transaction
 from django.db.models import Q
 
-from .models import Appointment, TimeOff, WorkHours
+from .models import Appointment, Child, TimeOff, User, WorkHours
 
 DEFAULT_MINUTES = 60
 STEP = 15
@@ -111,6 +112,18 @@ def check(center, therapist, child, d, t, minutes=None, exclude=None):
             issues.append({"kind": "hours", "hard": False,
                            "text": "خارج ساعات العمل" + (f" ({'، '.join(f'{fmt(a)}–{fmt(b)}' for a, b in hrs)})" if hrs else " (يوم إجازة أسبوعية)")})
     return issues
+
+
+def lock(therapists=(), children=()):
+    """يقفل صفوف الأخصائيين والأطفال المعنيين حتى نهاية المعاملة الحالية (PostgreSQL: SELECT … FOR UPDATE).
+    حجزان متزامنان لنفس الأخصائي أو نفس الطفل يُنفَّذان واحداً بعد الآخر، فيرى الثاني موعد الأول ويُمنع.
+    يُستدعى داخل transaction.atomic() قبل check() ثم الحفظ. الترتيب ثابت (حسب المعرّف) لتجنب الجمود."""
+    tids = sorted({getattr(t, "pk", t) for t in therapists if t})
+    cids = sorted({getattr(c, "pk", c) for c in children if c})
+    if tids:
+        list(User.objects.select_for_update().filter(pk__in=tids).order_by("pk").values_list("pk", flat=True))
+    if cids:
+        list(Child.objects.select_for_update().filter(pk__in=cids).order_by("pk").values_list("pk", flat=True))
 
 
 def blocking(issues, force=False):

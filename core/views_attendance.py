@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -127,8 +128,12 @@ def package_action(request, pid):
         else:
             th = _staff(request, request.POST.get("therapist")) or p.therapist
             t = _time(request.POST.get("time"))
-            if not _blocked(request, SC.check(request.center, th, child, d, t, p.minutes)):
-                Appointment.objects.create(package=p, child=child, date=d, original_date=d, time=t, therapist=th)
+            with transaction.atomic():
+                SC.lock([th], [child])
+                ok = not _blocked(request, SC.check(request.center, th, child, d, t, p.minutes))
+                if ok:
+                    Appointment.objects.create(package=p, child=child, date=d, original_date=d, time=t, therapist=th)
+            if ok:
                 messages.success(request, "أُضيف الموعد.")
     elif act == "close":
         p.is_active = False
@@ -196,10 +201,13 @@ def appt_action(request, aid):
             return _back(child, f"#a{a.pk}")
         t = _staff(request, request.POST.get("therapist")) or a.therapist
         nt = _time(request.POST.get("time")) or a.time
-        if _blocked(request, SC.check(request.center, t, child, d, nt, SC.duration(a), exclude=a)):
-            return _back(child, f"#a{a.pk}")
-        a.original_date = a.original_date or a.date
-        a.date, a.time, a.therapist = d, nt, t
+        with transaction.atomic():
+            SC.lock([t, a.therapist_id], [child])
+            if _blocked(request, SC.check(request.center, t, child, d, nt, SC.duration(a), exclude=a)):
+                return _back(child, f"#a{a.pk}")
+            a.original_date = a.original_date or a.date
+            a.date, a.time, a.therapist = d, nt, t
+            a.save()
     elif act == "delete":
         if a.status != "scheduled":
             messages.error(request, "لا يُحذف موعد مسجَّل حضوره. أعده لـ«مقرر» أولاً.")
