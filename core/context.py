@@ -16,6 +16,22 @@ def _survey(request):
         return False
 
 
+def _guide(request, center):
+    """شارة «جديد» وزر «شرح هذه الصفحة»."""
+    from . import guide
+    try:
+        u = request.user
+        new = guide.unseen(u, center)
+        m = getattr(request, "resolver_match", None)
+        page = None
+        if m and m.url_name and not m.url_name.startswith("help"):
+            page = guide.article_for_page(m.url_name, request.GET.get("tab") or ("skills" if m.url_name == "child" else ""),
+                                          guide.guide_role(u), center)
+        return {"guide_new": new, "page_help": page}
+    except Exception:  # الدليل لا يُسقط أي صفحة
+        return {"guide_new": [], "page_help": None}
+
+
 def app_context(request):
     center = getattr(request, "center", None)
     u = getattr(request, "user", None)
@@ -34,4 +50,5 @@ def app_context(request):
         "unread_notifs": u.notifications.filter(read_at__isnull=True).count(),
         "ai_on": _ai_on(center),
         "show_survey": _survey(request),
+        **_guide(request, center),
     }

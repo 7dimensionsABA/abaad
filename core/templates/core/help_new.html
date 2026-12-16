@@ -1,0 +1,10 @@
+{% extends "core/base.html" %}{% block title %}ما الجديد{% endblock %}
+{% block content %}
+{% include "core/_help_head.html" with title="ما الجديد في أبعاد" %}
+<p class="mut">كل إضافة أو تحديث يخص دور «{{ role_label }}» يُسجَّل هنا مع تاريخه. المعلَّم «جديد» أُضيف بعد آخر زيارة لك لهذه الصفحة.</p>
+{% for c in items %}<div class="card gchange{% if c.is_new and role == own_role %} isnew{% endif %}">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">{{ c.title }}{% if c.is_new and role == own_role %} <span class="tag">جديد</span>{% endif %}</h2><span class="mut">{{ c.date|date:"Y-m-d" }}</span></div>
+  {{ c.html }}
+  {% if c.article_ok %}<a class="btn sm" href="{% url 'help_article' c.article %}{% if role != own_role %}?role={{ role }}{% endif %}">اقرأ الشرح كاملاً ←</a>{% endif %}
+</div>{% empty %}<p class="mut">لا توجد إضافات مسجلة لهذا الدور بعد.</p>{% endfor %}
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% block title %}{{ a.title }} — دليل الاستخدام{% endblock %}
+{% block content %}
+<div class="gcrumb"><a href="{% url 'help' %}{% if role != own_role %}?role={{ role }}{% endif %}">دليل الاستخدام</a> ← {{ a.section }}</div>
+<div class="glayout">
+<article class="card gbody">
+  <h1>{{ a.title }}</h1>
+  {% if a.summary %}<p class="glead">{{ a.summary }}</p>{% endif %}
+  <div class="mut" style="margin-bottom:6px">{% if role == own_role %}كما يخص دورك: {{ role_label }}{% else %}بعين: {{ role_label }}{% endif %}{% for k, l in other_roles %} · <a href="?role={{ k }}">اعرضها بعين {{ l }}</a>{% endfor %}</div>
+  {{ html }}
+  {% if related %}<div class="gtip"><b>ما الجديد في هذا الموضوع</b>{% for c in related %}<br>{{ c.date|date:"Y-m-d" }} — {{ c.title }}{% endfor %}</div>{% endif %}
+  <div class="gpager">{% if prev %}<a class="btn sm" href="{% url 'help_article' prev.slug %}{% if role != own_role %}?role={{ role }}{% endif %}">→ {{ prev.title }}</a>{% else %}<span></span>{% endif %}
+  {% if nxt %}<a class="btn sm" href="{% url 'help_article' nxt.slug %}{% if role != own_role %}?role={{ role }}{% endif %}">{{ nxt.title }} ←</a>{% endif %}</div>
+</article>
+<aside class="card gside" aria-label="فهرس الدليل">
+{% for section, items in sections %}<div class="gsec">{{ section }}</div>
+{% for x in items %}<a href="{% url 'help_article' x.slug %}{% if role != own_role %}?role={{ role }}{% endif %}" class="{% if x.slug == a.slug %}on{% endif %}">{{ x.title }}</a>{% endfor %}{% endfor %}
+</aside>
+</div>
+{% endblock %}
