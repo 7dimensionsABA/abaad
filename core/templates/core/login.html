@@ -1,8 +1,7 @@
 {% extends "core/base.html" %}{% block title %}تسجيل الدخول{% endblock %}
 {% block anon %}
 <div class="login">
-  <div class="brand">أبعاد</div>
-  <p class="mut" style="text-align:center">منصة متابعة برامج تحليل السلوك التطبيقي</p>
+  {% include "core/_brand.html" %}
   {% if messages %}<ul class="msgs">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
   {% if form.errors %}<ul class="msgs"><li class="error">بيانات الدخول أو كلمة المرور غير صحيحة</li></ul>{% endif %}
   <form method="post">{% csrf_token %}
