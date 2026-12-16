@@ -1,8 +1,8 @@
 {% extends "core/bare.html" %}{% block title %}سجّل مجاناً{% endblock %}
 {% block body %}
 {% if referrer %}<p class="tag ok" style="display:inline-block;margin-top:12px">دعوة من {{ referrer.name }}: شهران مجاناً عند اشتراكك</p>{% endif %}
-<h2 style="margin:14px 0 6px">ابدأ مجاناً</h2>
-<p class="help" style="margin:0 0 14px">باقة «انطلاقة» مجانية دائماً: جمع بيانات الجلسات وتسجيل السلوك لطفلين.</p>
+<h2 style="margin:14px 0 6px">جرّب كل امتيازات المحترف مجاناً</h2>
+<p class="help" style="margin:0 0 14px">{{ trial_days }} يوماً بكل الأدوات، بدون بطاقة دفع. بعدها تستمر مجاناً في باقة «انطلاقة» إن لم تشترك، وتبقى بياناتك كما هي.</p>
 {% if form.non_field_errors %}<ul class="msgs">{% for e in form.non_field_errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
 <form method="post" novalidate>{% csrf_token %}{% if referrer %}<input type="hidden" name="ref" value="{{ referrer.referral_code }}">{% endif %}
 {% for f in form %}{% if f.name == "company" %}<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap" aria-hidden="true">{{ f }}</div>
@@ -11,4 +11,5 @@
 <button class="btn pri" style="width:100%;justify-content:center">إنشاء الحساب</button>
 </form>
 <p style="text-align:center;margin-top:14px">لديك حساب؟ <a href="{% url 'login' %}">سجّل الدخول</a></p>
+{% include "core/_geo_js.html" %}
 {% endblock %}

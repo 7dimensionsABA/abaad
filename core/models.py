@@ -137,6 +137,8 @@ class PendingSignup(models.Model):
     name = models.CharField("الاسم", max_length=150)
     email = models.EmailField("البريد الإلكتروني")
     phone = models.CharField("الجوال", max_length=30)
+    country = models.CharField("الدولة", max_length=2, default="SA")
+    city = models.CharField("المدينة", max_length=100, blank=True)
     password_hash = models.CharField(max_length=256)
     referrer = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)

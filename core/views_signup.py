@@ -1,4 +1,4 @@
-"""التسجيل الذاتي في باقة «انطلاقة» المجانية، مع تأكيد البريد قبل إنشاء المركز والحساب."""
+"""التسجيل الذاتي: تجربة المحترف 14 يوماً ثم «انطلاقة» المجانية، مع تأكيد البريد قبل إنشاء المركز والحساب."""
 import logging
 import secrets
 from datetime import timedelta
@@ -56,7 +56,8 @@ def signup(request, code=None):
             PendingSignup.objects.filter(email__iexact=d["email"]).delete()
             p = PendingSignup.objects.create(
                 token=secrets.token_urlsafe(32), center_name=d["center_name"].strip(), name=d["name"].strip(),
-                email=d["email"], phone=d["phone"], password_hash=make_password(d["password"]), referrer=referrer)
+                email=d["email"], phone=d["phone"], country=d["country"], city=d["city"],
+                password_hash=make_password(d["password"]), referrer=referrer)
             link = request.build_absolute_uri(reverse("signup_verify", args=[p.token]))
             try:
                 mailer.send("أكّد بريدك لتفعيل حسابك في أبعاد",
@@ -69,7 +70,10 @@ def signup(request, code=None):
                 form.add_error(None, "تعذّر إرسال رسالة التأكيد الآن. حاول بعد قليل.")
             else:
                 return render(request, "core/signup_sent.html", {"email": p.email})
-    return render(request, "core/signup.html", {"form": form, "referrer": referrer,
+    from .geo import js_data
+    from . import permissions as P
+    return render(request, "core/signup.html", {"form": form, "referrer": referrer, "geo_json": js_data(),
+                                                "trial_days": P.PLANS["trial"]["days"],
                                                 "terms_url": getattr(settings, "TERMS_URL", "")})
 
 
@@ -83,8 +87,10 @@ def verify(request, token):
         p.delete()
         return render(request, "core/signup_invalid.html", {"taken": True}, status=409)
     with transaction.atomic():
-        center = Center.objects.create(name=p.center_name, phones=p.phone, plan="free", subscription_ends=None,
-                                       referred_by=p.referrer)
+        from . import permissions as P
+        days = P.PLANS["trial"]["days"]
+        center = Center.objects.create(name=p.center_name, phones=p.phone, country=p.country, city=p.city, plan="trial",
+                                       subscription_ends=timezone.localdate() + timedelta(days=days), referred_by=p.referrer)
         u = User(username=p.email, email=p.email, phone=p.phone, display_name=p.name, role="center_admin", center=center)
         u.password = p.password_hash
         u.save()
@@ -94,10 +100,11 @@ def verify(request, token):
     login(request, u, backend="django.contrib.auth.backends.ModelBackend")
     notify = getattr(settings, "PLATFORM_NOTIFY_EMAIL", "") or "info@abadc.com.sa"
     try:
-        mailer.send("تسجيل جديد في انطلاقة",
-                    f"سجّل مركز جديد بنفسه في الباقة المجانية.\n\nالمركز: {center.name}\nالمسؤول: {u.display_name}\n"
+        mailer.send("تسجيل جديد في أبعاد",
+                    f"سجّل مركز جديد بنفسه وبدأ تجربة المحترف.\n\nالمركز: {center.name} — {center.city}\nالمسؤول: {u.display_name}\n"
                     f"البريد: {u.email}\nالجوال: {u.phone}\nأحاله: {p.referrer.name if p.referrer else '—'}", [notify])
     except Exception:
         log.exception("signup notify failed")
-    messages.success(request, f"أهلاً بك في أبعاد! حساب «{center.name}» جاهز على باقة «انطلاقة» المجانية.")
+    messages.success(request, f"أهلاً بك في أبعاد! حساب «{center.name}» جاهز، وكل امتيازات المحترف متاحة لك مجاناً {days} يوماً، "
+                              "ثم تستمر مجاناً في باقة «انطلاقة» إن لم تشترك.")
     return redirect("home")

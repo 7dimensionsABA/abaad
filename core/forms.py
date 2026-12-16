@@ -338,9 +338,10 @@ class ServiceRecordForm(forms.ModelForm):
 class SignupForm(forms.Form):
     center_name = forms.CharField(label="اسم المركز", max_length=200, help_text="أخصائي مستقل؟ اكتب اسمك أو اسم عيادتك.")
     name = forms.CharField(label="اسمك", max_length=150)
+    country = forms.ChoiceField(label="الدولة", required=False)
+    city = forms.CharField(label="المدينة", max_length=100, required=False)
     email = forms.EmailField(label="البريد الإلكتروني", widget=forms.EmailInput(attrs={"dir": "ltr", "autocomplete": "email"}))
-    phone = forms.CharField(label="رقم الجوال", max_length=30, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel", "autocomplete": "tel",
-                                                                                         "placeholder": "05XXXXXXXX"}))
+    phone = forms.CharField(label="رقم الجوال", max_length=30)
     password = forms.CharField(label="كلمة المرور", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
                                help_text="10 أحرف على الأقل.")
     agree = forms.BooleanField(label="أوافق على الشروط وسياسة الخصوصية", error_messages={"required": "يلزم الموافقة على الشروط وسياسة الخصوصية."})
@@ -352,18 +353,30 @@ class SignupForm(forms.Form):
             raise forms.ValidationError("هذا البريد مسجّل مسبقاً. سجّل الدخول، أو استخدم «نسيت كلمة المرور».")
         return e
 
-    def clean_phone(self):
-        from .invites import normalize_phone
-        ph = normalize_phone(self.cleaned_data["phone"])
-        if not ph:
-            raise forms.ValidationError("اكتب رقم جوال صحيحاً، مثل 05XXXXXXXX.")
-        if any(normalize_phone(u) == ph for u in User.objects.filter(phone__endswith=ph[-9:]).values_list("phone", flat=True)):
-            raise forms.ValidationError("رقم الجوال مسجّل مسبقاً بحساب آخر.")
-        return ph
+    phone_fields = ("phone",)
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        from . import geo
+        self.fields["country"].choices = geo.country_choices()
+        self.fields["country"].widget = forms.Select(choices=geo.country_choices(), attrs={"data-country": "1"})
+        set_country(self, self.data.get("country") if self.is_bound else geo.DEFAULT)
+        self.fields["city"].required = True
+        self.fields["city"].error_messages["required"] = "اختر المدينة."
 
     def clean(self):
         from django.contrib.auth.password_validation import validate_password
+        from . import geo
         d = super().clean()
+        if d.get("country") not in geo.COUNTRIES:
+            d["country"] = geo.DEFAULT
+        raw = d.get("phone")
+        d = clean_geo(self, d)
+        ph = d.get("phone")
+        if raw and ph and "phone" not in self.errors:
+            tail = ph[-9:]
+            if User.objects.filter(phone__endswith=tail).exists():
+                self.add_error("phone", "رقم الجوال مسجّل مسبقاً بحساب آخر.")
         pw = d.get("password")
         if pw:
             try:

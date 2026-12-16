@@ -2651,10 +2651,18 @@ class ReferralTests(Base):
 
 
 class SignupTests(TestCase):
-    DATA = {"center_name": "مركز الضياء", "name": "نورة", "email": "Noura@Example.sa", "phone": "0551234567",
+    DATA = {"center_name": "مركز الضياء", "name": "نورة", "country": "SA", "city": "الرياض", "email": "Noura@Example.sa", "phone": "0551234567",
             "password": "Strong-pass-2026", "agree": "on"}
 
-    def test_signup_verify_creates_free_center_and_logs_in(self):
+    def test_signup_other_country_city(self):
+        from core.models import PendingSignup
+        r = self.client.get("/signup/")
+        self.assertContains(r, "+966")
+        self.client.post("/signup/", dict(self.DATA, country="AE", city="__other", city_other="الذيد", phone="501234567"))
+        p = PendingSignup.objects.get()
+        self.assertEqual((p.country, p.city, p.phone), ("AE", "الذيد", "+971501234567"))
+
+    def test_signup_verify_creates_trial_center_and_logs_in(self):
         from django.core import mail
         from core.models import PendingSignup
         r = self.client.post("/signup/", self.DATA)
@@ -2664,7 +2672,10 @@ class SignupTests(TestCase):
         self.assertIn(f"/signup/verify/{p.token}/", mail.outbox[0].body)
         r = self.client.get(f"/signup/verify/{p.token}/")
         u = User.objects.get(email="noura@example.sa")
-        self.assertEqual((u.role, u.center.plan, u.center.subscription_ends, u.phone), ("center_admin", "free", None, "966551234567"))
+        from datetime import timedelta
+        from django.utils import timezone
+        self.assertEqual((u.role, u.center.plan, u.center.subscription_ends, u.phone, u.center.phones, u.center.country, u.center.city),
+                         ("center_admin", "trial", timezone.localdate() + timedelta(days=14), "+966551234567", "+966551234567", "SA", "الرياض"))
         self.assertEqual(int(self.client.session["_auth_user_id"]), u.pk)
         self.assertFalse(PendingSignup.objects.exists())
         self.assertEqual(self.client.get(f"/signup/verify/{p.token}/").status_code, 302)  # مسجّل الدخول: لا شيء يحدث

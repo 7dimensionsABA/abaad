@@ -34,6 +34,8 @@ class Migration(migrations.Migration):
                     models.EmailField(max_length=254, verbose_name="البريد الإلكتروني"),
                 ),
                 ("phone", models.CharField(max_length=30, verbose_name="الجوال")),
+                ("country", models.CharField(default="SA", max_length=2, verbose_name="الدولة")),
+                ("city", models.CharField(blank=True, max_length=100, verbose_name="المدينة")),
                 ("password_hash", models.CharField(max_length=256)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 (
