@@ -26,6 +26,10 @@ class CenterMiddleware:
                 request.center = u.center
                 if request.center and not request.center.subscription_ok and not request.path.startswith(OPEN_PATHS):
                     return render(request, "core/suspended.html", {"center": request.center}, status=403)
+            # معاينة باقة أقل (لمدير المركز ومدير المنصة): العرض فقط، دون تغيير الباقة الفعلية
+            pv = request.session.get("preview_plan")
+            if pv and request.center and (u.is_platform or u.role == "center_admin"):
+                request.center.preview_plan = pv
         return self.get_response(request)
 
 

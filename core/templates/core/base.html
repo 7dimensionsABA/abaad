@@ -22,7 +22,7 @@
   {% if center and not user.is_parent %}
   {% if feat.center_dashboard and can.dashboard_view %}<a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}">لوحة المركز</a>{% endif %}
   <a href="{% url 'children' %}" class="{% if nav == 'children' %}on{% endif %}">الأطفال</a>
-  <a href="{% url 'attendance_today' %}" class="{% if nav == 'attendance' %}on{% endif %}">حضور اليوم</a>
+  {% if feat.attendance %}<a href="{% url 'attendance_today' %}" class="{% if nav == 'attendance' %}on{% endif %}">حضور اليوم</a>{% endif %}
   {% if can.children_view_all and feat.charts or can.children_view_all and feat.ioa %}<div class="navgrp">أدوات المشرف</div>
   {% if can.approve and feat.approvals %}<a href="{% url 'reviews' %}" class="sub {% if nav == 'sup_reviews' %}on{% endif %}">بانتظار الاعتماد</a>{% endif %}
   {% if feat.charts %}<a href="{% url 'progress_watch' %}" class="sub {% if nav == 'watch' %}on{% endif %}">متابعة التقدم</a>{% endif %}
@@ -54,6 +54,8 @@
     <form method="post" action="{% url 'logout' %}" style="display:inline">{% csrf_token %}<button style="background:none;border:0;color:#9cc7be;font:inherit;cursor:pointer;padding:0">خروج</button></form></div>
 </nav>
 <main class="main">
+{% if preview_plan %}<div class="previewbar">👁 أنت تعاين المنصة كما تظهر في باقة <b>«{{ preview_plan }}»</b> — العرض فقط، باقتك الفعلية لم تتغير.
+<form method="post" action="{% url 'plan_preview' %}" style="display:inline">{% csrf_token %}<button class="btn sm" name="plan" value="">إنهاء المعاينة</button></form></div>{% endif %}
 {% if messages %}<ul class="msgs">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main></div>

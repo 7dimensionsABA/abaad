@@ -29,7 +29,8 @@
 <div class="row sb"><b>{{ p.name }}</b><span>{{ p.price }}</span></div>
 <div class="mut">الأطفال: {{ p.children|default_if_none:"حسب الاشتراك" }} · الحسابات: {{ p.staff|default_if_none:"بلا حد" }}</div>
 <div class="chips">{% for f in p.feats %}<span class="tag">{{ f }}</span>{% endfor %}</div>
-{% if p.key == center.plan %}<span class="tag ok">باقتك الحالية</span>{% endif %}
+<div class="row" style="margin-top:6px">{% if p.key == center.plan %}<span class="tag ok">باقتك الحالية</span>{% endif %}
+{% if user.role == 'center_admin' or user.is_platform %}<form method="post" action="{% url 'plan_preview' %}" style="display:inline">{% csrf_token %}<button class="btn sm" name="plan" value="{{ p.key }}">👁 عاين كما تظهر في هذه الباقة</button></form>{% endif %}</div>
 </div>{% endfor %}
 <p class="mut">الأسعار غير شاملة ضريبة القيمة المضافة 15%. للترقية أو زيادة عدد الأطفال تواصل مع إدارة المنصة. الدفع الإلكتروني يُضاف لاحقاً.</p>
 </div>

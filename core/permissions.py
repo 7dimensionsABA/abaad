@@ -69,6 +69,7 @@ FEATURES = OrderedDict([
     ("competency", "تقييم كفاءة الأخصائيين"),
     ("session_notes", "ملاحظة الجلسة التلقائية"),
     ("decision_rules", "قواعد القرار المبنية على البيانات"),
+    ("attendance", "سجل الحضور والباقات (تجريبية — بتفعيل خاص)"),
 ])
 
 # انطلاقة (مجانية): جمع البيانات الأساسي فقط
@@ -128,14 +129,17 @@ def price_label(plan):
 
 # ------------------------------------------------------------------ الحساب
 def plan_of(center):
-    return PLANS.get(getattr(center, "plan", None) or "trial", PLANS["trial"])
+    return PLANS.get(getattr(center, "preview_plan", None) or getattr(center, "plan", None) or "trial", PLANS["trial"])
 
 
 def center_features(center):
-    """ميزات المركز = ميزات باقته مع أي استثناءات يضيفها أو يحجبها مدير المنصة."""
+    """ميزات المركز = ميزات باقته مع أي استثناءات يضيفها أو يحجبها مدير المنصة.
+    في «معاينة الباقة» تُعرض ميزات الباقة المعاينة فقط بلا استثناءات."""
     if center is None:
         return set()
     feats = set(plan_of(center)["features"])
+    if getattr(center, "preview_plan", None):
+        return feats
     for k, v in (center.features_override or {}).items():
         if k in FEATURES:
             (feats.add if v else feats.discard)(k)
@@ -147,11 +151,13 @@ def has_feature(center, key):
 
 
 def limit_children(center):
+    if getattr(center, "preview_plan", None):
+        return plan_of(center)["children"]
     return center.max_children if center.max_children is not None else plan_of(center)["children"]
 
 
 def limit_staff(center):
-    if center.max_staff is not None:
+    if center.max_staff is not None and not getattr(center, "preview_plan", None):
         return center.max_staff
     if not has_feature(center, "team"):
         return 1

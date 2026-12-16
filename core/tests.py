@@ -2445,6 +2445,19 @@ class SurveyAdminTests(Base):
 
 
 class AttendanceTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.c1.features_override = {**(self.c1.features_override or {}), "attendance": True}
+        self.c1.save()
+
+    def test_hidden_without_feature(self):
+        self.c1.features_override = {}
+        self.c1.save()
+        self.login("sup")
+        self.assertNotContains(self.client.get("/children/"), "حضور اليوم")
+        self.assertEqual(self.client.get("/attendance/").status_code, 402)
+        self.assertNotContains(self.client.get(f"/children/{self.kid.pk}/"), "الحضور والباقات")
+
     def test_package_generate_and_balance(self):
         from . import attendance as A
         from .models import Appointment, SessionPackage
@@ -2555,3 +2568,26 @@ class GeoPhoneTests(Base):
         c = Center.objects.get(name="مركز الكويت")
         self.assertEqual((c.country, c.city), ("KW", "حولي"))
         self.assertEqual(User.objects.get(username="kwadmin").phone, "+96551234567")
+
+
+
+class PlanPreviewTests(Base):
+    def test_admin_previews_free_plan(self):
+        adm = User.objects.create_user("adm3", password=PW, role="center_admin", center=self.c1)
+        self.client.force_login(adm)
+        self.assertEqual(self.client.get("/attendance/").status_code, 402)  # ميزة غير مفعلة لهذا المركز
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.assertEqual(self.client.get("/attendance/").status_code, 200)
+        self.assertContains(self.client.get("/permissions/"), "عاين كما تظهر")
+        self.client.post("/plan-preview/", {"plan": "free"})
+        r = self.client.get("/children/")
+        self.assertContains(r, "أنت تعاين المنصة")
+        self.assertNotContains(r, "حضور اليوم")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/?tab=assessment").status_code, 200)
+        self.c1.refresh_from_db()
+        self.assertNotEqual(self.c1.plan, "free")
+        self.client.post("/plan-preview/", {"plan": ""})
+        self.assertNotContains(self.client.get("/children/"), "أنت تعاين المنصة")
+        self.client.force_login(self.th)
+        self.assertEqual(self.client.post("/plan-preview/", {"plan": "free"}).status_code, 403)

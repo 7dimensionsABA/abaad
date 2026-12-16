@@ -142,6 +142,7 @@ urlpatterns = [
     path("platform/survey/", vsv.platform_survey, name="platform_survey"),
     path("survey/", vsv.survey, name="survey"),
     path("attendance/", vatt.today, name="attendance_today"),
+    path("plan-preview/", v.plan_preview, name="plan_preview"),
     path("children/<int:pk>/packages/new/", vatt.package_create, name="package_create"),
     path("packages/<int:pid>/", vatt.package_action, name="package_action"),
     path("appointments/<int:aid>/", vatt.appt_action, name="appt_action"),

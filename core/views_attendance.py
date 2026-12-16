@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 from . import attendance as A
 from . import permissions as P
 from . import services as S
-from .access import audit, get_child, require_perm, staff_required, visible_children
+from .access import audit, get_child, require_perm, staff_required, upgrade_page, visible_children
 from .models import Appointment, SessionPackage, User
 
 
@@ -52,6 +52,8 @@ def _back(child, anchor=""):
 @require_POST
 @staff_required
 def package_create(request, pk):
+    if not P.has_feature(request.center, "attendance"):
+        return upgrade_page(request, "attendance")
     require_perm(request, "attendance_manage")
     child = get_child(request, pk)
     try:
@@ -75,6 +77,8 @@ def package_create(request, pk):
 @require_POST
 @staff_required
 def package_action(request, pid):
+    if not P.has_feature(request.center, "attendance"):
+        return upgrade_page(request, "attendance")
     require_perm(request, "attendance_manage")
     p = get_object_or_404(SessionPackage, pk=pid)
     child = get_child(request, p.child_id)
@@ -117,6 +121,8 @@ def _assigned(request, child):
 @require_POST
 @staff_required
 def appt_action(request, aid):
+    if not P.has_feature(request.center, "attendance"):
+        return upgrade_page(request, "attendance")
     a = get_object_or_404(Appointment.objects.select_related("child__center", "package"), pk=aid)
     child = get_child(request, a.child_id)
     act = request.POST.get("action")
@@ -184,6 +190,8 @@ def appt_action(request, aid):
 
 @staff_required
 def today(request):
+    if not P.has_feature(request.center, "attendance"):
+        return upgrade_page(request, "attendance")
     d = _date(request.GET.get("d")) or timezone.localdate()
     kids = visible_children(request).filter(is_active=True)
     appts = (Appointment.objects.filter(child__in=kids, date=d).select_related("child", "therapist", "package")
@@ -206,6 +214,8 @@ def parent_apologize(request, aid):
         raise PermissionDenied
     a = get_object_or_404(Appointment.objects.select_related("child__center"), pk=aid,
                           child__in=request.user.parent_children.all(), status="scheduled")
+    if not P.has_feature(a.child.center, "attendance"):
+        raise PermissionDenied
     if A.appt_dt(a) < timezone.now():
         messages.error(request, "لا يمكن الاعتذار عن موعد مضى.")
         return redirect("parent_child", pk=a.child_id)
@@ -228,6 +238,8 @@ def parent_apologize(request, aid):
 
 
 def parent_ctx(child):
+    if not P.has_feature(child.center, "attendance"):
+        return {}
     pk = child.packages.filter(is_active=True).first()
     upcoming = list(child.appointments.filter(status="scheduled", date__gte=timezone.localdate()).select_related("therapist")[:8])
     history = list(child.appointments.exclude(status="scheduled").order_by("-date", "-time")[:12])
