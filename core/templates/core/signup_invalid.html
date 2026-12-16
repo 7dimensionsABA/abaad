@@ -1,0 +1,5 @@
+{% extends "core/bare.html" %}{% block title %}رابط غير صالح{% endblock %}
+{% block body %}
+{% if taken %}<h2 style="margin:16px 0 6px">البريد مسجّل مسبقاً</h2><p>هذا البريد مرتبط بحساب في أبعاد. <a href="{% url 'login' %}">سجّل الدخول</a>.</p>
+{% else %}<h2 style="margin:16px 0 6px">انتهت صلاحية الرابط</h2><p>رابط التفعيل غير صالح أو مضى عليه أكثر من 48 ساعة. <a href="{% url 'signup' %}">سجّل مرة أخرى</a>.</p>{% endif %}
+{% endblock %}

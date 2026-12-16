@@ -1,0 +1,6 @@
+{% extends "core/bare.html" %}{% block title %}أكّد بريدك{% endblock %}
+{% block body %}
+<h2 style="margin:16px 0 6px">بقيت خطوة واحدة</h2>
+<p>أرسلنا رابط التفعيل إلى <b dir="ltr">{{ email }}</b>. افتح الرسالة واضغط «تفعيل الحساب» خلال 48 ساعة.</p>
+<p class="help">لم تصلك؟ تحقق من مجلد الرسائل غير المرغوب فيها، أو <a href="{% url 'signup' %}">سجّل مرة أخرى</a>.</p>
+{% endblock %}

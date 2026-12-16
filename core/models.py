@@ -87,6 +87,14 @@ class Center(models.Model):
             self.referral_code = new_code()
         super().save(*args, **kwargs)
 
+    def expire_trial_if_due(self):
+        """التجربة المنتهية تعود إلى «انطلاقة» المجانية بدل إيقاف الحساب، وتبقى البيانات كما هي."""
+        if self.plan == "trial" and self.subscription_ends and self.subscription_ends < date.today():
+            self.plan, self.subscription_ends = "free", None
+            self.save(update_fields=["plan", "subscription_ends"])
+            return True
+        return False
+
     @property
     def subscription_ok(self):
         return self.is_active and (self.subscription_ends is None or self.subscription_ends >= date.today())
@@ -112,6 +120,22 @@ class ReferralLead(models.Model):
 
     def __str__(self):
         return f"{self.center_name} ← {self.referrer}"
+
+
+class PendingSignup(models.Model):
+    """تسجيل ذاتي ينتظر تأكيد البريد. لا يُنشأ المركز ولا الحساب قبل التأكيد."""
+    token = models.CharField(max_length=64, unique=True)
+    center_name = models.CharField("اسم المركز", max_length=200)
+    name = models.CharField("الاسم", max_length=150)
+    email = models.EmailField("البريد الإلكتروني")
+    phone = models.CharField("الجوال", max_length=30)
+    password_hash = models.CharField(max_length=256)
+    referrer = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "تسجيل ينتظر التأكيد"
+        verbose_name_plural = "تسجيلات تنتظر التأكيد"
 
 
 class Branch(models.Model):
