@@ -48,6 +48,8 @@
   <a href="/admin/">الإدارة المتقدمة</a>
   {% endif %}
   {% if center and not user.is_parent %}<a href="{% url 'notifications' %}" class="{% if nav == 'notifs' %}on{% endif %}">الإشعارات{% if unread_notifs %} <span class="nbadge">{{ unread_notifs }}</span>{% endif %}</a>{% endif %}
+  {% if user.is_parent %}<a href="{% url 'parent_home' %}" class="{% if nav != 'help' %}on{% endif %}">أطفالي</a>{% endif %}
+  <a href="{% url 'help' %}" class="{% if nav == 'help' %}on{% endif %}">دليل الاستخدام{% if guide_new %} <span class="nbadge" title="إضافات جديدة">{{ guide_new|length }}</span>{% endif %}</a>
   <div class="sp"></div>
   <div class="me">{{ user.name }} · {{ user.get_role_display }}<br>
     <a href="{% url 'security' %}" style="display:inline;padding:0;color:#9cc7be">الأمان</a> ·
@@ -56,6 +58,8 @@
 <main class="main">
 {% if preview_plan %}<div class="previewbar">👁 أنت تعاين المنصة كما تظهر في باقة <b>«{{ preview_plan }}»</b> — العرض فقط، باقتك الفعلية لم تتغير.
 <form method="post" action="{% url 'plan_preview' %}" style="display:inline">{% csrf_token %}<button class="btn sm" name="plan" value="">إنهاء المعاينة</button></form></div>{% endif %}
+{% if guide_new and nav != 'help' %}<div class="gstrip">✨ جديد في أبعاد: <b>{{ guide_new.0.title }}</b>{% if guide_new|length > 1 %} و{{ guide_new|length|add:"-1" }} {% if guide_new|length == 2 %}إضافة أخرى{% else %}إضافات أخرى{% endif %}{% endif %} — <a href="{% url 'help_new' %}">اطّلع على ما الجديد</a></div>{% endif %}
+{% if page_help %}<a class="pagehelp" href="{% url 'help_article' page_help.slug %}" title="{{ page_help.title }}">؟ شرح هذه الصفحة</a>{% endif %}
 {% if messages %}<ul class="msgs">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main></div>
