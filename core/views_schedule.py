@@ -241,25 +241,28 @@ def book(request):
     pkg = next((p for p in child.packages.filter(is_active=True).order_by("start_date") if A.balance(p)["to_schedule"] > 0), None)
     if request.POST.get("repeat") == "1":
         days = request.POST.getlist("days") or [str(d.weekday())]
+        # وقت مستقل لكل يوم (time_<اليوم>)، وإلا وقت الحجز
+        times = {int(x): SC.parse_time(request.POST.get(f"time_{x}")) or t for x in days if str(x).isdigit()}
         try:
             count = max(1, min(60, int(request.POST.get("count") or 0))) if request.POST.get("count") else None
         except ValueError:
             count = None
         rep = {}
         if pkg:
-            made = A.generate(pkg, days, t, start=d, therapist=th, limit=min(count, A.balance(pkg)["to_schedule"]) if count else None,
+            made = A.generate(pkg, days, times, start=d, therapist=th, limit=min(count, A.balance(pkg)["to_schedule"]) if count else None,
                               report=rep, minutes=None if minutes == pkg.minutes else minutes)
         else:
             made, day, guard, need = [], d, 0, count or 4
             wd = {int(x) for x in days if str(x).isdigit()}
             while len(made) < need and guard < 200:
                 if day.weekday() in wd:
-                    iss = SC.blocking(SC.check(request.center, th, child, day, t, minutes), force)
+                    tt = times.get(day.weekday(), t)
+                    iss = SC.blocking(SC.check(request.center, th, child, day, tt, minutes), force)
                     if iss:
                         rep.setdefault("skipped", []).append((day, iss[0]["text"]))
                     else:
                         made.append(Appointment.objects.create(child=child, therapist=th, date=day, original_date=day,
-                                                               time=t, minutes=minutes))
+                                                               time=tt, minutes=minutes))
                 day += timedelta(days=1)
                 guard += 1
         sk = rep.get("skipped") or []

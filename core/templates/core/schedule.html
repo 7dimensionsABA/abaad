@@ -61,7 +61,9 @@
   <p><label>المدة (دقيقة)</label><input type="number" name="minutes" min="10" max="240" step="5" value="60"></p></div>
   <div class="grid g2"><p><label>التاريخ</label><input type="date" name="date" required></p><p><label>الوقت</label><input type="time" name="time" step="900" required></p></div>
   <p><label class="chk"><input type="checkbox" name="repeat" value="1" id="bk-rep"> تكرار أسبوعي</label></p>
-  <div id="bk-repbox" hidden><p><label>الأيام</label><span class="seg wrap">{% for n, l in weekdays %}<label><input type="checkbox" name="days" value="{{ n }}"><span>{{ l }}</span></label>{% endfor %}</span></p>
+  <div id="bk-repbox" hidden><p><label>الأيام ووقت كل يوم</label></p>
+    <div class="repdays">{% for n, l in weekdays %}<div class="repday"><label class="chk"><input type="checkbox" name="days" value="{{ n }}"> {{ l }}</label><input type="time" name="time_{{ n }}" step="900" disabled aria-label="وقت يوم {{ l }}"></div>{% endfor %}</div>
+    <span class="helptext" style="margin-bottom:10px">لكل يوم وقته الخاص، مثل الأحد 4:00 والثلاثاء 10:00. يبدأ بوقت الحجز ويمكنك تغييره.</span>
     <p><label>عدد المواعيد</label><input type="number" name="count" min="1" max="60" placeholder="حتى نفاد رصيد الباقة"><span class="helptext">اتركه فارغاً لجدولة كامل رصيد الباقة. تُتجاوز الأيام المتعارضة والعطل تلقائياً.</span></p></div>
   <div id="bk-check" class="bkcheck" hidden></div>
   <div class="row"><button class="btn pri" id="bk-submit">حجز</button><button type="button" class="btn" onclick="document.getElementById('bkdlg').close()">إلغاء</button></div>
@@ -130,8 +132,10 @@ function check(){clearTimeout(tm);tm=setTimeout(function(){var box=$('#bk-check'
 $('#bk-check').addEventListener('click',function(e){var b=e.target.closest('[data-d]');if(!b)return;bk.date.value=b.dataset.d;bk.time.value=b.dataset.t;check();});
 bk.child.addEventListener('change',function(){var k=KIDS[bk.child.value];$('#bk-pkg').textContent=k?k.pkg:'';if(k){if(k.therapist&&!bk.dataset.thFixed)bk.therapist.value=k.therapist;bk.minutes.value=k.minutes;}check();});
 ['therapist','date','time','minutes'].forEach(function(n){bk[n].addEventListener('change',function(){if(n==='therapist')bk.dataset.thFixed=1;check();});});
-$('#bk-rep').addEventListener('change',function(){$('#bk-repbox').hidden=!this.checked;if(this.checked&&bk.date.value){var wd=(new Date(bk.date.value+'T12:00').getDay()+6)%7;var cb=bk.querySelector('[name=days][value="'+wd+'"]');if(cb)cb.checked=true;}check();});
-window.schBook=function(o){bk.reset();delete bk.dataset.thFixed;$('#bk-repbox').hidden=true;$('#bk-check').hidden=true;$('#bk-pkg').textContent='';$('#bk-submit').disabled=false;bk.force.value='0';
+function dayTime(cb){var ti=bk.querySelector('[name=time_'+cb.value+']');ti.disabled=!cb.checked;if(cb.checked&&!ti.value)ti.value=bk.time.value;}
+bk.querySelectorAll('[name=days]').forEach(function(cb){cb.addEventListener('change',function(){dayTime(cb);});});
+$('#bk-rep').addEventListener('change',function(){$('#bk-repbox').hidden=!this.checked;if(this.checked&&bk.date.value){var wd=(new Date(bk.date.value+'T12:00').getDay()+6)%7;var cb=bk.querySelector('[name=days][value="'+wd+'"]');if(cb){cb.checked=true;dayTime(cb);}}check();});
+window.schBook=function(o){bk.reset();bk.querySelectorAll('[name^=time_]').forEach(function(i){i.disabled=true;});delete bk.dataset.thFixed;$('#bk-repbox').hidden=true;$('#bk-check').hidden=true;$('#bk-pkg').textContent='';$('#bk-submit').disabled=false;bk.force.value='0';
   bk.date.value=o.date||'{{ d|date:"Y-m-d" }}';if(o.time)bk.time.value=o.time;if(o.therapist){bk.therapist.value=o.therapist;bk.dataset.thFixed=1;}
   $('#bkdlg').showModal();bk.child.focus();};
 })();</script>

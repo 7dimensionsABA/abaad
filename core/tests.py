@@ -3116,3 +3116,30 @@ class ScheduleTests(Base):
         self.login("sup")
         self.assertEqual(self.client.get("/schedule/").status_code, 402)
         self.assertNotContains(self.client.get("/children/"), "/schedule/")
+
+
+class ScheduleDayTimesTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        today = timezone.localdate()
+        self.sun = today + timedelta(days=(6 - today.weekday()) % 7 + 7)
+
+    def test_repeat_with_time_per_day(self):
+        from .models import Appointment, SessionPackage
+        SessionPackage.objects.create(child=self.kid, size=4, start_date=self.sun, therapist=self.th)
+        self.login("sup")
+        self.client.post("/schedule/book/", {"child": self.kid.pk, "therapist": self.th.pk, "date": f"{self.sun:%Y-%m-%d}",
+                                             "time": "16:00", "repeat": "1", "days": ["6", "1"], "time_6": "16:00", "time_1": "10:00"})
+        got = {(a.date.weekday(), str(a.time)[:5]) for a in Appointment.objects.filter(child=self.kid)}
+        self.assertEqual(got, {(6, "16:00"), (1, "10:00")})
+        self.assertEqual(Appointment.objects.filter(child=self.kid).count(), 4)
+
+    def test_package_form_time_per_day(self):
+        from .models import Appointment
+        self.login("sup")
+        self.client.post(f"/children/{self.kid.pk}/packages/new/", {"size": "4", "start": f"{self.sun:%Y-%m-%d}", "days": ["6", "1"],
+                                                                    "time": "16:00", "time_1": "10:00"})
+        got = {(a.date.weekday(), str(a.time)[:5]) for a in Appointment.objects.filter(child=self.kid)}
+        self.assertEqual(got, {(6, "16:00"), (1, "10:00")})

@@ -31,6 +31,7 @@ def balance(pkg, appts=None):
 
 def generate(pkg, weekdays, at_time=None, start=None, therapist=None, limit=None, report=None, minutes=None):
     """يولّد مواعيد على الأيام المختارة حتى يكتمل رصيد الباقة (أو limit).
+    at_time: وقت واحد لكل الأيام، أو قاموس {اليوم: الوقت} لوقت مختلف لكل يوم.
     يتجاوز أياماً فيها موعد للطفل، أو عطلة/إجازة، أو يكون الأخصائي مشغولاً في الوقت نفسه.
     الأيام المتجاوزة تُضاف إلى report["skipped"] إن مُرّر report."""
     from . import scheduling as SC
@@ -45,13 +46,14 @@ def generate(pkg, weekdays, at_time=None, start=None, therapist=None, limit=None
     out, guard = [], 0
     while len(out) < need and guard < 400:
         if d.weekday() in weekdays and d not in taken and (not pkg.expires_on or d <= pkg.expires_on):
-            issues = [i for i in SC.check(pkg.child.center, th, pkg.child, d, at_time, dur) if i["hard"]]
+            t = at_time.get(d.weekday()) if isinstance(at_time, dict) else at_time
+            issues = [i for i in SC.check(pkg.child.center, th, pkg.child, d, t, dur) if i["hard"]]
             if issues:
                 if report is not None:
                     report.setdefault("skipped", []).append((d, issues[0]["text"]))
             else:
                 out.append(Appointment(package=pkg, child=pkg.child, therapist=th, date=d,
-                                       time=at_time, original_date=d, minutes=minutes))
+                                       time=t, original_date=d, minutes=minutes))
         d += timedelta(days=1)
         guard += 1
     Appointment.objects.bulk_create(out)

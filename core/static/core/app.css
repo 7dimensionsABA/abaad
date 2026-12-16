@@ -400,3 +400,6 @@ p.has-err .err{color:#b91c1c;font-weight:600;display:block}
 .hrsgrid input{width:100%;min-width:92px;font-size:13px}.hrsgrid td,.hrsgrid th{padding:6px}
 .hrsgrid tr.follow input{opacity:.45}
 @media(max-width:700px){.calhead{align-items:stretch}.calnav .seg{order:-1}}
+.repdays{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:6px 10px;margin:-6px 0 4px}
+.repday{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:4px 8px}
+.repday label.chk{margin:0;min-width:64px}.repday input[type=time]{width:auto;flex:1;min-width:110px;padding:4px 6px;font-size:13px}.repday input[type=time]:disabled{opacity:.35}

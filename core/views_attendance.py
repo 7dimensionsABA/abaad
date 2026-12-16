@@ -29,6 +29,14 @@ def _time(v):
         return None
 
 
+def _times(request):
+    """وقت لكل يوم من time_<اليوم>، وإلا الوقت الافتراضي."""
+    t = _time(request.POST.get("time"))
+    days = [int(x) for x in request.POST.getlist("days") if str(x).isdigit()]
+    out = {d: _time(request.POST.get(f"time_{d}")) or t for d in days}
+    return out if len(set(out.values())) > 1 else t
+
+
 def _staff(request, pk):
     u = User.objects.filter(pk=pk or 0, center=request.center, is_active=True,
                             role__in=["therapist", "supervisor", "center_admin"]).first()
@@ -87,7 +95,7 @@ def package_create(request, pk):
                                       therapist=_staff(request, request.POST.get("therapist")),
                                       note=(request.POST.get("note") or "")[:300], created_by=request.user)
     rep = {}
-    n = len(A.generate(p, request.POST.getlist("days"), _time(request.POST.get("time")), report=rep))
+    n = len(A.generate(p, request.POST.getlist("days"), _times(request), report=rep))
     _skipped_msg(request, rep)
     audit(request, "package_create", child, f"{size} جلسة")
     messages.success(request, f"أُضيفت باقة {size} جلسة" + (f" وجُدول {n} موعداً." if n else ". أضف المواعيد بالتنسيق مع الأسرة."))
@@ -105,7 +113,7 @@ def package_action(request, pid):
     act = request.POST.get("action")
     if act == "generate":
         rep = {}
-        n = len(A.generate(p, request.POST.getlist("days"), _time(request.POST.get("time")),
+        n = len(A.generate(p, request.POST.getlist("days"), _times(request),
                            _date(request.POST.get("start")) or timezone.localdate(), _staff(request, request.POST.get("therapist")),
                            report=rep))
         _skipped_msg(request, rep)
