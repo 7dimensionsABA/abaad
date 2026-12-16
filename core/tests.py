@@ -2878,3 +2878,92 @@ class BipLibraryAndReplacementTests(Base):
         self.assertContains(r, "مقترحة حسب الوظيفة")
         self.assertContains(r, "الزخم السلوكي")
         self.assertContains(r, "السلوك البديل الذي يُقاس")
+
+
+class BipPhase3Tests(Base):
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.localdate()
+        self.p = BehaviorPlan.objects.create(child=self.kid, behavior="ضرب", measure="freq", intervention_start=self.today - timedelta(days=4),
+                                             antecedent_strategies="- تقسيم المهمة: قسّمها\n- تقديم الخيارات: دعه يختار",
+                                             consequence_strategies="- استراحة عند الطلب المناسب فقط: ...")
+        now = timezone.now()
+        for i, v in enumerate([6, 6, 5]):
+            BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", value=v, phase="baseline", severity=4,
+                                          injury=(i == 0), recorded_at=now - timedelta(days=8 - i))
+        for i, v in enumerate([5, 6, 6, 5]):
+            BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", value=v, phase="intervention", severity=2,
+                                          recorded_at=now - timedelta(days=3 - i))
+
+    def test_events_on_chart(self):
+        from core.models import PlanEvent
+        PlanEvent.objects.create(plan=self.p, date=self.today - timedelta(days=1), kind="phase", label="المحافظة")
+        ch = S.plan_chart(self.p)
+        self.assertEqual(ch["events"][0]["label"], "المحافظة")
+        self.assertEqual(ch["labels"][ch["events"][0]["i"]], str(self.today - timedelta(days=1)))
+
+    def test_event_add_view(self):
+        self.login("sup")
+        r = self.client.post(f"/children/{self.kid.pk}/bip/{self.p.pk}/events/", {"date": str(self.today), "kind": "event", "label": "مرض"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.p.events.get().label, "مرض")
+
+    def test_fidelity_items_and_low_fidelity_alert(self):
+        from core import bip_tools as T
+        items = T.fidelity_items(self.p)
+        self.assertEqual(items, ["تقسيم المهمة", "تقديم الخيارات", "استراحة عند الطلب المناسب فقط"])
+        self.login("th")
+        r = self.client.post(f"/children/{self.kid.pk}/bip/{self.p.pk}/fidelity/", {"i0": "1", "i1": "0", "i2": "0"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.p.fidelity_checks.get().pct, 33)
+        ch = S.plan_chart(self.p)
+        self.assertEqual(ch["eval"]["alerts"][0][1], "الالتزام بتطبيق الخطة منخفض")
+        self.assertEqual(ch["eval"]["fidelity"], 33)
+
+    def test_questionnaire_and_hypothesis(self):
+        from core import bip_tools as T
+        self.login("sup")
+        ans = {qid: ("3" if fn == "esc" else "0") for qid, fn, _ in T.QUESTIONS}
+        r = self.client.post(f"/children/{self.kid.pk}/bip/{self.p.pk}/questionnaire/", dict(ans, respondent="الأم"))
+        self.assertEqual(r.status_code, 302)
+        q = self.p.questionnaires.get()
+        self.assertEqual(q.scores["esc"], 12)
+        for _ in range(5):
+            BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="abc", phase="baseline",
+                                          antecedent=list(S.ANTECEDENTS)[0], consequence=list(S.CONSEQUENCES)[2])
+        h = T.function_hypothesis(self.p)
+        self.assertEqual(h["top"][0], "esc")
+        self.assertEqual(h["conf"], "high")
+
+    def test_hypothesis_low_when_sources_disagree(self):
+        from core import bip_tools as T
+        from core.models import FunctionQuestionnaire
+        BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="abc", phase="baseline",
+                                      antecedent=list(S.ANTECEDENTS)[0], consequence=list(S.CONSEQUENCES)[2])
+        ans = {qid: (3 if fn == "att" else 0) for qid, fn, _ in T.QUESTIONS}
+        FunctionQuestionnaire.objects.create(plan=self.p, respondent="x", answers=ans, scores=T.score_questionnaire(ans))
+        self.assertEqual(T.function_hypothesis(self.p)["conf"], "low")
+
+    def test_scatter_and_severity(self):
+        from core import bip_tools as T
+        sc = T.scatterplot(self.p)
+        self.assertTrue(sc["rows"])
+        sev = S.plan_chart(self.p)["eval"]["severity"]
+        self.assertEqual((sev["before"], sev["after"], sev["inj_before"]), (4, 2, 1))
+
+    def test_record_severity_via_api(self):
+        self.login("th")
+        r = self.client.post(f"/api/children/{self.kid.pk}/behavior/", json.dumps({"behavior": "ضرب", "measure": "freq", "value": 1,
+                                                                                  "severity": 5, "injury": True}),
+                             content_type="application/json")
+        rec = BehaviorRecord.objects.get(pk=r.json()["id"])
+        self.assertEqual((rec.severity, rec.injury), (5, True))
+
+    def test_plan_page_renders_new_sections(self):
+        self.login("sup")
+        r = self.client.get(f"/children/{self.kid.pk}/bip/{self.p.pk}/")
+        self.assertContains(r, "المراحل والأحداث على الرسم البياني")
+        self.assertContains(r, "التحقق من تطبيق الخطة")
+        self.assertContains(r, "متى يحدث السلوك")
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/bip/{self.p.pk}/questionnaire/").status_code, 200)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/bip/{self.p.pk}/fidelity/").status_code, 200)
