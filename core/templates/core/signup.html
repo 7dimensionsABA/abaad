@@ -11,7 +11,7 @@
 </div>{% endif %}
 <form method="post" novalidate>{% csrf_token %}{% if referrer %}<input type="hidden" name="ref" value="{{ referrer.referral_code }}">{% endif %}
 {% for f in form %}{% if f.name == "company" %}<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap" aria-hidden="true">{{ f }}</div>
-{% elif f.name == "agree" %}<p{% if f.errors %} class="has-err"{% endif %}><label style="display:flex;gap:8px;align-items:center">{{ f }} <span>أوافق على {% if terms_url %}<a href="{{ terms_url }}" target="_blank" rel="noopener">الشروط وسياسة الخصوصية</a>{% else %}الشروط وسياسة الخصوصية{% endif %}</span></label>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>
+{% elif f.name == "agree" %}<p{% if f.errors %} class="has-err"{% endif %}><label style="display:flex;gap:8px;align-items:center">{{ f }} <span>أوافق على {% if terms_url %}<a href="{{ terms_url }}" target="_blank" rel="noopener">شروط الاستخدام</a>{% else %}شروط الاستخدام{% endif %} و{% if privacy_url %}<a href="{{ privacy_url }}" target="_blank" rel="noopener">سياسة الخصوصية</a>{% else %}سياسة الخصوصية{% endif %}</span></label>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>
 {% else %}<p{% if f.errors %} class="has-err"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<span class="help">{{ f.help_text }}</span>{% endif %}{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>{% endif %}{% endfor %}
 <button class="btn pri" style="width:100%;justify-content:center">إنشاء الحساب</button>
 </form>

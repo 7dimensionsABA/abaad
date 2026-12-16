@@ -344,7 +344,7 @@ class SignupForm(forms.Form):
     phone = forms.CharField(label="رقم الجوال", max_length=30)
     password = forms.CharField(label="كلمة المرور", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
                                help_text="10 أحرف على الأقل.")
-    agree = forms.BooleanField(label="أوافق على الشروط وسياسة الخصوصية", error_messages={"required": "يلزم الموافقة على الشروط وسياسة الخصوصية."})
+    agree = forms.BooleanField(label="أوافق على شروط الاستخدام وسياسة الخصوصية", error_messages={"required": "يلزم الموافقة على شروط الاستخدام وسياسة الخصوصية."})
     company = forms.CharField(required=False, widget=forms.TextInput(attrs={"tabindex": "-1", "autocomplete": "off"}))  # فخ للبرامج الآلية
 
     def clean_email(self):

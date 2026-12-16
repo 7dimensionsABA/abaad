@@ -168,7 +168,9 @@ AI_MODEL = os.environ.get("AI_MODEL", "claude-sonnet-5-5").strip()
 # رابط التطبيق: يظهر في صفحة الدخول ورسائل البريد
 APP_URL = os.environ.get("APP_URL", "https://app.abadc.com.sa").strip().rstrip("/")
 PLATFORM_NOTIFY_EMAIL = os.environ.get("PLATFORM_NOTIFY_EMAIL", "info@abadc.com.sa")
-TERMS_URL = os.environ.get("TERMS_URL", "")
+# روابط شروط الاستخدام وسياسة الخصوصية: تظهر عند خانة الموافقة في صفحة التسجيل
+TERMS_URL = os.environ.get("TERMS_URL", "https://www.abadc.com.sa/abaad-terms/").strip()
+PRIVACY_URL = os.environ.get("PRIVACY_URL", "https://www.abadc.com.sa/privacy-policy/").strip()
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "").strip() or EMAIL_HOST_USER or "no-reply@abadc.com.sa"
 if BREVO_API_KEY and "test" not in sys.argv:
     EMAIL_BACKEND = "core.mail_backends.BrevoBackend"
