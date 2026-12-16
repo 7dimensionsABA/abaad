@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}{% block title %}نتائج تقييم أبعاد{% endblock %}
+{% block content %}
+<div class="row sb"><h1>نتائج تقييم أبعاد</h1><div class="row"><a class="btn" href="?csv=1{% if role %}&role={{ role }}{% endif %}">تنزيل Excel (CSV)</a><a class="btn" href="{% url 'platform_home' %}">رجوع</a></div></div>
+<div class="grid g4">
+  <div class="card kpi"><div class="mut">التقييمات المرسلة</div><b>{{ counts.submitted }}</b></div>
+  <div class="card kpi"><div class="mut">صافي نقاط التوصية (NPS)</div><b>{% if s.nps is not None %}{{ s.nps }}{% else %}—{% endif %}</b><div class="mut" style="font-size:12px">من {{ s.nps_n }} إجابة · من −100 إلى +100</div></div>
+  <div class="card kpi"><div class="mut">أجّلوه</div><b>{{ counts.snoozed }}</b></div>
+  <div class="card kpi"><div class="mut">أغلقوه</div><b>{{ counts.dismissed }}</b></div>
+</div>
+<div class="card"><form class="row" method="get"><label>الدور</label><select name="role" onchange="this.form.submit()"><option value="">الكل</option>
+<option value="center_admin" {% if role == 'center_admin' %}selected{% endif %}>مدير المركز</option><option value="supervisor" {% if role == 'supervisor' %}selected{% endif %}>مشرف</option><option value="therapist" {% if role == 'therapist' %}selected{% endif %}>أخصائي</option><option value="parent" {% if role == 'parent' %}selected{% endif %}>ولي أمر</option></select><span class="mut">{{ n }} تقييم</span></form></div>
+<div class="card"><h2>متوسط التقييم (من 5)</h2>
+{% if s.rows %}<table><tr><th>المحور</th><th>السؤال</th><th>عدد</th><th>المتوسط</th><th style="width:30%"></th></tr>
+{% for r in s.rows %}<tr><td class="mut">{{ r.sec }}</td><td>{{ r.label }}</td><td>{{ r.n }}</td><td><b>{{ r.avg }}</b></td><td><div class="svprog"><span style="width:{{ r.pct }}%;{% if r.avg < 3 %}background:#dc2626{% elif r.avg < 4 %}background:#d97706{% endif %}"></span></div></td></tr>{% endfor %}</table>
+{% else %}<p class="mut">لا توجد تقييمات بعد.</p>{% endif %}</div>
+{% for c in s.choices %}<div class="card"><h2>{{ c.label }}</h2>{% for o, k in c.counts %}<span class="tag">{{ o }}: {{ k }}</span> {% endfor %}</div>{% endfor %}
+<div class="grid g2">
+<div class="card"><h2>أكثر ما أعجبهم</h2>{% for t in s.texts.liked %}<p>«{{ t.text }}» <span class="mut">— {{ t.center|default:"" }} · {{ t.date|date:"Y-m-d" }}</span></p>{% empty %}<p class="mut">—</p>{% endfor %}</div>
+<div class="card"><h2>ما ينقصه أو يتمنون إضافته</h2>{% for t in s.texts.missing %}<p>«{{ t.text }}» <span class="mut">— {{ t.center|default:"" }} · {{ t.date|date:"Y-m-d" }}</span></p>{% empty %}<p class="mut">—</p>{% endfor %}</div>
+</div>
+{% endblock %}

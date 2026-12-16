@@ -59,3 +59,63 @@ class BranchAdmin(admin.ModelAdmin):
 
 for model in [m.Goal, m.TrialRecord, m.BehaviorRecord, m.BehaviorPlan, m.MonthlyReport, m.Session, m.IEP, m.IOARecord, m.FamilyGoal, m.FamilyPractice, m.FamilyEngagement, m.GoalProbe, m.CompetencyAssessment, m.Notification, m.CompetencyFramework]:
     admin.site.register(model)
+
+
+@admin.register(m.SurveyResponse)
+class SurveyAdmin(admin.ModelAdmin):
+    """مرجع تقييمات المستخدمين: للعرض فقط، مع تصدير CSV."""
+    list_display = ["user", "center", "role_label", "status", "nps", "avg_rating", "submitted_at"]
+    list_filter = ["status", "role", "center", ("submitted_at", admin.DateFieldListFilter)]
+    search_fields = ["user__username", "user__display_name", "center__name"]
+    date_hierarchy = "created_at"
+    readonly_fields = ["user", "center", "role", "status", "nps", "snoozes", "snooze_until", "created_at",
+                       "submitted_at", "answers_table"]
+    exclude = ["answers"]
+    actions = ["export_csv"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="الدور")
+    def role_label(self, obj):
+        return dict(m.User.ROLES).get(obj.role, obj.role)
+
+    @admin.display(description="متوسط التقييم (من 5)")
+    def avg_rating(self, obj):
+        from . import survey
+        keys = survey.all_keys()
+        vals = [v for k, v in (obj.answers or {}).items() if k in keys and keys[k][1] == "rate" and isinstance(v, int)]
+        return round(sum(vals) / len(vals), 2) if vals else "—"
+
+    @admin.display(description="الإجابات")
+    def answers_table(self, obj):
+        from django.utils.html import format_html, format_html_join
+        from . import survey
+        titles = {s[0]: s[1] for s in survey.SECTIONS}
+        keys = survey.all_keys()
+        rows = [(titles.get(keys[k][2], ""), keys[k][0], f"{v} / 5" if keys[k][1] == "rate" else v)
+                for k, v in (obj.answers or {}).items() if k in keys]
+        if not rows:
+            return "—"
+        return format_html('<table style="min-width:520px"><tr><th>المحور</th><th>السؤال</th><th>الإجابة</th></tr>{}</table>',
+                           format_html_join("", "<tr><td>{}</td><td>{}</td><td><b>{}</b></td></tr>", rows))
+
+    @admin.action(description="تصدير المحدد إلى CSV")
+    def export_csv(self, request, queryset):
+        import csv
+        from django.http import HttpResponse
+        from . import survey
+        keys = survey.all_keys()
+        resp = HttpResponse(content_type="text/csv; charset=utf-8")
+        resp["Content-Disposition"] = 'attachment; filename="abaad-survey.csv"'
+        resp.write("﻿")
+        w = csv.writer(resp)
+        w.writerow(["المستخدم", "المركز", "الدور", "الحالة", "تاريخ الإرسال", "التوصية (0-10)"] + [v[0] for v in keys.values()])
+        for r in queryset.select_related("user", "center"):
+            w.writerow([r.user.username, r.center.name if r.center_id else "", self.role_label(r), r.get_status_display(),
+                        r.submitted_at.strftime("%Y-%m-%d") if r.submitted_at else "", "" if r.nps is None else r.nps]
+                       + [(r.answers or {}).get(k, "") for k in keys])
+        return resp
