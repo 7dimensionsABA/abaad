@@ -29,6 +29,7 @@ def render_html(subject, text, button=None, center=None):
     return render_to_string("core/email/message.html", {
         "subject": subject, "greeting": greeting.rstrip("،,"), "paragraphs": paragraphs, "link": link,
         "button": button or ("فتح الرابط" if rtl else "Open link"), "center": center,
+        "app_url": settings.APP_URL, "app_host": settings.APP_URL.split("://")[-1],
         "dir": "rtl" if rtl else "ltr", "align": "right" if rtl else "left", "lang": "ar" if rtl else "en",
     })
 
