@@ -17,9 +17,18 @@
 {% if plan %}<a class="btn" href="{% url 'child' child.pk %}?tab=behavior&b={{ plan.behavior|urlencode }}&m={{ plan.measure }}">تسجيل بيانات جديدة لهذا السلوك</a>{% endif %}</div>
 <p><label>{{ form.baseline_summary.label }}</label>{{ form.baseline_summary }}</p>
 
-<div class="sec">3. التقييم الوظيفي</div>
+<div class="sec" id="fba">3. التقييم الوظيفي</div>
+{% if plan %}<div class="hyp">
+{% if hyp %}<div class="readiness {% if hyp.conf == 'high' %}ready{% elif hyp.conf == 'medium' %}need{% else %}warn{% endif %}"><b>{{ hyp.label }}: {% for f in hyp.top %}{% if not forloop.first %} ثم {% endif %}{% for k, l in form.fn.field.choices %}{% if k == f %}{{ l }}{% endif %}{% endfor %}{% endfor %}</b><span>{{ hyp.why }}.</span></div>
+{% else %}<p class="mut">لا توجد بعد بيانات لفرضية الوظيفة: سجّل ABC «قبل التدخل» في تبويب السلوك، أو املأ الاستبيان الوظيفي.</p>{% endif %}
+{% if can.bip_edit %}<p class="noprint" style="margin-top:8px"><a class="btn sm" href="{% url 'bip_questionnaire' child.pk plan.pk %}">+ استبيان وظيفي</a>{% for q in questionnaires %} <span class="tag">{{ q.respondent }} · {{ q.created_at|date:"Y-m-d" }}</span>{% endfor %}</p>{% endif %}
+{% if scatter %}<details class="noprint" style="margin-top:8px"><summary style="cursor:pointer;color:var(--p);font-weight:600">متى يحدث السلوك؟ (الأكثر: {{ scatter.peak }})</summary>
+<div style="overflow-x:auto"><table class="t scatter"><tr><th></th>{% for b in scatter.bands %}<th>{{ b }}</th>{% endfor %}</tr>
+{% for r in scatter.rows %}<tr><th>{{ r.day }}</th>{% for c in r.cells %}<td class="l{{ c.lvl }}">{{ c.v }}</td>{% endfor %}</tr>{% endfor %}</table></div>
+<p class="help">عدد مرات السلوك حسب يوم الأسبوع وفترة اليوم، من كل تسجيلاته. الخانات الأغمق تحتاج تدخلات وقائية أكثر.</p></details>{% endif %}
+</div>{% endif %}
 <p><label>{{ form.fn.label }}</label><ul class="inl">{% for c in form.fn %}<li>{{ c.tag }} <label for="{{ c.id_for_label }}" style="display:inline;font-weight:500">{{ c.choice_label }}</label></li>{% endfor %}</ul></p>
-{% if not locked %}<p><button class="btn sm" name="action" value="suggest_fba">اقتراح الوظيفة من سجلات ABC</button></p>{% endif %}
+{% if not locked %}<p><button class="btn sm" name="action" value="suggest_fba">اقتراح الوظيفة من ABC والاستبيان</button></p>{% endif %}
 <p><label>{{ form.fba_summary.label }}</label>{{ form.fba_summary }}</p>
 
 <div class="sec">4. الهدف</div>
@@ -69,6 +78,12 @@
 <div class="kpi"><b>{{ ev.trend.1|default:"-" }}</b><span>الاتجاه بعد التدخل</span></div>
 <div class="kpi"><b dir="ltr">{% if ev.immediacy is not None %}{% if ev.immediacy > 0 %}+{% endif %}{{ ev.immediacy }}%{% else %}-{% endif %}</b><span>سرعة الأثر (أول 3 نقاط)</span></div>
 <div class="kpi"><b>{% if ev.pnd is not None %}{{ ev.pnd }}%{% else %}-{% endif %}</b><span>نقاط أفضل من كل خط الأساس</span></div></div>
+{% if ev.fidelity is not None or ev.severity %}<div class="grid g4" style="margin:10px 0">
+{% if ev.fidelity is not None %}<div class="kpi"><b>{{ ev.fidelity|floatformat:0 }}%</b><span>الالتزام بتطبيق الخطة (آخر 5 تحققات)</span></div>{% endif %}
+{% if ev.severity.before is not None %}<div class="kpi"><b>{{ ev.severity.before|floatformat:1 }}</b><span>متوسط الشدة قبل التدخل (من 5)</span></div>{% endif %}
+{% if ev.severity.after is not None %}<div class="kpi"><b>{{ ev.severity.after|floatformat:1 }}</b><span>متوسط الشدة بعد التدخل (من 5)</span></div>{% endif %}
+{% if ev.severity.inj_before or ev.severity.inj_after %}<div class="kpi"><b>{{ ev.severity.inj_before }} ← {{ ev.severity.inj_after }}</b><span>الإصابات قبل ← بعد التدخل</span></div>{% endif %}
+</div>{% endif %}
 {% if ev.replacement %}<div class="alertbox {% if ev.replacement.good %}ok{% else %}info{% endif %}"><b>السلوك البديل:</b> {{ ev.replacement.sentence }}.</div>{% endif %}
 {% for a in ev.alerts %}<div class="alertbox {{ a.0 }}"><b>{{ a.1 }}</b> {{ a.2 }}</div>{% endfor %}
 {% if ev.sentence %}<p class="help" style="margin-top:10px"><b>للتقرير:</b> {{ ev.sentence }}</p>{% endif %}
@@ -93,6 +108,30 @@
 {% if can.bip_edit and can_approve or can.bip_edit and plan.status == 'draft' %}<button class="btn danger" name="action" value="delete" formnovalidate onclick="return confirm('حذف هذه الخطة؟')">حذف الخطة</button>{% endif %}{% endif %}
 </div>
 </form>
+{% if plan %}
+<div class="card" id="events"><h2>المراحل والأحداث على الرسم البياني</h2>
+<p class="help">سجّل كل تغيير في الخطة (تعديل التدخل، تخفيف التعزيز، المحافظة، التعميم) وكل حدث قد يؤثر في السلوك (دواء، مرض، إجازة). تظهر خطوطاً على الرسم البياني فتفسر التغيرات في البيانات.</p>
+{% if events %}<table class="t"><tr><th>التاريخ</th><th>النوع</th><th>العنوان</th><th>تفاصيل</th><th></th></tr>
+{% for e in events %}<tr><td>{{ e.date }}</td><td>{% if e.kind == 'phase' %}<span class="tag ok">تغيير مرحلة</span>{% else %}<span class="tag">حدث</span>{% endif %}</td><td><b>{{ e.label }}</b></td><td class="mut">{{ e.notes }}</td>
+<td>{% if can.bip_edit %}<form method="post" action="{% url 'bip_event_delete' child.pk plan.pk e.pk %}" onsubmit="return confirm('حذف؟')">{% csrf_token %}<button class="btn sm danger">✕</button></form>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
+{% if can.bip_edit %}<form method="post" action="{% url 'bip_event_add' child.pk plan.pk %}" class="grid g4" style="align-items:end;margin-top:10px">{% csrf_token %}
+<p><label>التاريخ</label><input type="date" name="date" value="{% now 'Y-m-d' %}" required></p>
+<p><label>النوع</label><select name="kind" id="ev-kind">{% for k, l in event_kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>العنوان</label><input name="label" list="ev-labels" required maxlength="120" placeholder="مثال: المحافظة"></p>
+<p><button class="btn pri">إضافة</button></p>
+<datalist id="ev-labels">{% for l in phase_labels %}<option value="{{ l }}">{% endfor %}{% for l in event_labels %}<option value="{{ l }}">{% endfor %}</datalist>
+<p style="grid-column:1/-1"><label>تفاصيل (اختياري)</label><input name="notes" maxlength="300"></p></form>{% endif %}
+</div>
+
+<div class="card" id="fidelity"><div class="row sb"><h2>التحقق من تطبيق الخطة</h2>{% if can.sessions_record and fid_items %}<a class="btn sm pri" href="{% url 'bip_fidelity' child.pk plan.pk %}">+ تحقق جديد</a>{% endif %}</div>
+<p class="help">قائمة تحقق من إجراءات الخطة نفسها، يعبئها المشرف أثناء الملاحظة أو الأخصائي بعد الجلسة. إذا لم يتحسن السلوك، تبيّن هل الخطة غير مناسبة أم أنها لم تُطبَّق كما ينبغي. المقبول {{ 80 }}% فأكثر.</p>
+{% if not fid_items %}<p class="mut">أضف استراتيجيات التدخل في القسم 5 واحفظ الخطة، فتصبح بنوداً للتحقق.</p>{% endif %}
+{% if fid.checks %}<table class="t"><tr><th>التاريخ</th><th>المُطبِّق</th><th>نسبة التطبيق</th><th>لم يُطبَّق</th><th></th></tr>
+{% for c in fid.checks %}<tr><td>{{ c.date }}</td><td>{{ c.observed.name|default:"—" }}</td><td><b class="{% if c.pct >= 80 %}okc{% else %}badc{% endif %}">{{ c.pct|floatformat:0 }}%</b></td>
+<td class="mut">{{ c.missed|join:"، " }}</td>
+<td>{% if can.bip_edit or c.created_by_id == user.id %}<form method="post" action="{% url 'bip_fidelity_delete' child.pk plan.pk c.pk %}" onsubmit="return confirm('حذف؟')">{% csrf_token %}<button class="btn sm danger">✕</button></form>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
+</div>
+{% endif %}
 {% endblock %}
 {% block js %}<script>
 document.querySelectorAll('.chip[data-to]').forEach(function(c){c.onclick=function(){var t=document.getElementById(c.dataset.to);var s=c.dataset.text||c.textContent.replace(/^\+\s*/,'');t.value=(t.value?t.value.replace(/\s+$/,'')+'\n':'')+'- '+s;if(c.dataset.text)c.textContent='✓ أُضيف';c.disabled=true;c.style.opacity=.5;};});

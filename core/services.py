@@ -345,6 +345,20 @@ def plan_chart(plan):
         "base_mean": bm, "int_mean": im, "change": change, "unit": unit, "rate": rate,
     }
     ch["eval"] = evaluate_plan(plan, base, inter, [a for a, (_, ph, v) in zip(aim, points) if ph == 1 and v is not None], ch)
+    # تغييرات المراحل والأحداث: خط عمودي عند أول يوم مسجّل في تاريخها أو بعده
+    ch["events"] = []
+    for e in plan.events.all():
+        i = next((k for k, d in enumerate(dates) if d >= e.date), None)
+        if i is not None and i > 0:
+            ch["events"].append({"i": i, "label": e.label, "kind": e.kind})
+    from . import bip_tools as T
+    fid = T.fidelity_summary(plan)
+    if fid["low"] and inter and (not ch["eval"]["verdict"] or ch["eval"]["verdict"][0] != "good"):
+        ch["eval"]["alerts"].insert(0, ("warn", "الالتزام بتطبيق الخطة منخفض",
+                                        f"متوسط آخر التحققات {fid['recent']:g}% (المقبول {T.FIDELITY_MIN}% فأكثر). "
+                                        "حسّن تطبيق الخطة وتدريب الفريق قبل الحكم عليها أو تغييرها."))
+    ch["eval"]["fidelity"] = fid["recent"]
+    ch["eval"]["severity"] = T.severity_summary(plan)
     if rep:
         ch["eval"]["replacement"] = evaluate_replacement(plan, rep)
         if ch["eval"]["replacement"] and ch["eval"]["sentence"]:

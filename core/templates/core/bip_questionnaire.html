@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}{% load abaad %}{% block title %}الاستبيان الوظيفي{% endblock %}
+{% block content %}
+<div class="card" style="max-width:860px"><h2>الاستبيان الوظيفي: «{{ plan.behavior }}» — {{ child.name }}</h2>
+<p class="help">يملؤه من يعرف الطفل جيداً (الأخصائي، ولي الأمر، المعلم) عن السلوك كما يحدث عادة. النتيجة تُضاف إلى سجلات ABC لترجيح وظيفة السلوك.</p>
+<form method="post">{% csrf_token %}
+<p style="max-width:360px"><label>من أجاب</label><input name="respondent" required maxlength="120" value="{{ post.respondent|default:'' }}" placeholder="مثال: الأم، الأخصائية سارة"></p>
+<table class="t"><tr><th>#</th><th>العبارة</th><th style="width:330px"></th></tr>
+{% for qid, fn, text in questions %}<tr><td>{{ forloop.counter }}</td><td>{{ text }}</td><td><div class="seg" role="radiogroup" aria-label="{{ text }}">
+{% for v, l in answers %}<label><input type="radio" name="{{ qid }}" value="{{ v }}" required{% if post|get:qid == v|stringformat:"s" %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</div></td></tr>{% endfor %}</table>
+<div class="row"><button class="btn pri">حفظ الاستبيان</button><a class="btn" href="{% url 'bip_edit' child.pk plan.pk %}#fba">رجوع</a></div>
+</form></div>
+{% endblock %}

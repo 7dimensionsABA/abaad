@@ -44,6 +44,10 @@
     <label style="margin-top:8px">بعد السلوك (C)</label><div class="chips" id="c-ch">{% for c in consequences %}<button type="button" class="chip">{{ c }}</button>{% endfor %}</div><input id="a-c" placeholder="أو اكتب ما حدث بعد السلوك">
     <p style="margin-top:8px"><label>الموقف/المكان</label><input id="a-s" placeholder="مثال: الحصة، وقت الأكل، الانتقال للسيارة"></p>
   </div>
+  <label style="margin-top:8px">الشدة (اختياري)</label>
+  <div class="sev" id="r-sev" role="group" aria-label="الشدة">{% for n, l in severity_levels %}<button type="button" data-v="{{ n }}" title="{{ l }}">{{ n }}</button>{% endfor %}</div>
+  <p class="help" style="margin:4px 0">1 خفيفة · 3 متوسطة · 5 شديدة جداً</p>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="r-inj" style="width:auto"> حدثت إصابة له أو لغيره</label>
   <p><label>ملاحظة</label><input id="r-note"></p>
   <div class="row"><button type="button" class="btn pri" onclick="R.save()">حفظ التسجيل</button><button type="button" class="btn" onclick="R.reset()">مسح</button></div>
 </div>{% else %}<div class="card mut">لا تملك صلاحية تسجيل السلوك.</div>{% endif %}
@@ -63,7 +67,7 @@
   <table class="t"><tr><th>التاريخ</th><th>السلوك</th><th>المرحلة</th><th>النوع</th><th>القيمة</th><th>تفاصيل</th><th>بواسطة</th><th></th></tr>
   {% for r in log %}<tr><td>{{ r.recorded_at|date:"Y-m-d H:i" }}</td><td>{{ r.behavior }}</td><td>{% if r.phase == 'intervention' %}<span class="tag ok">بعد التدخل</span>{% else %}<span class="tag">قبل التدخل</span>{% endif %}</td><td>{{ r.get_measure_display }}</td>
   <td>{% if r.measure == 'freq' %}{{ r.value|floatformat }} مرة{% if r.observation_minutes %} خلال {{ r.observation_minutes|floatformat }} د{% endif %}{% elif r.measure == 'dur' %}{{ r.value|floatformat:1 }} دقيقة{% elif r.measure == 'lat' %}{{ r.value|floatformat:1 }} ث متوسط{% if r.intervals_total %} ({{ r.intervals_total }} محاولة){% endif %}{% elif r.measure == 'int' or r.measure == 'wint' or r.measure == 'mts' %}{{ r.value|floatformat }}% ({{ r.intervals_yes }}/{{ r.intervals_total }}){% else %}حادثة{% endif %}</td>
-  <td class="mut">{% if r.antecedent %}A: {{ r.antecedent }}<br>{% endif %}{% if r.consequence %}C: {{ r.consequence }}<br>{% endif %}{{ r.setting }} {{ r.notes }}</td>
+  <td class="mut">{% if r.severity %}<span class="tag">الشدة {{ r.severity }}/5</span> {% endif %}{% if r.injury %}<span class="tag warn">إصابة</span> {% endif %}{% if r.antecedent %}A: {{ r.antecedent }}<br>{% endif %}{% if r.consequence %}C: {{ r.consequence }}<br>{% endif %}{{ r.setting }} {{ r.notes }}</td>
   <td>{{ r.recorded_by.name }}</td>
   <td>{% if can.records_delete_any or r.recorded_by_id == user.id %}<form method="post" action="{% url 'behavior_delete' r.pk %}" onsubmit="return confirm('حذف هذا التسجيل؟')">{% csrf_token %}<button class="btn sm danger">✕</button></form>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="8" class="mut">لا توجد تسجيلات.</td></tr>{% endfor %}</table>
@@ -72,6 +76,7 @@
 {{ phase_map|json_script:"phase-map" }}
 {% if can.sessions_record %}<script>
 var PHM=JSON.parse(document.getElementById('phase-map').textContent||'{}');
+document.querySelectorAll('#r-sev button').forEach(function(b){b.onclick=function(){var on=b.classList.contains('on');document.querySelectorAll('#r-sev button').forEach(function(x){x.classList.remove('on')});if(!on)b.classList.add('on');};});
 var R=(function(){
   var ph='{{ sel_phase|escapejs }}'||'baseline';
   var m='{{ preset_measure|escapejs }}',t0=Date.now(),f=0,dOn=null,dSum=0,dN=0,I=[],cur=-1,iT=null,lOn=null,L=[];
@@ -101,11 +106,12 @@ var R=(function(){
     d:function(){var b=document.getElementById('d-btn');if(dOn){dSum+=(Date.now()-dOn)/1000;dOn=null;b.innerHTML='▶<span>بدأ السلوك</span>';b.className='b-yes';}else{dOn=Date.now();dN++;document.getElementById('d-n').textContent=dN;b.innerHTML='■<span>انتهى السلوك</span>';b.className='b-no';}},
     iStart:function(){grid();cur=0;clearInterval(iT);var s=(+document.getElementById('i-s').value||30)*1000;grid();iT=setInterval(function(){cur++;if(cur>=I.length){clearInterval(iT);cur=-1;toast('انتهت الفواصل — احفظ التسجيل');}grid();},s);},
     iMark:function(){if(cur<0){toast('شغّل المؤقت أو اضغط على الفاصل مباشرة',false);return;}I[cur]=true;grid();},
-    reset:function(){f=0;dOn=null;dSum=0;dN=0;I=[];cur=-1;lOn=null;L=[];lDraw();clearInterval(iT);t0=Date.now();document.getElementById('f-n').textContent=0;document.getElementById('d-n').textContent=0;['a-a','a-c','a-s','r-note'].forEach(function(i){document.getElementById(i).value='';});document.querySelectorAll('#rec .chip').forEach(function(x){x.classList.remove('on')});if(IM[m])grid();},
+    reset:function(){f=0;dOn=null;dSum=0;dN=0;I=[];cur=-1;lOn=null;L=[];lDraw();clearInterval(iT);t0=Date.now();document.getElementById('f-n').textContent=0;document.getElementById('d-n').textContent=0;['a-a','a-c','a-s','r-note'].forEach(function(i){document.getElementById(i).value='';});document.querySelectorAll('#rec .chip').forEach(function(x){x.classList.remove('on')});document.querySelectorAll('#r-sev button').forEach(function(x){x.classList.remove('on')});document.getElementById('r-inj').checked=false;if(IM[m])grid();},
     save:function(){
       var b=document.getElementById('r-beh').value.trim();if(!b){toast('اكتب السلوك المستهدف',false);return;}
       if(m==='abc'&&ph!=='baseline'){toast('تسجيل ABC متاح قبل التدخل فقط',false);return;}
       var d={behavior:b,measure:m,phase:ph,notes:document.getElementById('r-note').value,minutes:Math.round((Date.now()-t0)/600)/100};
+      var sv=document.querySelector('#r-sev button.on');if(sv)d.severity=+sv.dataset.v;d.injury=document.getElementById('r-inj').checked;
       if(m==='freq')d.value=f;
       if(m==='dur'){if(dOn)R.d();d.value=Math.round(dSum/6)/10;}
       if(m==='lat'){if(lOn)R.l();if(!L.length){toast('سجّل محاولة واحدة على الأقل',false);return;}d.latencies=L;}

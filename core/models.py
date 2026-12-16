@@ -493,6 +493,8 @@ class BehaviorRecord(models.Model):
     setting = models.CharField("الموقف/المكان", max_length=200, blank=True)
     notes = models.TextField("ملاحظات", blank=True)
     session = models.ForeignKey(Session, null=True, blank=True, on_delete=models.SET_NULL)
+    severity = models.PositiveSmallIntegerField("الشدة", null=True, blank=True, help_text="من 1 (خفيفة) إلى 5 (شديدة جداً)")
+    injury = models.BooleanField("حدثت إصابة", default=False)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     recorded_at = models.DateTimeField(default=timezone.now)
 
@@ -536,6 +538,50 @@ class BehaviorPlan(models.Model):
     @property
     def function_list(self):
         return [f for f in self.functions.split(",") if f]
+
+
+class PlanEvent(models.Model):
+    """تغيير مرحلة (تعديل التدخل، المحافظة، التعميم...) أو حدث مؤثر (دواء، مرض، إجازة) يظهر على رسم الخطة."""
+    KINDS = [("phase", "تغيير مرحلة"), ("event", "حدث مؤثر")]
+    plan = models.ForeignKey(BehaviorPlan, on_delete=models.CASCADE, related_name="events")
+    date = models.DateField("التاريخ")
+    kind = models.CharField("النوع", max_length=10, choices=KINDS, default="phase")
+    label = models.CharField("العنوان", max_length=120)
+    notes = models.CharField("تفاصيل", max_length=300, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date", "pk"]
+
+
+class FidelityCheck(models.Model):
+    """تحقق من تطبيق الخطة: هل طُبّق كل إجراء فيها؟"""
+    plan = models.ForeignKey(BehaviorPlan, on_delete=models.CASCADE, related_name="fidelity_checks")
+    date = models.DateField("التاريخ", default=timezone.localdate)
+    observed = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                 verbose_name="المُطبِّق")
+    items = models.JSONField(default=list, help_text="[{label, v: 1 طُبّق / 0 لم يُطبَّق / null لا ينطبق}]")
+    pct = models.FloatField(null=True, blank=True)
+    notes = models.CharField("ملاحظات", max_length=500, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-pk"]
+
+
+class FunctionQuestionnaire(models.Model):
+    """استبيان وظيفي قصير يملؤه من يعرف الطفل جيداً."""
+    plan = models.ForeignKey(BehaviorPlan, on_delete=models.CASCADE, related_name="questionnaires")
+    respondent = models.CharField("من أجاب", max_length=120)
+    answers = models.JSONField(default=dict)
+    scores = models.JSONField(default=dict)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
 
 
 class MonthlyReport(models.Model):

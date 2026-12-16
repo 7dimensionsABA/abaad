@@ -20,6 +20,7 @@ from core import views_survey as vsv
 from core import views_attendance as vatt
 from core import views_referrals as vref
 from core import views_signup as vsign
+from core import views_bip as vbip
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -87,6 +88,12 @@ urlpatterns = [
     path("children/<int:pk>/bip/new/", v.bip_edit, name="bip_new"),
     path("children/<int:pk>/bip/<int:plan_id>/", v.bip_edit, name="bip_edit"),
     path("children/<int:pk>/bip/<int:plan_id>/print/", v.bip_print, name="bip_print"),
+    path("children/<int:pk>/bip/<int:plan_id>/events/", vbip.event_add, name="bip_event_add"),
+    path("children/<int:pk>/bip/<int:plan_id>/events/<int:eid>/delete/", vbip.event_delete, name="bip_event_delete"),
+    path("children/<int:pk>/bip/<int:plan_id>/fidelity/", vbip.fidelity_new, name="bip_fidelity"),
+    path("children/<int:pk>/bip/<int:plan_id>/fidelity/<int:fid>/delete/", vbip.fidelity_delete, name="bip_fidelity_delete"),
+    path("children/<int:pk>/bip/<int:plan_id>/questionnaire/", vbip.questionnaire_new, name="bip_questionnaire"),
+    path("children/<int:pk>/bip/<int:plan_id>/questionnaire/<int:qid>/delete/", vbip.questionnaire_delete, name="bip_questionnaire_delete"),
     path("children/<int:pk>/report/", v.report_edit, name="report"),
     path("children/<int:pk>/report/print/", v.report_print, name="report_print"),
     path("children/<int:pk>/initial-report/new/", vir.initial_new, name="initial_new"),

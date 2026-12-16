@@ -21,7 +21,7 @@ from .access import active_children_count, audit, get_child, platform_required, 
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (ASSIST_LEVELS, CHAINING, DIRECTIONS, DISCIPLINES, SPEECH_LEVELS, UNITS, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
-                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite, ParentInvite, FamilyIntake, GoalProbe, ReferralLead)
+                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite, ParentInvite, FamilyIntake, PlanEvent, GoalProbe, ReferralLead)
 
 TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
@@ -633,7 +633,8 @@ def _behavior_ctx(request, child):
     return {"names": names, "sel": sel, "log": log[:200], "flt": flt, "charts": charts, "fba": fba, "targets": targets,
             "phase_map": phase_map, "sel_phase": phase_map.get(sel, "baseline"),
             "measures": MEASURES, "antecedents": list(S.ANTECEDENTS), "consequences": list(S.CONSEQUENCES),
-            "preset_measure": request.GET.get("m", "freq")}
+            "preset_measure": request.GET.get("m", "freq"),
+            "severity_levels": [(1, "خفيفة"), (2, "بسيطة"), (3, "متوسطة"), (4, "شديدة"), (5, "شديدة جداً")]}
 
 
 @require_POST
@@ -660,7 +661,8 @@ def behavior_save(request, pk):
     r = BehaviorRecord(child=child, behavior=name, measure=m, phase=phase, value=num("value"), observation_minutes=num("minutes"),
                        intervals_total=int(num("int_total")), intervals_yes=int(num("int_yes")),
                        antecedent=(d.get("antecedent") or "")[:300], consequence=(d.get("consequence") or "")[:300],
-                       setting=(d.get("setting") or "")[:200], notes=(d.get("notes") or "")[:2000], recorded_by=request.user)
+                       setting=(d.get("setting") or "")[:200], notes=(d.get("notes") or "")[:2000], recorded_by=request.user,
+                       severity=int(num("severity")) if 1 <= num("severity") <= 5 else None, injury=bool(d.get("injury")))
     if m in INTERVAL_MEASURES:
         if not r.intervals_total or r.intervals_yes > r.intervals_total:
             return JsonResponse({"ok": False, "error": "حدد الفواصل"}, status=400)
@@ -752,12 +754,18 @@ def bip_edit(request, pk, plan_id=None):
                     p.intervention_start = timezone.localdate()
                     messages.success(request, "✓ بدأ التدخل اليوم. كل تسجيلات هذا السلوك من الآن تُحسب «بعد التدخل».")
             elif act == "suggest_fba":
+                from . import bip_tools as T
                 txt, top = S.fba_text(child.behavior_records.filter(behavior=p.behavior, phase="baseline"))
-                if txt:
+                hyp = T.function_hypothesis(p) if p.pk else None
+                if hyp:
+                    p.fba_summary = ((txt + "\n") if txt else "") + hyp["text"]
+                    p.functions = ",".join(hyp["top"])
+                    messages.success(request, f"✓ اقتُرحت الوظيفة ({hyp['label']})")
+                elif txt:
                     p.fba_summary, p.functions = txt, ",".join(top)
                     messages.success(request, "✓ اقتُرحت الوظيفة من سجلات ABC")
                 else:
-                    messages.error(request, "لا توجد سجلات ABC لهذا السلوك")
+                    messages.error(request, "لا توجد سجلات ABC ولا استبيان وظيفي لهذا السلوك")
             if act == "approve" and approver:
                 p.status, p.approved_by, p.approved_at = "approved", request.user, timezone.now()
                 messages.success(request, "✓ اعتُمدت الخطة")
@@ -782,8 +790,16 @@ def bip_edit(request, pk, plan_id=None):
     fns = plan.function_list if plan else []
     from . import bip_library as LIB
     sugg = LIB.for_plan(fns)
+    from . import bip_tools as T
+    extra = {}
+    if plan:
+        extra = {"hyp": T.function_hypothesis(plan), "scatter": T.scatterplot(plan), "fid": T.fidelity_summary(plan),
+                 "events": plan.events.select_related("created_by"), "questionnaires": plan.questionnaires.all()[:10],
+                 "fid_items": T.fidelity_items(plan), "event_kinds": PlanEvent.KINDS,
+                 "phase_labels": ["تعديل التدخل", "تخفيف جدول التعزيز", "المحافظة", "التعميم", "المتابعة"],
+                 "event_labels": ["تغيير دواء", "مرض", "إجازة أو غياب", "تغيير الأخصائي", "تغيير في البيت"]}
     return render(request, "core/bip.html", {"child": child, "plan": plan, "form": form, "names": names, "locked": locked,
-                                             "chart": S.plan_chart(plan) if plan else None, "sugg": sugg, "nav": "children"})
+                                             "chart": S.plan_chart(plan) if plan else None, "sugg": sugg, "nav": "children", **extra})
 
 
 @requires(feature="behavior")

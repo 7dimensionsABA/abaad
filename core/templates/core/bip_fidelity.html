@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}{% block title %}التحقق من تطبيق الخطة{% endblock %}
+{% block content %}
+<div class="card" style="max-width:820px"><h2>التحقق من تطبيق خطة «{{ plan.behavior }}» — {{ child.name }}</h2>
+<p class="help">لكل إجراء: هل طُبّق كما في الخطة؟ اختر «لا ينطبق» إذا لم تأتِ مناسبته في الجلسة. المقبول {{ min }}% فأكثر.</p>
+<form method="post">{% csrf_token %}
+<div class="grid g2"><p><label>التاريخ</label><input type="date" name="date" value="{{ today|date:'Y-m-d' }}"></p>
+<p><label>من طبّق الخطة</label><select name="observed"><option value="">—</option>{% for u in staff %}<option value="{{ u.pk }}"{% if u.pk == user.pk %} selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></p></div>
+<table class="t"><tr><th>الإجراء</th><th style="width:290px"></th></tr>
+{% for it in items %}<tr><td>{{ it }}</td><td><div class="seg" role="radiogroup" aria-label="{{ it }}">
+<label class="k"><input type="radio" name="i{{ forloop.counter0 }}" value="1"><span>طُبّق</span></label>
+<label class="u"><input type="radio" name="i{{ forloop.counter0 }}" value="0"><span>لم يُطبَّق</span></label>
+<label class="n"><input type="radio" name="i{{ forloop.counter0 }}" value="" checked><span>لا ينطبق</span></label></div></td></tr>{% endfor %}</table>
+<p><label>ملاحظات</label><input name="notes" maxlength="500" placeholder="مثال: التعزيز تأخر، يحتاج تدريباً على التجاهل المخطط"></p>
+<div class="row"><button class="btn pri">حفظ التحقق</button><a class="btn" href="{% url 'bip_edit' child.pk plan.pk %}#fidelity">رجوع</a></div>
+</form></div>
+{% endblock %}
