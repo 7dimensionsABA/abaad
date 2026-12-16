@@ -1155,6 +1155,8 @@ def staff_edit(request, uid=None):
         form.fields.pop("approver", None)
     if not is_admin:
         form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] in ("therapist", "parent", "supervisor")]
+    # استثناءات الصلاحيات: يحددها مدير المركز فقط، في باقة فيها تخصيص الأدوار
+    ov_on = is_admin and P.has_feature(request.center, "custom_roles") and not (u and u.role == "center_admin")
     if not P.has_feature(request.center, "team"):
         form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] in ("parent",) or (u and c[0] == u.role)]
         form.fields["role"].help_text = "باقة الأخصائي المستقل: حساب أخصائي واحد، وأولياء الأمور بلا حد."
@@ -1167,7 +1169,14 @@ def staff_edit(request, uid=None):
             return redirect("staff")
         nu = form.save(commit=False)
         nu.center = request.center
+        ov_note = None
+        if ov_on:
+            ov_note = _apply_perm_overrides(request, nu)
+        elif nu.role not in P.EDITABLE_ROLES and nu.perm_overrides:
+            nu.perm_overrides = {}  # الاستثناءات للمشرف والأخصائي فقط
         nu.save()
+        if ov_note:
+            audit(request, "user_perms_save", nu.username, ov_note)
         if "children" in form.cleaned_data:  # الإسناد ضمن أطفال هذا المركز فقط
             chosen = set(form.cleaned_data["children"])
             for ch in Child.objects.filter(center=request.center, is_active=True):
@@ -1175,7 +1184,43 @@ def staff_edit(request, uid=None):
         audit(request, "staff_save", nu.username)
         messages.success(request, "تم حفظ المستخدم")
         return redirect("staff")
-    return render(request, "core/form_page.html", {"form": form, "title": "تعديل مستخدم" if u else "إضافة مستخدم", "nav": "staff", "back": "staff"})
+    ctx = {"form": form, "title": "تعديل مستخدم" if u else "إضافة مستخدم", "nav": "staff", "back": "staff"}
+    if ov_on:
+        ctx["ov_rows"] = _perm_override_rows(request.center, u, request.POST if request.method == "POST" else None)
+    elif is_admin and not (u and u.role == "center_admin"):
+        ctx["ov_locked"] = P.required_plan_for("custom_roles")
+    return render(request, "core/staff_edit.html", ctx)
+
+
+def _perm_override_rows(center, u, post=None):
+    """صفوف جدول الاستثناءات: الصلاحية، وما يعطيه الدور (للمشرف والأخصائي)، والاختيار الحالي."""
+    ov = (u.perm_overrides if u else {}) or {}
+    sup, th = P.role_perms(center, "supervisor"), P.role_perms(center, "therapist")
+    rows = []
+    for k in P.OVERRIDABLE:
+        label, group = P.PERMS[k]
+        cur = post.get(f"ov:{k}", "") if post is not None else {True: "1", False: "0"}.get(ov.get(k), "")
+        rows.append({"key": k, "label": label, "group": group, "cur": cur, "sup": k in sup, "th": k in th})
+    order = list(dict.fromkeys(g for _, g in P.PERMS.values()))
+    return sorted(rows, key=lambda r: order.index(r["group"]))  # كل مجموعة مرة واحدة
+
+
+def _apply_perm_overrides(request, nu):
+    """يقرأ اختيارات الاستثناءات من النموذج ويعيد وصف التغيير لسجل العمليات (أو None إن لم يتغير شيء)."""
+    old = dict(nu.perm_overrides or {})
+    new = {}
+    if nu.role in P.EDITABLE_ROLES:
+        for k in P.OVERRIDABLE:
+            v = request.POST.get(f"ov:{k}", "")
+            if v in ("1", "0"):
+                new[k] = v == "1"
+    nu.perm_overrides = new
+    if new == old:
+        return None
+    word = {True: "مسموح", False: "ممنوع", None: "حسب الدور"}
+    changes = [f"{P.PERMS[k][0]}: {word[old.get(k)]} ← {word[new.get(k)]}"
+               for k in P.OVERRIDABLE if old.get(k) != new.get(k)]
+    return "\n".join(changes)
 
 
 @requires("skills_manage", feature="assessment")

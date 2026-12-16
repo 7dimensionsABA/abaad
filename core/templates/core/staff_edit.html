@@ -1,0 +1,45 @@
+{% extends "core/base.html" %}{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:820px">
+  <h2>{{ title }}</h2>
+  <form method="post">{% csrf_token %}{{ form.as_p }}
+  {% if ov_rows %}
+  <div id="ov-box" style="margin:18px 0">
+    <h3 style="margin-bottom:4px">استثناءات الصلاحيات لهذا الموظف</h3>
+    <p class="help" style="margin-top:0">«حسب الدور» يتبع <a href="{% url 'permissions' %}">صلاحيات الأدوار</a>. اختر «مسموح» أو «ممنوع» لتجاوز الدور لهذا الموظف وحده. تُسجّل كل التغييرات في سجل العمليات. «رؤية كل الأطفال» و«الاعتماد» تُحدَّدان من الحقول أعلاه.</p>
+    <table class="t">
+      <tr><th>الصلاحية</th><th style="width:110px">دوره يعطيه</th><th style="width:300px">لهذا الموظف</th></tr>
+      {% for r in ov_rows %}{% ifchanged r.group %}<tr><td colspan="3" class="mut" style="font-weight:600;padding-top:12px">{{ r.group }}</td></tr>{% endifchanged %}
+      <tr data-sup="{{ r.sup|yesno:'1,0' }}" data-th="{{ r.th|yesno:'1,0' }}">
+        <td>{{ r.label }}</td>
+        <td class="ov-role mut">—</td>
+        <td><div class="seg" role="radiogroup" aria-label="{{ r.label }}">
+          <label class="n"><input type="radio" name="ov:{{ r.key }}" value=""{% if r.cur == "" %} checked{% endif %}><span>حسب الدور</span></label>
+          <label class="k"><input type="radio" name="ov:{{ r.key }}" value="1"{% if r.cur == "1" %} checked{% endif %}><span>مسموح</span></label>
+          <label class="u"><input type="radio" name="ov:{{ r.key }}" value="0"{% if r.cur == "0" %} checked{% endif %}><span>ممنوع</span></label>
+        </div></td>
+      </tr>{% endfor %}
+    </table>
+  </div>
+  <script>
+  (function () {
+    var role = document.getElementById("id_role"), box = document.getElementById("ov-box");
+    function sync() {
+      var r = role ? role.value : "therapist", on = (r === "supervisor" || r === "therapist");
+      box.style.display = on ? "" : "none";
+      box.querySelectorAll("tr[data-sup]").forEach(function (tr) {
+        var yes = tr.dataset[r === "supervisor" ? "sup" : "th"] === "1";
+        var c = tr.querySelector(".ov-role"); c.textContent = yes ? "✓ نعم" : "✗ لا"; c.style.color = yes ? "#1d7a5a" : "#8a9692";
+      });
+    }
+    if (role) role.addEventListener("change", sync);
+    sync();
+  })();
+  </script>
+  {% elif ov_locked %}
+  <p class="help" style="margin:14px 0">استثناءات الصلاحيات لكل موظف متاحة في باقة {{ ov_locked }}.</p>
+  {% endif %}
+    <div class="row"><button class="btn pri">حفظ</button>{% if back %}<a class="btn" href="{% url back %}">رجوع</a>{% endif %}</div>
+  </form>
+</div>
+{% endblock %}
