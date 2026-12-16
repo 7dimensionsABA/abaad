@@ -1,0 +1,10 @@
+{{ geo_json|json_script:"geo-data" }}
+<script>(function(){var G=JSON.parse(document.getElementById('geo-data').textContent);
+function fill(city,code,keep){var c=(G[code]||G.SA).cities,cur=keep?city.value:'';city.innerHTML='';
+ var add=function(v,t){var o=document.createElement('option');o.value=v;o.textContent=t;city.appendChild(o);};
+ add('','— اختر المدينة —');c.forEach(function(x){add(x,x)});if(cur&&cur!=='__other'&&c.indexOf(cur)<0)add(cur,cur);add('__other','مدينة أخرى…');city.value=cur||'';}
+function other(f){var city=f.querySelector('[data-city]'),o=f.querySelector('[data-city-other]');if(!city||!o)return;var p=o.closest('p')||o;p.style.display=city.value==='__other'?'':'none';}
+document.querySelectorAll('form').forEach(function(f){var sel=f.querySelector('[data-country]');var city=f.querySelector('[data-city]');
+ if(city){city.addEventListener('change',function(){other(f)});other(f);}
+ if(!sel)return;sel.addEventListener('change',function(){var code=sel.value,d=(G[code]||G.SA).dial;
+  f.querySelectorAll('[data-dial]').forEach(function(x){x.textContent='+'+d});if(city){fill(city,code,false);other(f);}});});})();</script>

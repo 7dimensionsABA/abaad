@@ -48,9 +48,10 @@ def next_seq(model, **flt):
 
 class Center(models.Model):
     name = models.CharField("اسم المركز", max_length=200)
+    country = models.CharField("الدولة", max_length=2, default="SA")
     city = models.CharField("المدينة", max_length=100, blank=True)
-    phones = models.CharField("رقم التواصل", max_length=200, blank=True)
-    phone2 = models.CharField("رقم تواصل إضافي", max_length=40, blank=True)
+    phones = models.CharField("رقم التواصل", max_length=200, blank=True, help_text="بدون مفتاح الدولة، مثل 5XXXXXXXX")
+    phone2 = models.CharField("رقم تواصل إضافي", max_length=40, blank=True, help_text="بدون مفتاح الدولة")
     website = models.URLField("الموقع الإلكتروني", max_length=200, blank=True, help_text="اختياري، مثل https://www.example.com")
     rights_text = models.CharField("حقوق المنشأة", max_length=300, blank=True)
     logo = models.TextField("الشعار", blank=True, help_text="صورة الشعار (data URL) تظهر في رأس التقارير")

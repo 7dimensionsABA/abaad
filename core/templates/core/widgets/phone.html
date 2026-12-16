@@ -1,0 +1,1 @@
+<span class="phonegrp" dir="ltr"><span class="phonecc" data-dial>+{{ widget.dial }}</span><input type="tel" name="{{ widget.name }}"{% if widget.value != None %} value="{{ widget.value|stringformat:'s' }}"{% endif %}{% include "django/forms/widgets/attrs.html" %}></span>

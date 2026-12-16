@@ -13,4 +13,5 @@
 <td><form method="post" onsubmit="return confirm('حذف الفرع؟ الأطفال والحسابات لن تُحذف.')">{% csrf_token %}<input type="hidden" name="branch" value="{{ b.pk }}"><button class="btn sm danger" name="action" value="branch_delete">حذف</button></form></td></tr>
 {% empty %}<tr><td colspan="5" class="mut">لا توجد فروع بعد.</td></tr>{% endfor %}</table>
 <form method="post" class="row" style="margin-top:10px">{% csrf_token %}<input name="branch_name" placeholder="اسم الفرع" required style="max-width:220px"><input name="branch_city" placeholder="المدينة" style="max-width:160px"><button class="btn pri" name="action" value="branch_add">إضافة فرع</button></form></div>{% endif %}
+{% include "core/_geo_js.html" %}
 {% endblock %}

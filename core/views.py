@@ -1133,7 +1133,9 @@ def center_settings(request):
         return redirect("settings")
     branches = Branch.objects.filter(center=request.center).annotate(
         n_children=Count("children", distinct=True), n_users=Count("users", distinct=True)) if branches_on else []
-    return render(request, "core/settings.html", {"form": form, "nav": "settings", "branches_on": branches_on, "branches": branches})
+    from .geo import js_data
+    return render(request, "core/settings.html", {"form": form, "nav": "settings", "branches_on": branches_on, "branches": branches,
+                                                  "geo_json": js_data()})
 
 
 def _staff_count(center):
@@ -1311,7 +1313,7 @@ def platform_home(request):
 def platform_center(request, cid=None):
     c = get_object_or_404(Center, pk=cid) if cid else None
     form = CenterAdminForm(request.POST or None, instance=c)
-    admin_form = StaffForm(request.POST or None, prefix="adm") if not c else None
+    admin_form = StaffForm(request.POST or None, prefix="adm", country=request.POST.get("country")) if not c else None
     if admin_form:
         admin_form.fields.pop("role")
     if request.method == "POST" and form.is_valid() and (admin_form is None or admin_form.is_valid()):
@@ -1338,7 +1340,8 @@ def platform_center(request, cid=None):
     plans = [dict(v, key=k, price=P.price_label(v)) for k, v in P.PLANS.items()]
     n_kids = Child.objects.filter(center=c, is_active=True).count() if c else 0
     quote = {k: P.yearly_total(k, n_kids) for k in ("pro", "center")} if c else None
-    return render(request, "core/platform_center.html", {"form": form, "admin_form": admin_form, "c": c, "feats": feats, "plans": plans,
+    from .geo import js_data
+    return render(request, "core/platform_center.html", {"form": form, "admin_form": admin_form, "c": c, "feats": feats, "plans": plans, "geo_json": js_data(),
                                                          "n_kids": n_kids, "quote": quote, "nav": "platform"})
 
 

@@ -2509,3 +2509,49 @@ class AttendanceTests(Base):
         # ولي أمر آخر لا يصل لموعد ليس لطفله
         other = Appointment.objects.create(child=self.kid2, date=today + timedelta(days=9))
         self.assertEqual(self.client.post(f"/parent/appointments/{other.pk}/apologize/").status_code, 404)
+
+
+class GeoPhoneTests(Base):
+    def test_normalize(self):
+        from . import geo
+        self.assertEqual(geo.normalize("0501234567", "SA"), "+966501234567")
+        self.assertEqual(geo.normalize("501234567", "SA"), "+966501234567")
+        self.assertEqual(geo.normalize("00966 50 123 4567", "SA"), "+966501234567")
+        self.assertEqual(geo.normalize("+966 0501234567", "SA"), "+966501234567")
+        self.assertEqual(geo.normalize("٠٥٠١٢٣٤٥٦٧", "SA"), "+966501234567")
+        self.assertEqual(geo.normalize("501234567", "AE"), "+971501234567")
+        self.assertEqual(geo.normalize("0112345678 / 0501234567", "SA", multi=True), "+966112345678 · +966501234567")
+        with self.assertRaises(ValueError):
+            geo.normalize("12", "SA")
+
+    def test_settings_country_city_phone(self):
+        adm = User.objects.create_user("adm2", password=PW, role="center_admin", center=self.c1)
+        self.client.force_login(adm)
+        r = self.client.get("/settings/")
+        self.assertContains(r, "+966")
+        self.assertContains(r, "الرياض")
+        self.client.post("/settings/", {"name": "مركز 1", "country": "AE", "city": "دبي", "phones": "0501234567"})
+        self.c1.refresh_from_db()
+        self.assertEqual((self.c1.country, self.c1.city, self.c1.phones), ("AE", "دبي", "+971501234567"))
+        r = self.client.get("/settings/")
+        self.assertContains(r, "+971")
+        self.assertContains(r, 'value="501234567"')
+        self.client.post("/settings/", {"name": "مركز 1", "country": "SA", "city": "__other", "city_other": "ضرما", "phones": "12"})
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.country, "AE")  # الرقم غير صحيح فلم يُحفظ
+        self.client.post("/settings/", {"name": "مركز 1", "country": "SA", "city": "__other", "city_other": "ضرما", "phones": "0551234567"})
+        self.c1.refresh_from_db()
+        self.assertEqual((self.c1.country, self.c1.city, self.c1.phones), ("SA", "ضرما", "+966551234567"))
+
+    def test_platform_new_center_admin_phone_uses_country(self):
+        from .models import Center
+        plat = User.objects.create_user("plat2", password=PW, role="platform")
+        self.client.force_login(plat)
+        r = self.client.get("/platform/centers/new/")
+        self.assertContains(r, 'data-country')
+        self.client.post("/platform/centers/new/", {"name": "مركز الكويت", "country": "KW", "city": "حولي", "plan": "trial",
+                                                    "is_active": "on", "adm-username": "kwadmin", "adm-display_name": "مدير",
+                                                    "adm-phone": "51234567", "adm-password": "Abaad-Strong-2026!", "adm-is_active": "on"})
+        c = Center.objects.get(name="مركز الكويت")
+        self.assertEqual((c.country, c.city), ("KW", "حولي"))
+        self.assertEqual(User.objects.get(username="kwadmin").phone, "+96551234567")
