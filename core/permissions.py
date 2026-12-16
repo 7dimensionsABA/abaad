@@ -42,6 +42,8 @@ ROLE_DEFAULTS = {
     "parent": set(),
 }
 EDITABLE_ROLES = ["supervisor", "therapist"]
+# صلاحيات تقبل استثناءً لكل موظف. «رؤية كل الأطفال» و«الاعتماد» لهما حقلان خاصان في بيانات الموظف.
+OVERRIDABLE = [p for p in PERMS if p not in ADMIN_ONLY and p not in ("children_view_all", "approve")]
 
 # ------------------------------------------------------------------ ميزات الباقات
 FEATURES = OrderedDict([
@@ -167,12 +169,25 @@ def role_perms(center, role):
     return perms
 
 
+def apply_overrides(perms, user, center):
+    """استثناءات الموظف (باقة المؤسسات): تمنح أو تمنع صلاحيات بعينها فوق صلاحيات دوره."""
+    ov = getattr(user, "perm_overrides", None) or {}
+    if not ov or user.role not in EDITABLE_ROLES or center is None or not has_feature(center, "custom_roles"):
+        return perms
+    perms = set(perms)
+    for k, v in ov.items():
+        if k in OVERRIDABLE:
+            (perms.add if v else perms.discard)(k)
+    return perms
+
+
 def user_perms(user, center):
     if not user.is_authenticated:
         return set()
     if user.is_platform:
         return set(ALL)
     perms = role_perms(center, user.role)
+    perms = apply_overrides(perms, user, center)
     if getattr(user, "all_children", False) and user.role != "parent":
         perms = perms | {"children_view_all"}  # منحت عند الدعوة أو من تعديل المستخدم
     # صلاحية الاعتماد لكل مستخدم بقرار مدير المركز؛ مدير المركز نفسه يعتمد دائماً

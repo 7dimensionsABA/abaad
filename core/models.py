@@ -117,6 +117,8 @@ class User(AbstractUser):
     approver = models.BooleanField("صلاحية اعتماد التقارير والخطط", null=True, blank=True,
                                    help_text="يحددها مدير المركز. «حسب الدور»: المشرف يعتمد والأخصائي لا.")
     seq = models.PositiveIntegerField("تسلسل الموظف في المركز", null=True, blank=True, editable=False)
+    perm_overrides = models.JSONField("استثناءات الصلاحيات", default=dict, blank=True, editable=False,
+                                      help_text="لهذا الموظف فقط: {الصلاحية: true مسموح / false ممنوع}. ما لم يُذكر يتبع الدور.")
 
     class Meta:
         verbose_name = "مستخدم"

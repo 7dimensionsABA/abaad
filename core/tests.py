@@ -2442,3 +2442,61 @@ class SurveyAdminTests(Base):
         self.assertContains(r, "تقويم")
         r = self.client.post("/admin/core/surveyresponse/", {"action": "export_csv", "_selected_action": [pk]})
         self.assertContains(r, "تقويم")
+
+
+class UserPermOverrideTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.c1.plan = "center"; self.c1.save()
+        self.adm = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+
+    def perms(self, u):
+        u.refresh_from_db()
+        return P.user_perms(u, self.c1)
+
+    def post_edit(self, u, **ov):
+        data = {"username": u.username, "display_name": "x", "email": "", "phone": "", "role": u.role, "discipline": "",
+                "is_active": "on", "approver": ""}
+        data.update({f"ov:{k}": v for k, v in ov.items()})
+        return self.client.post(f"/staff/{u.pk}/", data)
+
+    def test_grant_and_deny_one_therapist_only(self):
+        self.login("adm")
+        r = self.post_edit(self.th, children_manage="1", parents_invite="1", export="0")
+        self.assertEqual(r.status_code, 302)
+        p = self.perms(self.th)
+        self.assertIn("children_manage", p); self.assertIn("parents_invite", p); self.assertNotIn("export", p)
+        p2 = self.perms(self.th2)  # زميله على صلاحيات الدور
+        self.assertNotIn("children_manage", p2); self.assertIn("export", p2)
+        from core.models import AuditLog
+        log = AuditLog.objects.filter(action="user_perms_save").get()
+        self.assertIn("إضافة الأطفال", log.detail)
+
+    def test_admin_only_and_dedicated_perms_ignored(self):
+        self.th.perm_overrides = {"settings_manage": True, "approve": True, "children_view_all": True}
+        self.th.save()
+        p = self.perms(self.th)
+        self.assertNotIn("settings_manage", p); self.assertNotIn("approve", p); self.assertNotIn("children_view_all", p)
+
+    def test_needs_center_plan(self):
+        self.th.perm_overrides = {"children_manage": True}; self.th.save()
+        self.c1.plan = "pro"; self.c1.save()
+        self.assertNotIn("children_manage", self.perms(self.th))
+
+    def test_supervisor_cannot_set_overrides(self):
+        self.login("sup")
+        self.post_edit(self.th, children_manage="1")
+        self.assertNotIn("children_manage", self.perms(self.th))
+
+    def test_cleared_when_role_changes_to_parent(self):
+        self.th.perm_overrides = {"children_manage": True}; self.th.save()
+        self.login("adm")
+        data = {"username": "th", "display_name": "x", "role": "parent", "is_active": "on", "approver": ""}
+        self.client.post(f"/staff/{self.th.pk}/", data)
+        self.th.refresh_from_db()
+        self.assertEqual(self.th.perm_overrides, {})
+
+    def test_override_page_shows(self):
+        self.login("adm")
+        r = self.client.get(f"/staff/{self.th.pk}/")
+        self.assertContains(r, "استثناءات الصلاحيات لهذا الموظف")
