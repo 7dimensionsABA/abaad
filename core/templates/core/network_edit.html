@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}{% block title %}ملفي المهني{% endblock %}
+{% block content %}
+<div class="row sb"><h1>ملفي المهني</h1><div class="row"><a class="btn sm" href="{% url 'network_profile' me.slug %}">معاينة الملف</a><a class="btn sm" href="{% url 'network_home' %}">→ الشبكة</a></div></div>
+<div class="pbar"><span style="width:{{ done.pct }}%"></span></div>
+<p class="mut" style="font-size:13px">اكتمال الملف {{ done.pct }}%{% if done.missing %} · ينقصه: {{ done.missing|join:"، " }}{% endif %}</p>
+<div class="grid g2 netgrid">
+<div class="card"><h2 style="margin-top:0">البيانات المهنية</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="profile">{{ form.as_p }}<button class="btn pri">حفظ الملف</button></form></div>
+
+<div><div class="card" id="creds"><h2 style="margin-top:0">الشهادات والدورات</h2>
+<p class="mut" style="font-size:13px">أضف شهاداتك المهنية ومؤهلاتك ودوراتك. بعد مراجعة فريق أبعاد للشهادة المهنية أو المؤهل تظهر شارة <span class="pbadge ok">✓ موثّق</span> في ملفك. رابط التحقق ورقم الشهادة يسرّعان المراجعة، ولا يظهر الرقم للآخرين.</p>
+{% for c in creds %}<div class="credrow"><div><b>{{ c.title }}</b> <span class="mut">· {{ c.get_kind_display }}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}</span>
+  <div>{% if c.status == "verified" %}<span class="pbadge ok">✓ موثّقة</span>{% elif c.status == "pending" %}<span class="pbadge">قيد المراجعة</span>{% else %}<span class="pbadge bad">لم تُوثَّق</span>{% if c.review_note %} <span class="mut" style="font-size:12px">{{ c.review_note }}</span>{% endif %}{% endif %}</div></div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="cred_delete"><input type="hidden" name="cid" value="{{ c.pk }}"><button class="btn sm" onclick="return confirm('حذف الشهادة؟')">حذف</button></form></div>
+{% empty %}<p class="mut">لم تُضف شهادات بعد.</p>{% endfor %}
+<details {% if not creds or cform.errors %}open{% endif %} style="margin-top:10px"><summary class="btn sm pri">+ إضافة شهادة</summary>
+<form method="post" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="cred">{{ cform.as_p }}<button class="btn pri">إضافة</button></form></details>
+</div>
+<div class="card"><h2 style="margin-top:0">الخصوصية</h2><ul class="mut" style="font-size:13px;line-height:1.9;margin:0;padding-inline-start:18px">
+<li>لا يظهر في الشبكة أي اسم أو صورة أو بيان لأي طفل، في أي حال.</li>
+<li>سجل الإنجاز أرقام مجمّعة فقط، ويظهر للأعضاء المسجلين وحدهم، ويمكنك إخفاؤه.</li>
+<li>بريدك وجوالك لا يظهران إلا للمراكز المشتركة وبإذنك.</li>
+<li>الشبكة منفصلة عن بيانات مركزك: لا تمنح أحداً وصولاً لملفات الأطفال.</li></ul></div></div>
+</div>
+{% include "core/_geo_js.html" %}
+{% endblock %}

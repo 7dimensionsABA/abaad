@@ -7,7 +7,7 @@ from django_otp import user_has_device
 
 from .models import Center
 
-OPEN_PATHS = ("/login", "/logout", "/static/", "/admin/", "/platform", "/no-center", "/signup", "/r/")
+OPEN_PATHS = ("/login", "/logout", "/static/", "/admin/", "/platform", "/no-center", "/signup", "/r/", "/p/")
 
 
 class CenterMiddleware:

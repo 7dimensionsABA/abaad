@@ -1,0 +1,31 @@
+<div class="pprofile">
+  <div class="card phead">
+    {% include "core/_pro_avatar.html" %}
+    <div style="flex:1;min-width:220px"><h1 style="margin:0">{{ p.user.name }}</h1>
+      <div style="font-size:16px">{{ p.headline|default:p.get_discipline_display }}</div>
+      <div class="mut">{{ p.get_discipline_display }}{% if p.city %} · {{ p.city }}{% endif %}{% if p.years %} · {{ p.years }} سنوات خبرة{% endif %}{% if p.languages %} · {{ p.languages }}{% endif %}</div>
+      <div style="margin-top:6px">{% include "core/_pro_badges.html" %}</div></div>
+    {% if own %}<div class="row"><a class="btn sm pri" href="{% url 'network_edit' %}">تعديل</a></div>{% endif %}
+  </div>
+  {% if own and p.visibility == "hidden" %}<div class="hint">ملفك مخفي حالياً ولا يراه غيرك. غيّر «من يرى ملفي» لإظهاره.</div>{% endif %}
+  <div class="grid g2 netgrid">
+    <div>{% if p.bio %}<div class="card"><h2 style="margin-top:0">نبذة</h2><p style="white-space:pre-line;margin:0">{{ p.bio }}</p></div>{% endif %}
+      <div class="card"><h2 style="margin-top:0">الشهادات والدورات</h2>
+      {% for c in creds %}<div class="credrow"><div><b>{{ c.title }}</b> <span class="mut">· {{ c.get_kind_display }}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}</span></div>
+        {% if c.status == "verified" %}<span class="pbadge ok">✓ موثّقة</span>{% elif own %}<span class="pbadge">قيد المراجعة</span>{% endif %}</div>
+      {% empty %}<p class="mut">لا توجد شهادات مضافة.</p>{% endfor %}</div></div>
+    <div>
+      {% if st %}<div class="card"><h2 style="margin-top:0">سجل الإنجاز في أبعاد</h2>
+        <div class="pstats"><div><b>{{ st.sessions }}</b><span>جلسة</span></div><div><b>{{ st.hours }}</b><span>ساعة جلسات</span></div>
+        <div><b>{{ st.mastered }}</b><span>هدف متقن</span></div><div><b>{{ st.children }}</b><span>مستفيد</span></div></div>
+        <p class="mut" style="font-size:12px;margin-bottom:0">من جلسات سجّلها في أبعاد منذ {{ st.since|date:"Y-m" }} · {{ st.recent }} جلسة في آخر 90 يوماً. أرقام مجمّعة دون أي بيانات أطفال.</p></div>
+      {% elif public_view %}<div class="card"><p style="margin:0">سجل الإنجاز والتواصل متاحان لأعضاء أبعاد. <a href="/login/?next=/p/{{ p.slug }}/">سجّل الدخول</a> أو <a href="{% url 'signup' %}">أنشئ حساباً مجانياً</a>.</p></div>{% endif %}
+      {% if member or own %}<div class="card"><h2 style="margin-top:0">التواصل</h2>
+        {% if contact %}{% if p.user.email %}<div>✉ <a href="mailto:{{ p.user.email }}" dir="ltr">{{ p.user.email }}</a></div>{% endif %}{% if p.user.phone %}<div>☎ <a href="tel:{{ p.user.phone }}" dir="ltr">{{ p.user.phone }}</a></div>{% endif %}{% if not p.user.email and not p.user.phone %}<p class="mut">لم يضف وسيلة تواصل.</p>{% endif %}
+        {% elif not p.show_contact %}<p class="mut" style="margin:0">اختار هذا الأخصائي عدم إظهار وسيلة التواصل.</p>
+        {% else %}<p class="mut" style="margin:0">🔒 وسيلة التواصل متاحة للمراكز في باقة المحترف والمؤسسات.</p>{% endif %}</div>{% endif %}
+      <div class="card"><div class="mut" style="font-size:12.5px">رابط الملف</div><div class="row"><code dir="ltr" style="font-size:12.5px">{{ abs_url }}</code>
+        <button type="button" class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText('{{ abs_url }}');this.textContent='✓ نُسخ'">نسخ</button></div></div>
+    </div>
+  </div>
+</div>

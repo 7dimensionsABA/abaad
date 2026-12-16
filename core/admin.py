@@ -134,3 +134,17 @@ class AppointmentAdmin(admin.ModelAdmin):
     list_filter = ["status", "reason", "terms", "counts", "child__center"]
     search_fields = ["child__name"]
     date_hierarchy = "date"
+
+
+class CredentialInline(admin.TabularInline):
+    model = m.Credential
+    extra = 0
+    fields = ["kind", "title", "issuer", "year", "number", "verify_url", "status", "review_note"]
+
+
+@admin.register(m.ProProfile)
+class ProProfileAdmin(admin.ModelAdmin):
+    list_display = ["user", "headline", "discipline", "city", "visibility", "founder_no", "is_featured", "updated_at"]
+    list_filter = ["discipline", "visibility", "is_featured", "open_to_work", "offers_supervision"]
+    search_fields = ["user__username", "user__display_name", "headline", "city"]
+    inlines = [CredentialInline]
