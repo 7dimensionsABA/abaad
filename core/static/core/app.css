@@ -297,3 +297,6 @@ img,video{max-width:100%;height:auto}
 .numin{display:flex;gap:8px;grid-column:1/-1}.numin input{flex:1;font-size:22px;text-align:center}
 .tdet table td form{display:inline}
 .plandone{margin:8px auto;max-width:520px;text-align:center;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:12px;padding:8px 12px;font-weight:600}
+.probebox{margin-top:10px;padding:8px 10px;border:1px dashed #a7c4e6;border-radius:10px;background:#f5f9ff}
+.probebox select{margin-top:4px}
+.gdims{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}

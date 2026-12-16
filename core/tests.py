@@ -1068,6 +1068,44 @@ class MaintenanceProbeTests(Base):
         self.assertEqual(GoalProbe.objects.count(), 2)
 
 
+    def test_live_session_records_probe_and_alerts(self):
+        from django.core.cache import cache
+        from .models import GoalProbe, Notification
+        cache.clear()
+        today = timezone.localdate()
+        self.goal.status, self.goal.mastered_at, self.goal.phase = "mastered", today - timedelta(days=31), "maintenance"
+        self.goal.save()
+        self.login("th")
+        self.client.get("/children/")
+        n = Notification.objects.filter(user=self.th, url__contains="probe=m2w")
+        self.assertEqual(n.count(), 1)
+        self.client.get("/children/")
+        self.assertEqual(Notification.objects.filter(user=self.th, url__contains="probe=").count(), 1)
+        r = self.client.get(f"/children/{self.kid.pk}/live/")
+        self.assertContains(r, '"due": "m2w"')
+        url = f"/api/children/{self.kid.pk}/session/"
+        body = {"location": "center", "blocks": [{"goal": self.goal.pk, "phase": "maintenance", "seq": ["+"] * 9 + ["-"], "probe": "m2w"}]}
+        j = self.client.post(url, json.dumps(body), content_type="application/json").json()
+        self.assertTrue(j["ok"])
+        p = GoalProbe.objects.get()
+        self.assertEqual((p.kind, p.total, p.passed, p.session_id), ("m2w", 10, True, j["session"]))
+        body = {"location": "center", "blocks": [{"goal": self.goal.pk, "phase": "maintenance", "seq": ["+", "-", "-", "-"], "probe": "gen:place"}]}
+        j = self.client.post(url, json.dumps(body), content_type="application/json").json()
+        self.assertFalse(j["probes"][0]["passed"])
+        self.assertTrue(Notification.objects.filter(user=self.sup, text__startswith="تراجع").exists())
+        # تعديل الجلسة لا يكرر الاختبار
+        body["session"] = j["session"]
+        self.client.post(url, json.dumps(body), content_type="application/json")
+        self.assertEqual(GoalProbe.objects.filter(kind="gen").count(), 1)
+        st = S.probe_status(self.goal)
+        self.assertEqual([d["state"] for d in st["dims"]][:2], ["", "failed"])
+        self.assertEqual(st["due"]["kind"], "m1m")
+        # هدف غير متقن: لا يُسجَّل اختبار
+        g2 = Goal.objects.create(child=self.kid, title="هدف 2", phase="training")
+        self.client.post(url, json.dumps({"blocks": [{"goal": g2.pk, "seq": ["+"], "probe": "m2w"}]}), content_type="application/json")
+        self.assertFalse(GoalProbe.objects.filter(goal=g2).exists())
+
+
 class CompetencyTests(Base):
     def test_assessment_notifies_and_staff_acknowledges(self):
         from .models import CompetencyAssessment, Notification

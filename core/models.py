@@ -854,9 +854,11 @@ class FamilyEngagement(models.Model):
 
 class GoalProbe(models.Model):
     """اختبار احتفاظ أو تعميم لهدف متقن: هل ما زال الطفل يؤدي المهارة بعد مدة، أو مع شخص/مكان/أدوات مختلفة؟"""
-    KINDS = [("m2w", "احتفاظ بعد أسبوعين"), ("m1m", "احتفاظ بعد شهر"), ("gen", "تعميم")]
+    KINDS = [("m2w", "احتفاظ بعد أسبوعين"), ("m1m", "احتفاظ بعد شهر"), ("m3m", "احتفاظ بعد 3 أشهر"), ("gen", "تعميم")]
     GEN_DIMS = [("", "—"), ("person", "شخص مختلف"), ("place", "مكان مختلف"), ("materials", "أدوات مختلفة"), ("instruction", "تعليمات مختلفة")]
     goal = models.ForeignKey(Goal, on_delete=models.CASCADE, related_name="probes")
+    session = models.ForeignKey(Session, null=True, blank=True, on_delete=models.SET_NULL, related_name="probes",
+                                help_text="الجلسة الحية التي سُجّل فيها الاختبار، إن وُجدت")
     kind = models.CharField("نوع الاختبار", max_length=4, choices=KINDS)
     dimension = models.CharField("بُعد التعميم", max_length=12, choices=GEN_DIMS, blank=True)
     date = models.DateField("التاريخ", default=date.today)

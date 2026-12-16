@@ -10,6 +10,7 @@
   <div class="mut" id="ta-info" style="margin-top:6px;display:none"></div>
   {% if feat.charts %}<div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="chart-btn" onclick="LV.chart()">📈 إظهار الرسم البياني</button></div>
   <div id="chart-wrap" style="display:none;margin-top:8px"><div class="chartbox"><canvas id="live-chart"></canvas></div><p class="help" id="chart-empty" style="display:none">لا توجد بيانات محفوظة لهذا الهدف بعد.</p></div>{% endif %}
+  <div id="probe-wrap" class="probebox" style="display:none"><label for="probe-sel">🔁 هدف متقن — ماذا تسجّل الآن؟</label><select id="probe-sel"></select><span class="helptext" id="probe-help"></span></div>
   <div class="phase" id="ph" style="margin-top:12px">{% for k,l in phases %}<button type="button" data-p="{{ k }}">{{ l }}</button>{% endfor %}</div>
   <div class="dots" id="dots"></div>
   <div class="mut" style="text-align:center" id="stat"></div>
@@ -102,8 +103,17 @@ var LV=(function(){
     document.querySelector('#chart-wrap .chartbox').style.display=d.values.length?'':'none';
     if(d.values.length)AbaadCharts.goal(document.getElementById('live-chart'),d);
   }
+  function probeUI(b,g){var w=document.getElementById('probe-wrap'),s=document.getElementById('probe-sel');
+    if(!g.probe){w.style.display='none';return;}w.style.display='';
+    if(b.probe===undefined)b.probe=g.probe.due||'';
+    var o='<option value="">محافظة فقط (بدون اختبار)</option>';
+    if(g.probe.due)o+='<option value="'+g.probe.due+'">'+g.probe.due_label+' — مستحق الآن</option>';
+    g.probe.dims.forEach(function(d){o+='<option value="gen:'+d.k+'">اختبار تعميم: '+d.label+(d.state==='passed'?' ✓':d.state==='failed'?' ✗':'')+'</option>';});
+    s.innerHTML=o;s.value=b.probe||'';
+    document.getElementById('probe-help').textContent=b.probe?'تُحفظ نتيجة هذا البرنامج كاختبار، وتُقارن بمعيار الإتقان. التعميم: غيّر الشخص أو المكان أو الأدوات أو صيغة التعليمات.':'';
+    s.onchange=function(){b.probe=s.value;persist();render();};}
   function render(){
-    var b=blk();gs.value=S.cur;
+    var b=blk();gs.value=S.cur;probeUI(b,G[S.cur]);
     document.querySelectorAll('#ph button').forEach(function(x){x.classList.toggle('on',x.dataset.p===b.phase);x.disabled=cnt(b)>0&&x.dataset.p!==b.phase;});
     var tr=b.phase==='training',g=G[S.cur],ta=!!b.ta;
     document.getElementById('btns').style.display=ta?'none':'';document.getElementById('dots').style.display=ta?'none':'';
@@ -161,7 +171,7 @@ var LV=(function(){
       if(SD)data.session=SD.id;
       data.comm=comm;
       function done(msg,sid){localStorage.removeItem(KEY);if(window.BOARD&&BOARD.reset)BOARD.reset();toast(msg);setTimeout(function(){location=(NOTES&&sid)?'/children/{{ child.pk }}/sessions/'+sid+'/note/':'{% url "child" child.pk %}?tab=skills';},900);}
-      postJSON(URL,data).then(function(j){if(j.ok)done(SD?'✓ حُفظت التعديلات':(NOTES?'✓ حُفظت الجلسة — جاري تجهيز ملاحظة الجلسة':'✓ حُفظت الجلسة'),j.session&&j.blocks?j.session:null);else toast('تعذر الحفظ',false);}).catch(function(){var q=JSON.parse(localStorage.getItem(QKEY)||'[]');q.push({url:URL,data:data});localStorage.setItem(QKEY,JSON.stringify(q));done('لا يوجد اتصال — حُفظت على الجهاز وستُرسل تلقائياً');});
+      postJSON(URL,data).then(function(j){var bad=(j.probes||[]).filter(function(x){return !x.passed});if(j.ok&&bad.length){toast('⚠️ تراجع في اختبار «'+bad[0].goal+'» ('+bad[0].pct+'%) — أُرسل تنبيه للأخصائي والمشرف',false);setTimeout(function(){done('✓ حُفظت الجلسة',j.session&&j.blocks?j.session:null);},2500);return;}if(j.ok)done(SD?'✓ حُفظت التعديلات':(NOTES?'✓ حُفظت الجلسة — جاري تجهيز ملاحظة الجلسة':'✓ حُفظت الجلسة'),j.session&&j.blocks?j.session:null);else toast('تعذر الحفظ',false);}).catch(function(){var q=JSON.parse(localStorage.getItem(QKEY)||'[]');q.push({url:URL,data:data});localStorage.setItem(QKEY,JSON.stringify(q));done('لا يوجد اتصال — حُفظت على الجهاز وستُرسل تلقائياً');});
     }
   };
 })();
