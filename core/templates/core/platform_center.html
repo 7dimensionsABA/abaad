@@ -1,7 +1,8 @@
 {% extends "core/base.html" %}{% block title %}مركز{% endblock %}
 {% block content %}
 <h1>{% if c %}تعديل {{ c.name }}{% else %}مركز جديد{% endif %}</h1>
-<form method="post">{% csrf_token %}<div class="grid g2">
+{% if lead %}<div class="card" style="background:#eef5f2">طلب عبر إحالة من <b>{{ lead.referrer.name }}</b> · {{ lead.contact_name }} · <span dir="ltr">{{ lead.phone }}</span>{% if lead.email %} · {{ lead.email }}{% endif %}{% if lead.children_count %} · {{ lead.children_count }} طفلاً تقريباً{% endif %}</div>{% endif %}
+<form method="post">{% csrf_token %}{% if lead %}<input type="hidden" name="lead" value="{{ lead.pk }}">{% endif %}<div class="grid g2">
 <div class="card"><h3>بيانات المركز والاشتراك</h3>{{ form.as_p }}
 <p class="help">الحدود الفارغة تعني حد الباقة. المركز الجديد بباقة «تجربة المحترف» يُضبط له 14 يوماً تلقائياً. في «المحترف» و«المؤسسات» ضع «حد الأطفال» = عدد المقاعد المدفوعة.</p>
 {% if quote %}<p class="help">الأطفال النشطون الآن: <b>{{ n_kids }}</b> · الاشتراك السنوي المتوقع: المحترف <b>{{ quote.pro }}</b> ر.س · المؤسسات <b>{{ quote.center }}</b> ر.س (بدون الضريبة).</p>{% endif %}</div>

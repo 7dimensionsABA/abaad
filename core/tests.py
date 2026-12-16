@@ -2591,3 +2591,143 @@ class PlanPreviewTests(Base):
         self.assertNotContains(self.client.get("/children/"), "أنت تعاين المنصة")
         self.client.force_login(self.th)
         self.assertEqual(self.client.post("/plan-preview/", {"plan": "free"}).status_code, 403)
+
+
+class ReferralTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import timedelta
+        from django.utils import timezone
+        self.today = timezone.localdate()
+        self.td = timedelta
+        self.c1.plan, self.c1.subscription_ends = "pro", self.today + timedelta(days=100)
+        self.c1.save()
+        self.admin1 = User.objects.create_user("adm1", password=PW, role="center_admin", center=self.c1, email="a@x.sa")
+
+    def test_codes_assigned(self):
+        self.assertTrue(self.c1.referral_code and self.c2.referral_code)
+        self.assertNotEqual(self.c1.referral_code, self.c2.referral_code)
+
+    def test_reward_both_once(self):
+        from core import referrals as R
+        new = Center.objects.create(name="جديد", plan="trial", subscription_ends=self.today + self.td(days=14), referred_by=self.c1)
+        self.assertEqual(R.apply_rewards(new), [])  # التجربة لا تكافأ
+        new.plan, new.subscription_ends = "pro", self.today + self.td(days=365)
+        new.save()
+        R.apply_rewards(new)
+        new.refresh_from_db(); self.c1.refresh_from_db()
+        self.assertEqual(new.subscription_ends, self.today + self.td(days=365 + 60))
+        self.assertEqual(self.c1.subscription_ends, self.today + self.td(days=160))
+        R.apply_rewards(new)  # مرة واحدة فقط
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.subscription_ends, self.today + self.td(days=160))
+
+    def test_unpaid_referrer_gets_credit(self):
+        from core import referrals as R
+        self.c2.plan = "free"; self.c2.save()
+        new = Center.objects.create(name="جديد", plan="center", subscription_ends=self.today + self.td(days=365), referred_by=self.c2)
+        R.apply_rewards(new)
+        self.c2.refresh_from_db()
+        self.assertEqual(self.c2.referral_credit_days, 60)
+        self.c2.plan, self.c2.subscription_ends = "pro", self.today + self.td(days=365)
+        self.c2.save()
+        R.apply_rewards(self.c2)
+        self.c2.refresh_from_db()
+        self.assertEqual(self.c2.referral_credit_days, 0)
+        self.assertEqual(self.c2.subscription_ends, self.today + self.td(days=425))
+
+    def test_platform_creates_center_from_lead(self):
+        from core.models import ReferralLead
+        lead = ReferralLead.objects.create(referrer=self.c1, center_name="مركز الأمل", contact_name="خالد", phone="055")
+        self.login("owner")
+        r = self.client.get(f"/platform/centers/new/?lead={lead.pk}")
+        self.assertContains(r, "مركز الأمل")
+        self.assertEqual(self.client.get("/platform/referrals/").status_code, 200)
+
+    def test_settings_shows_link(self):
+        self.login("adm1")
+        r = self.client.get("/settings/")
+        self.assertContains(r, f"/r/{self.c1.referral_code}/")
+
+
+class SignupTests(TestCase):
+    DATA = {"center_name": "مركز الضياء", "name": "نورة", "country": "SA", "city": "الرياض", "email": "Noura@Example.sa", "phone": "0551234567",
+            "password": "Strong-pass-2026", "agree": "on"}
+
+    def test_signup_other_country_city(self):
+        from core.models import PendingSignup
+        r = self.client.get("/signup/")
+        self.assertContains(r, "+966")
+        self.client.post("/signup/", dict(self.DATA, country="AE", city="__other", city_other="الذيد", phone="501234567"))
+        p = PendingSignup.objects.get()
+        self.assertEqual((p.country, p.city, p.phone), ("AE", "الذيد", "+971501234567"))
+
+    def test_signup_verify_creates_trial_center_and_logs_in(self):
+        from django.core import mail
+        from core.models import PendingSignup
+        r = self.client.post("/signup/", self.DATA)
+        self.assertContains(r, "noura@example.sa")
+        self.assertFalse(User.objects.filter(email="noura@example.sa").exists())  # لا حساب قبل التأكيد
+        p = PendingSignup.objects.get()
+        self.assertIn(f"/signup/verify/{p.token}/", mail.outbox[0].body)
+        r = self.client.get(f"/signup/verify/{p.token}/")
+        u = User.objects.get(email="noura@example.sa")
+        from datetime import timedelta
+        from django.utils import timezone
+        self.assertEqual((u.role, u.center.plan, u.center.subscription_ends, u.phone, u.center.phones, u.center.country, u.center.city),
+                         ("center_admin", "trial", timezone.localdate() + timedelta(days=14), "+966551234567", "+966551234567", "SA", "الرياض"))
+        self.assertEqual(int(self.client.session["_auth_user_id"]), u.pk)
+        self.assertFalse(PendingSignup.objects.exists())
+        self.assertEqual(self.client.get(f"/signup/verify/{p.token}/").status_code, 302)  # مسجّل الدخول: لا شيء يحدث
+
+    def test_referral_link_links_referrer(self):
+        from core.models import PendingSignup
+        ref = Center.objects.create(name="المُحيل")
+        self.client.post(f"/r/{ref.referral_code}/", dict(self.DATA, ref=ref.referral_code))
+        p = PendingSignup.objects.get()
+        self.client.get(f"/signup/verify/{p.token}/")
+        self.assertEqual(User.objects.get(email="noura@example.sa").center.referred_by, ref)
+
+    def test_duplicates_and_weak_password_rejected(self):
+        c = Center.objects.create(name="س")
+        User.objects.create_user("x", email="noura@example.sa", phone="966551234567", password=PW, role="center_admin", center=c)
+        r = self.client.post("/signup/", dict(self.DATA, password="123"))
+        self.assertContains(r, "هذا البريد مسجّل مسبقاً")
+        self.assertContains(r, "رقم الجوال مسجّل مسبقاً")
+        self.assertEqual(r.context["form"].errors.get("password") is not None, True)
+
+    def test_expired_token(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from core.models import PendingSignup
+        self.client.post("/signup/", self.DATA)
+        PendingSignup.objects.update(created_at=timezone.now() - timedelta(hours=49))
+        r = self.client.get(f"/signup/verify/{PendingSignup.objects.get().token}/")
+        self.assertEqual(r.status_code, 410)
+        self.assertFalse(User.objects.filter(email="noura@example.sa").exists())
+
+    def test_honeypot(self):
+        from core.models import PendingSignup
+        self.client.post("/signup/", dict(self.DATA, company="bot"))
+        self.assertFalse(PendingSignup.objects.exists())
+
+
+class TrialExpiryTests(Base):
+    def test_expired_trial_becomes_free_not_suspended(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        self.c1.plan, self.c1.subscription_ends = "trial", timezone.localdate() - timedelta(days=1)
+        self.c1.save()
+        self.login("th")
+        r = self.client.get("/children/")
+        self.assertEqual(r.status_code, 200)
+        self.c1.refresh_from_db()
+        self.assertEqual((self.c1.plan, self.c1.subscription_ends), ("free", None))
+
+    def test_expired_paid_still_suspended(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        self.c1.plan, self.c1.subscription_ends = "pro", timezone.localdate() - timedelta(days=1)
+        self.c1.save()
+        self.login("th")
+        self.assertEqual(self.client.get("/children/").status_code, 403)

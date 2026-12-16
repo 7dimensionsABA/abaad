@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Q
 from django.contrib.auth.password_validation import validate_password
 
 from . import permissions as P
@@ -217,8 +218,10 @@ class CenterSettingsForm(forms.ModelForm):
 class CenterAdminForm(forms.ModelForm):
     class Meta:
         model = Center
-        fields = ["name", "country", "city", "phones", "phone2", "website", "rights_text", "plan", "max_children", "max_staff", "subscription_ends", "is_active"]
+        fields = ["name", "country", "city", "phones", "phone2", "website", "rights_text", "plan", "max_children", "max_staff", "subscription_ends", "is_active",
+                  "referred_by"]
         widgets = {"subscription_ends": DATE}
+        help_texts = {"referred_by": "عند أول اشتراك مدفوع (المحترف أو المؤسسات) يحصل المركزان على مكافأة الإحالة تلقائياً."}
 
     phone_fields = ("phones", "phone2")
 
@@ -228,6 +231,12 @@ class CenterAdminForm(forms.ModelForm):
         self.fields["country"].widget = forms.Select(choices=geo.country_choices(), attrs={"data-country": "1"})
         self.fields["country"].required = False
         set_country(self, (self.data.get("country") if self.is_bound else None) or self.instance.country)
+        f = self.fields["referred_by"]
+        f.queryset = Center.objects.exclude(pk=self.instance.pk) if self.instance.pk else Center.objects.all()
+        f.empty_label = "— لا أحد —"
+        if self.instance.pk and self.instance.referral_rewarded_at:
+            f.disabled = True
+            f.help_text = f"صُرفت مكافأة الإحالة في {self.instance.referral_rewarded_at}."
 
     def clean(self):
         return clean_geo(self, super().clean())
@@ -324,3 +333,54 @@ class ServiceRecordForm(forms.ModelForm):
         if c.get("start_date") and c.get("end_date") and c["end_date"] < c["start_date"]:
             self.add_error("end_date", "تاريخ الانتهاء قبل تاريخ البدء")
         return c
+
+
+class SignupForm(forms.Form):
+    center_name = forms.CharField(label="اسم المركز", max_length=200, help_text="أخصائي مستقل؟ اكتب اسمك أو اسم عيادتك.")
+    name = forms.CharField(label="اسمك", max_length=150)
+    country = forms.ChoiceField(label="الدولة", required=False)
+    city = forms.CharField(label="المدينة", max_length=100, required=False)
+    email = forms.EmailField(label="البريد الإلكتروني", widget=forms.EmailInput(attrs={"dir": "ltr", "autocomplete": "email"}))
+    phone = forms.CharField(label="رقم الجوال", max_length=30)
+    password = forms.CharField(label="كلمة المرور", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+                               help_text="10 أحرف على الأقل.")
+    agree = forms.BooleanField(label="أوافق على الشروط وسياسة الخصوصية", error_messages={"required": "يلزم الموافقة على الشروط وسياسة الخصوصية."})
+    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"tabindex": "-1", "autocomplete": "off"}))  # فخ للبرامج الآلية
+
+    def clean_email(self):
+        e = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(Q(email__iexact=e) | Q(username__iexact=e)).exists():
+            raise forms.ValidationError("هذا البريد مسجّل مسبقاً. سجّل الدخول، أو استخدم «نسيت كلمة المرور».")
+        return e
+
+    phone_fields = ("phone",)
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        from . import geo
+        self.fields["country"].choices = geo.country_choices()
+        self.fields["country"].widget = forms.Select(choices=geo.country_choices(), attrs={"data-country": "1"})
+        set_country(self, self.data.get("country") if self.is_bound else geo.DEFAULT)
+        self.fields["city"].required = True
+        self.fields["city"].error_messages["required"] = "اختر المدينة."
+
+    def clean(self):
+        from django.contrib.auth.password_validation import validate_password
+        from . import geo
+        d = super().clean()
+        if d.get("country") not in geo.COUNTRIES:
+            d["country"] = geo.DEFAULT
+        raw = d.get("phone")
+        d = clean_geo(self, d)
+        ph = d.get("phone")
+        if raw and ph and "phone" not in self.errors:
+            tail = ph[-9:]
+            if User.objects.filter(phone__endswith=tail).exists():
+                self.add_error("phone", "رقم الجوال مسجّل مسبقاً بحساب آخر.")
+        pw = d.get("password")
+        if pw:
+            try:
+                validate_password(pw, User(username=d.get("email") or "", email=d.get("email") or "", display_name=d.get("name") or ""))
+            except forms.ValidationError as e:
+                self.add_error("password", e)
+        return d
