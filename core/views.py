@@ -15,11 +15,13 @@ from django.views.decorators.http import require_POST
 from . import decisions as DEC
 from . import services as S
 from . import permissions as P
+from . import referrals as REF
+from . import views_referrals as VREF
 from .access import active_children_count, audit, get_child, platform_required, require_perm, requires, staff_required, upgrade_page, visible_children
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (ASSIST_LEVELS, CHAINING, DIRECTIONS, DISCIPLINES, SPEECH_LEVELS, UNITS, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
-                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite, ParentInvite, FamilyIntake)
+                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite, ParentInvite, FamilyIntake, ReferralLead)
 
 TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
@@ -1080,7 +1082,8 @@ def center_settings(request):
         return redirect("settings")
     branches = Branch.objects.filter(center=request.center).annotate(
         n_children=Count("children", distinct=True), n_users=Count("users", distinct=True)) if branches_on else []
-    return render(request, "core/settings.html", {"form": form, "nav": "settings", "branches_on": branches_on, "branches": branches})
+    return render(request, "core/settings.html", {"form": form, "nav": "settings", "branches_on": branches_on, "branches": branches,
+                                                  "ref": VREF.center_card(request, request.center)})
 
 
 def _staff_count(center):
@@ -1240,6 +1243,7 @@ def platform_home(request):
         "children": Child.objects.filter(is_active=True).count(),
         "sessions_month": Session.objects.filter(started_at__date__gte=month_start).count(),
         "expiring": [c for c in centers if c.subscription_ends and (c.subscription_ends - timezone.localdate()).days <= 14],
+        "new_leads": ReferralLead.objects.filter(converted_center=None).count(),
     }
     usage = {c["child__center"]: c["n"] for c in Session.objects.filter(started_at__date__gte=month_start).values("child__center").annotate(n=Count("id"))}
     for c in centers:
@@ -1252,7 +1256,11 @@ def platform_home(request):
 @platform_required
 def platform_center(request, cid=None):
     c = get_object_or_404(Center, pk=cid) if cid else None
-    form = CenterAdminForm(request.POST or None, instance=c)
+    lead = None
+    if not c and (request.GET.get("lead") or request.POST.get("lead", "")).isdigit():
+        lead = ReferralLead.objects.filter(pk=request.GET.get("lead") or request.POST.get("lead"), converted_center=None).first()
+    initial = {"name": lead.center_name, "city": lead.city, "phones": lead.phone, "referred_by": lead.referrer_id} if lead else None
+    form = CenterAdminForm(request.POST or None, instance=c, initial=initial)
     admin_form = StaffForm(request.POST or None, prefix="adm") if not c else None
     if admin_form:
         admin_form.fields.pop("role")
@@ -1272,6 +1280,11 @@ def platform_center(request, cid=None):
             u.center, u.role = center, "center_admin"
             u.save()
         audit(request, "center_save", center, json.dumps({"plan": center.plan, "override": ov}, ensure_ascii=False))
+        if lead:
+            lead.converted_center = center
+            lead.save(update_fields=["converted_center"])
+        for note in REF.apply_rewards(center, request.user):
+            messages.info(request, note)
         messages.success(request, "تم حفظ المركز")
         return redirect("platform_home")
     plan_feats = P.plan_of(c)["features"] if c else set()
@@ -1280,7 +1293,7 @@ def platform_center(request, cid=None):
     plans = [dict(v, key=k, price=P.price_label(v)) for k, v in P.PLANS.items()]
     n_kids = Child.objects.filter(center=c, is_active=True).count() if c else 0
     quote = {k: P.yearly_total(k, n_kids) for k in ("pro", "center")} if c else None
-    return render(request, "core/platform_center.html", {"form": form, "admin_form": admin_form, "c": c, "feats": feats, "plans": plans,
+    return render(request, "core/platform_center.html", {"form": form, "admin_form": admin_form, "c": c, "feats": feats, "plans": plans, "lead": lead,
                                                          "n_kids": n_kids, "quote": quote, "nav": "platform"})
 
 

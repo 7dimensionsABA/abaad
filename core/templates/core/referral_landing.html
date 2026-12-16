@@ -1,0 +1,11 @@
+{% extends "core/bare.html" %}{% block title %}جرّب أبعاد{% endblock %}
+{% block body %}
+<h2 style="margin:16px 0 6px">دعوة من {{ referrer.name }}</h2>
+<p class="help" style="margin:0 0 16px">أبعاد منصة عربية لجمع بيانات الجلسات وتحليل السلوك وإعداد التقارير لأولياء الأمور. سجّل مركزك عن طريق هذه الدعوة واحصل على <b>شهرين مجاناً</b> عند اشتراكك، بعد تجربة مجانية لمدة 14 يوماً.</p>
+<form method="post" novalidate>{% csrf_token %}
+{% for f in form %}{% if f.name == "company" %}<div style="position:absolute;left:-9999px" aria-hidden="true">{{ f }}</div>{% else %}
+<p><label for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} *{% endif %}</label>{{ f }}{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>{% endif %}{% endfor %}
+<button class="btn pri" style="width:100%">أرسل الطلب</button>
+<p class="help" style="margin-top:10px">سيتواصل معك فريق أبعاد لتفعيل حسابك.</p>
+</form>
+{% endblock %}

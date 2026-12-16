@@ -6,6 +6,13 @@
 {{ form.as_p }}
 <p class="help">الشعار يظهر في رأس كل التقارير المطبوعة، و«حقوق المنشأة» و«أرقام التواصل» في تذييلها.</p><button class="btn pri">حفظ</button></form></div>
 <div class="card" style="max-width:760px"><h3>الاشتراك</h3><p>الباقة: <b>{{ center.get_plan_display }}</b> · نهاية الاشتراك: <b>{{ center.subscription_ends|default:"غير محدد" }}</b></p><a class="btn" href="{% url 'permissions' %}">عرض ميزات الباقة والصلاحيات</a></div>
+<div class="card" style="max-width:760px"><h3>ادعُ مركزاً واحصلوا على شهرين مجاناً</h3>
+<p class="help">أرسل رابطك لأي مركز. عندما يشترك في باقة مدفوعة يُضاف شهران مجاناً لاشتراككم واشتراكه.{% if center.plan == "free" or center.plan == "trial" %} ولأنكم لستم في باقة مدفوعة بعد، تُحفظ أيامكم وتُضاف عند اشتراككم.{% endif %}</p>
+<div class="row"><input id="ref-link" value="{{ ref.link }}" readonly dir="ltr" style="flex:1;min-width:240px" aria-label="رابط الإحالة">
+<button type="button" class="btn pri" onclick="navigator.clipboard.writeText(document.getElementById('ref-link').value);this.textContent='تم النسخ'">نسخ الرابط</button>
+<a class="btn" href="https://wa.me/?text={{ ref.share_text|urlencode }}" target="_blank" rel="noopener">مشاركة في واتساب</a></div>
+<div class="grid g4" style="margin-top:12px"><div class="kpi"><b>{{ ref.leads }}</b><span>طلب عبر رابطكم</span></div><div class="kpi"><b>{{ ref.joined }}</b><span>مركز سجّل</span></div>
+<div class="kpi"><b>{{ ref.rewarded }}</b><span>مكافأة مستحقة</span></div><div class="kpi"><b>{{ ref.credit }}</b><span>يوم رصيد مؤجل</span></div></div></div>
 {% if branches_on %}<div class="card" style="max-width:760px"><h3>الفروع</h3>
 <p class="help">اربط الأطفال والحسابات بالفروع. المشرف والأخصائي المرتبطان بفرع يريان أطفال فرعهما فقط، ومدير المركز يرى الكل.</p>
 <table class="t"><tr><th>الفرع</th><th>المدينة</th><th>الأطفال</th><th>الحسابات</th><th></th></tr>

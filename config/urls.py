@@ -15,6 +15,7 @@ from core import views_password as vpw
 from core import views_transfer as vt
 from core import views_initial as vir
 from core import views_intake as vin
+from core import views_referrals as vref
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -134,6 +135,9 @@ urlpatterns = [
     path("parent/child/<int:pk>/family-report/", v.parent_family_report, name="parent_family_report"),
     path("parent/child/<int:pk>/practice/", v.parent_practice, name="parent_practice"),
     path("platform/", v.platform_home, name="platform_home"),
+    path("platform/referrals/", vref.platform_list, name="platform_referrals"),
+    path("platform/referrals/<int:lid>/delete/", vref.lead_dismiss, name="referral_lead_delete"),
+    path("r/<str:code>/", vref.landing, name="referral_landing"),
     path("platform/centers/new/", v.platform_center, name="platform_center_new"),
     path("platform/centers/<int:cid>/", v.platform_center, name="platform_center"),
     path("platform/enter/<int:cid>/", v.platform_enter, name="platform_enter"),

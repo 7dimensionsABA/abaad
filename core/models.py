@@ -65,6 +65,13 @@ class Center(models.Model):
     share_code = models.CharField("رمز المركز لأولياء الأمور", max_length=12, null=True, blank=True, unique=True)
     prefix = models.CharField("رمز المركز", max_length=6, null=True, blank=True, unique=True,
                               help_text="حروف إنجليزية أو أرقام (2–6)، مثل 7D. تبدأ به رموز الأطفال (7D-C-0001) والموظفين (7D-S-001).")
+    # الإحالات
+    referral_code = models.CharField("رمز الإحالة", max_length=12, null=True, blank=True, unique=True, editable=False)
+    referred_by = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="referrals",
+                                    verbose_name="أحاله مركز")
+    referral_rewarded_at = models.DateField("تاريخ مكافأة الإحالة", null=True, blank=True, editable=False)
+    referral_credit_days = models.PositiveIntegerField("أيام مكافأة مؤجلة", default=0,
+                                                       help_text="أيام مجانية من إحالات تُضاف عند أول اشتراك مدفوع")
 
     class Meta:
         verbose_name = "مركز"
@@ -74,9 +81,37 @@ class Center(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        if not self.referral_code:
+            from .referrals import new_code
+            self.referral_code = new_code()
+        super().save(*args, **kwargs)
+
     @property
     def subscription_ok(self):
         return self.is_active and (self.subscription_ends is None or self.subscription_ends >= date.today())
+
+
+class ReferralLead(models.Model):
+    """طلب تجربة وصل عن طريق رابط إحالة مركز."""
+    referrer = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="referral_leads", verbose_name="المركز المُحيل")
+    center_name = models.CharField("اسم المركز", max_length=200)
+    contact_name = models.CharField("اسم المسؤول", max_length=150)
+    phone = models.CharField("رقم الجوال", max_length=40)
+    email = models.EmailField("البريد الإلكتروني", blank=True)
+    city = models.CharField("المدينة", max_length=100, blank=True)
+    children_count = models.PositiveIntegerField("عدد الأطفال تقريباً", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    converted_center = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                         verbose_name="المركز بعد التسجيل")
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "طلب عبر إحالة"
+        verbose_name_plural = "طلبات الإحالة"
+
+    def __str__(self):
+        return f"{self.center_name} ← {self.referrer}"
 
 
 class Branch(models.Model):
