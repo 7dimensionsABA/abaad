@@ -740,6 +740,12 @@ def bip_edit(request, pk, plan_id=None):
                     messages.success(request, "✓ سُحب خط الأساس من بيانات التسجيل")
                 else:
                     messages.error(request, "لا توجد تسجيلات «قبل التدخل» لهذا السلوك بنفس طريقة القياس")
+            elif act == "start_intervention":
+                if p.intervention_start:
+                    messages.info(request, f"بدأ التدخل بالفعل في {p.intervention_start}")
+                else:
+                    p.intervention_start = timezone.localdate()
+                    messages.success(request, "✓ بدأ التدخل اليوم. كل تسجيلات هذا السلوك من الآن تُحسب «بعد التدخل».")
             elif act == "suggest_fba":
                 txt, top = S.fba_text(child.behavior_records.filter(behavior=p.behavior, phase="baseline"))
                 if txt:

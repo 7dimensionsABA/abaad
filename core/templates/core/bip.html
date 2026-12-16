@@ -44,11 +44,32 @@
 </div>
 
 {% if chart %}
+{% with ev=chart.eval %}
+<div class="card"><h2>تقييم التدخل</h2>
+{% if ev.readiness and not plan.intervention_start %}
+<div class="readiness {{ ev.readiness.0 }}"><b>{% if ev.readiness.0 == "ready" %}✓ خط الأساس جاهز{% elif ev.readiness.0 == "need" %}خط الأساس غير كافٍ بعد{% else %}⚠ انتبه قبل بدء التدخل{% endif %}</b><span>{{ ev.readiness.1 }}</span></div>
+{% if not locked %}<p class="noprint" style="margin-top:10px"><button class="btn pri" form="bipf" name="action" value="start_intervention" onclick="return confirm('بدء التدخل اليوم؟ كل تسجيلات هذا السلوك بعد ذلك تُحسب «بعد التدخل».')">بدء التدخل اليوم</button></p>{% endif %}
+{% elif not plan.intervention_start %}<p class="mut">سجّل بيانات «قبل التدخل» لهذا السلوك ليظهر تقييم جاهزية خط الأساس.</p>
+{% endif %}
+{% if plan.intervention_start %}
+{% if ev.verdict %}<p class="verdict {{ ev.verdict.0 }}">{{ ev.verdict.1 }}</p>{% endif %}
+<div class="grid g4" style="margin:10px 0">
+<div class="kpi"><b dir="ltr">{% if ev.level is not None %}{% if ev.level > 0 %}+{% endif %}{{ ev.level }}%{% else %}-{% endif %}</b><span>المستوى مقارنة بخط الأساس</span></div>
+<div class="kpi"><b>{{ ev.trend.1|default:"-" }}</b><span>الاتجاه بعد التدخل</span></div>
+<div class="kpi"><b dir="ltr">{% if ev.immediacy is not None %}{% if ev.immediacy > 0 %}+{% endif %}{{ ev.immediacy }}%{% else %}-{% endif %}</b><span>سرعة الأثر (أول 3 نقاط)</span></div>
+<div class="kpi"><b>{% if ev.pnd is not None %}{{ ev.pnd }}%{% else %}-{% endif %}</b><span>نقاط أفضل من كل خط الأساس</span></div></div>
+{% for a in ev.alerts %}<div class="alertbox {{ a.0 }}"><b>{{ a.1 }}</b> {{ a.2 }}</div>{% endfor %}
+{% if ev.sentence %}<p class="help" style="margin-top:10px"><b>للتقرير:</b> {{ ev.sentence }}</p>{% endif %}
+{% if not ev.alerts and not ev.verdict %}<p class="mut">يظهر التقييم بعد 3 أيام تسجيل على الأقل من التدخل.</p>{% endif %}
+{% endif %}
+{% if chart.rate %}<p class="help">التكرار محسوب معدلاً في الساعة لأن زمن الملاحظة مسجل في كل الجلسات.</p>{% endif %}
+</div>
+{% endwith %}
 <div class="card"><h2>الرسم البياني: خط الأساس والتدخل</h2>
 <div class="grid g4" style="margin-bottom:12px">
 <div class="kpi"><b>{{ chart.base_mean|default_if_none:"-" }}</b><span>متوسط خط الأساس</span></div>
 <div class="kpi"><b>{{ chart.int_mean|default_if_none:"-" }}</b><span>متوسط بعد التدخل</span></div>
-<div class="kpi"><b>{% if chart.change is not None %}{% if chart.change > 0 %}+{% endif %}{{ chart.change }}%{% else %}-{% endif %}</b><span>نسبة التغير</span></div>
+<div class="kpi"><b dir="ltr">{% if chart.change is not None %}{% if chart.change > 0 %}+{% endif %}{{ chart.change }}%{% else %}-{% endif %}</b><span>نسبة التغير</span></div>
 <div class="kpi"><b>{{ chart.goal|default_if_none:"-" }}</b><span>الهدف ({{ chart.unit }})</span></div></div>
 {% if chart.labels and not feat.charts %}<p class="help">🔒 الرسم البياني لخط الأساس والتدخل متاح في باقة «المحترف».</p>{% elif chart.labels %}<div class="chartbox lg"><canvas data-plan="{{ chart|tojson }}"></canvas></div>{% else %}<p class="mut">لا توجد بيانات تسجيل لـ«{{ plan.behavior }}» بطريقة {{ plan.get_measure_display }} بعد.</p>{% if plan %}<p class="noprint"><a class="btn sm" href="{% url 'child' child.pk %}?tab=behavior&b={{ plan.behavior|urlencode }}">تسجيل بيانات هذا السلوك</a></p>{% endif %}{% endif %}
 </div>{% endif %}

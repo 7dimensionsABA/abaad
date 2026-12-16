@@ -2732,3 +2732,76 @@ class TrialExpiryTests(Base):
         self.c1.save()
         self.login("th")
         self.assertEqual(self.client.get("/children/").status_code, 403)
+
+
+class BehaviorEvaluationTests(Base):
+    def add(self, vals, phase, start_days_ago, minutes=0):
+        for i, v in enumerate(vals):
+            BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", value=v, phase=phase,
+                                          observation_minutes=minutes,
+                                          recorded_at=timezone.now() - timedelta(days=start_days_ago - i))
+
+    def plan(self, **kw):
+        return BehaviorPlan.objects.create(child=self.kid, behavior="ضرب", measure="freq", **kw)
+
+    def test_readiness(self):
+        self.assertEqual(S.baseline_readiness([5, 6])[0], "need")
+        self.assertEqual(S.baseline_readiness([5, 6, 5, 6, 5])[0], "ready")
+        self.assertEqual(S.baseline_readiness([10, 8, 6, 4, 2])[0], "warn")  # يتحسن قبل التدخل
+        self.assertEqual(S.baseline_readiness([2, 4, 6, 8, 10], down=False)[0], "warn")
+
+    def test_evaluation_good_with_pnd_and_sentence(self):
+        self.add([6, 5, 6, 5, 6], "baseline", 12)
+        self.add([3, 2, 2, 1, 1], "intervention", 6)
+        ch = S.plan_chart(self.plan(intervention_start=timezone.localdate() - timedelta(days=6)))
+        ev = ch["eval"]
+        self.assertEqual(ev["verdict"][0], "good")
+        self.assertEqual(ev["pnd"], 100)
+        self.assertEqual(ev["trend"][0], "good")
+        self.assertIn("انخفض", ev["sentence"])
+
+    def test_goal_met_and_aim_line(self):
+        self.add([6, 6, 6], "baseline", 10)
+        self.add([2, 1, 1, 1], "intervention", 5)
+        today = timezone.localdate()
+        ch = S.plan_chart(self.plan(intervention_start=today - timedelta(days=5), goal_value=1, goal_date=today + timedelta(days=30)))
+        self.assertTrue(any(a[1] == "تحقق الهدف" for a in ch["eval"]["alerts"]))
+        self.assertIsNotNone(ch["aim"])
+        self.assertIsNone(ch["aim"][0])  # لا خط هدف قبل التدخل
+
+    def test_review_when_worse_than_aim(self):
+        self.add([5, 5, 5], "baseline", 12)
+        self.add([5, 6, 6, 7, 7, 7], "intervention", 8)
+        today = timezone.localdate()
+        ch = S.plan_chart(self.plan(intervention_start=today - timedelta(days=8), goal_value=0, goal_date=today + timedelta(days=2)))
+        titles = [a[1] for a in ch["eval"]["alerts"]]
+        self.assertIn("راجع الخطة", titles)
+        self.assertEqual(ch["eval"]["verdict"][0], "none")
+
+    def test_rate_per_hour(self):
+        BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", value=6, observation_minutes=30,
+                                      phase="baseline", recorded_at=timezone.now() - timedelta(days=2))
+        BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", value=6, observation_minutes=180,
+                                      phase="baseline", recorded_at=timezone.now() - timedelta(days=1))
+        ch = S.plan_chart(self.plan())
+        self.assertTrue(ch["rate"])
+        self.assertEqual(ch["baseline"], [12.0, 2.0])
+        self.assertEqual(ch["unit"], "مرة/ساعة")
+
+    def test_start_intervention_button(self):
+        self.add([5, 5, 5], "baseline", 5)
+        p = self.plan()
+        self.login("sup")
+        r = self.client.post(f"/children/{self.kid.pk}/bip/{p.pk}/", {"behavior": "ضرب", "measure": "freq", "action": "start_intervention"})
+        self.assertEqual(r.status_code, 302)
+        p.refresh_from_db()
+        self.assertEqual(p.intervention_start, timezone.localdate())
+        r = self.client.get(f"/children/{self.kid.pk}/bip/{p.pk}/")
+        self.assertContains(r, "تقييم التدخل")
+
+    def test_monthly_report_includes_evaluation(self):
+        self.add([6, 5, 6], "baseline", 8)
+        self.add([3, 2, 2], "intervention", 3)
+        self.plan(intervention_start=timezone.localdate() - timedelta(days=3))
+        txt = S.draft_monthly_report(self.kid, timezone.localdate().replace(day=1))
+        self.assertIn("تقييم خطط خفض المشاكل السلوكية", txt)
