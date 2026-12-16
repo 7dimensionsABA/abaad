@@ -6,7 +6,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from .models import (FUNCTIONS, INTERVAL_MEASURES, MEASURES, BehaviorPlan, BehaviorRecord, Child, Goal,
-                     Session, TrialRecord, User)
+                     GoalProbe, Session, TrialRecord, User)
 
 FN = dict(FUNCTIONS)
 MEASURE_LABEL = dict(MEASURES)
@@ -637,7 +637,8 @@ def center_kpis(center):
 
 
 # ---------------------------------------------------------------- اختبارات الاحتفاظ والتعميم
-PROBE_SCHEDULE = [("m2w", 14), ("m1m", 30)]
+PROBE_SCHEDULE = [("m2w", 14), ("m1m", 30), ("m3m", 90)]
+GEN_TARGET = 2  # عدد أبعاد التعميم المطلوب نجاحها ليُعدّ الهدف معمّماً
 
 
 def probe_status(goal, today=None):
@@ -656,7 +657,57 @@ def probe_status(goal, today=None):
             state = "upcoming"
         items.append({"kind": kind, "due": due, "probe": done, "state": state})
     gen = [p for p in probes if p.kind == "gen"]
-    return {"items": items, "gen": gen, "gen_passed": sum(1 for p in gen if p.passed), "failed": any(p.kind != "gen" and not p.passed for p in probes[:3])}
+    dims = []
+    for k, label in GoalProbe.GEN_DIMS[1:]:
+        tried = [p for p in gen if p.dimension == k]
+        dims.append({"k": k, "label": label, "state": "passed" if any(p.passed for p in tried) else ("failed" if tried else "")})
+    nxt = next((it for it in items if it["state"] in ("due", "overdue")), None)
+    return {"items": items, "gen": gen, "gen_passed": sum(1 for p in gen if p.passed), "dims": dims,
+            "generalized": sum(1 for d in dims if d["state"] == "passed") >= GEN_TARGET,
+            "due": nxt, "failed": any(p.kind != "gen" and not p.passed for p in probes[:3])}
+
+
+def probe_alerts(center, today=None):
+    """تنبيه الأخصائيين بالاختبارات المستحقة (مرة واحدة لكل اختبار). يُستدعى عند فتح الصفحات، ويعمل مرة يومياً لكل مركز."""
+    from django.core.cache import cache
+    from .models import Notification
+    today = today or timezone.localdate()
+    if not center:
+        return 0
+    key = f"probe_alerts:{center.pk}:{today}"
+    if cache.get(key):
+        return 0
+    cache.set(key, 1, 60 * 60 * 26)
+    n = 0
+    goals = (Goal.objects.filter(child__center=center, child__is_active=True, child__transferred_at__isnull=True,
+                                 status="mastered", mastered_at__isnull=False)
+             .select_related("child").prefetch_related("probes", "child__therapists"))
+    for g in goals:
+        st = probe_status(g, today)
+        it = st["due"]
+        if not it:
+            continue
+        url = f"/children/{g.child_id}/?tab=skills&probe={it['kind']}#g{g.pk}"
+        users = [u for u in g.child.therapists.all() if u.is_active] or list(
+            User.objects.filter(center=center, is_active=True, role__in=["supervisor", "center_admin"]))
+        label = dict(GoalProbe.KINDS)[it["kind"]]
+        first = g.child.name.split()[0] if g.child.name else ""
+        for u in users:
+            if not Notification.objects.filter(user=u, url=url).exists():
+                notify(u, f"مستحق: {label} لهدف «{g.title[:80]}» — {first}. سجّله في الجلسة الحية القادمة.", url)
+                n += 1
+    return n
+
+
+def probe_failed_alert(goal, probe):
+    """تراجع في اختبار احتفاظ أو تعميم: ينبّه الأخصائيين والمشرفين ليقرروا إعادة التدريب."""
+    users = set(u for u in goal.child.therapists.all() if u.is_active)
+    users |= set(User.objects.filter(center=goal.child.center, is_active=True, role__in=["supervisor", "center_admin"]))
+    first = goal.child.name.split()[0] if goal.child.name else ""
+    txt = (f"تراجع: {probe.get_kind_display()}{' (' + probe.get_dimension_display() + ')' if probe.dimension else ''} "
+           f"لهدف «{goal.title[:70]}» — {first}: {probe.pct:g}% أقل من المعيار {goal.mastery_pct}%. راجع قرار إعادة التدريب.")
+    for u in users:
+        notify(u, txt, f"/children/{goal.child_id}/?tab=skills#g{goal.pk}")
 
 
 def probes_due(children, today=None):

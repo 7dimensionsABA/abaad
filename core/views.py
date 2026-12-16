@@ -19,7 +19,7 @@ from .access import active_children_count, audit, get_child, platform_required, 
 from .forms import (BehaviorPlanForm, CenterAdminForm, CenterSettingsForm, ChildForm, DomainForm, IEPForm, StaffForm)
 from .models import (ASSIST_LEVELS, CHAINING, DIRECTIONS, DISCIPLINES, SPEECH_LEVELS, UNITS, FUNCTIONS, GOAL_KINDS, INTERVAL_MEASURES, IOA_KINDS, MEASURES, PHASES, Assessment,
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
-                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite, ParentInvite, FamilyIntake)
+                     IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite, ParentInvite, FamilyIntake, GoalProbe)
 
 TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
@@ -46,11 +46,21 @@ def dashboard(request):
     if not (P.has_feature(request.center, "center_dashboard") and P.can(request, "dashboard_view")):
         return redirect("children")
     k = S.center_kpis(request.center)
+    _probe_alerts(request)
     return render(request, "core/dashboard.html", {"k": k, "nav": "dashboard"})
+
+
+def _probe_alerts(request):
+    if request.center and P.has_feature(request.center, "maintenance"):
+        try:
+            S.probe_alerts(request.center)
+        except Exception:  # التنبيهات لا تعطّل الصفحة أبداً
+            pass
 
 
 @staff_required
 def children_list(request):
+    _probe_alerts(request)
     q = request.GET.get("q", "").strip()
     qs = visible_children(request).select_related("center", "intake")
     if q:
@@ -263,7 +273,7 @@ def _skills_ctx(child):
     goals = []
     for g in child.goals.prefetch_related("targets").select_related("skill"):
         goals.append({"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g), "decs": DEC.goal_decisions(g),
-                      "trows": S.target_rows(g)})
+                      "trows": S.target_rows(g), "pst": S.probe_status(g) if g.status == "mastered" and g.mastered_at else None})
     latest = child.assessments.first()
     unknown_skills = []
     if latest:
@@ -427,15 +437,17 @@ def live_session(request, pk):
     if existing:
         goal_qs = child.goals.filter(Q(status__in=["active", "mastered"]) | Q(pk__in=[e["goal"] for e in existing]))
     used_targets = {e["target"] for e in existing if e["target"]}
+    maint = P.has_feature(request.center, "maintenance")
     goals = [{"id": g.id, "title": g.title, "phase": g.phase, "chart": S.goal_chart(g), "kind": g.kind,
               "chaining": g.get_chaining_display() if g.kind == "ta" else "",
               "discipline": g.get_discipline_display(), "unit": g.get_unit_display() if g.unit else "",
               "direction": g.direction, "target_value": g.target_value, "assist_target": g.assist_target,
               "level": g.get_speech_level_display() if g.speech_level else "",
               "trials": g.trials_planned if g.kind in ("dtt", "assist") else None,
+              "probe": _live_probe(g) if maint else None,
               "targets": [{"id": t.id, "title": t.title} for t in g.targets.all()
                           if g.kind == "ta" or t.status == "active" or t.id in used_targets]}
-             for g in goal_qs.prefetch_related("targets").distinct()]
+             for g in goal_qs.prefetch_related("targets", "probes").distinct()]
     session_data = None
     if sess:
         session_data = {"id": sess.pk, "started_at": int(sess.started_at.timestamp() * 1000), "location": sess.location,
@@ -454,6 +466,32 @@ def _board_cards(request, child):
     from .views_board import board_for, cards_json
     b = board_for(child)
     return {"cols": b.cols, "cards": cards_json(b)}
+
+
+def _live_probe(g):
+    """للهدف المتقن: الاختبار المستحق الآن وخيارات التعميم، لتسجيلها من الجلسة الحية."""
+    if g.status != "mastered" or not g.mastered_at:
+        return None
+    st = S.probe_status(g)
+    due = st["due"]
+    return {"due": due["kind"] if due else "", "due_label": dict(GoalProbe.KINDS)[due["kind"]] if due else "",
+            "dims": [{"k": d["k"], "label": d["label"], "state": d["state"]} for d in st["dims"]]}
+
+
+def _save_probe(request, sess, g, rec, choice):
+    """يحوّل كتلة الجلسة لهدف متقن إلى اختبار احتفاظ أو تعميم."""
+    if g.status != "mastered" or not choice or not rec.total:
+        return None
+    kind, _, dim = str(choice).partition(":")
+    if kind not in dict(GoalProbe.KINDS) or (kind == "gen") != bool(dim) or (dim and dim not in dict(GoalProbe.GEN_DIMS)):
+        return None
+    pct = round(rec.pct, 1)
+    p = GoalProbe.objects.create(goal=g, session=sess, kind=kind, dimension=dim if kind == "gen" else "",
+                                 date=timezone.localtime(sess.started_at).date(), correct=rec.correct, total=rec.total,
+                                 pct=pct, passed=pct >= g.mastery_pct, recorded_by=request.user)
+    if not p.passed:
+        S.probe_failed_alert(g, p)
+    return p
 
 
 def _can_edit_session(request, sess):
@@ -481,6 +519,7 @@ def live_save(request, pk):
             first = sess.trials.order_by("recorded_at").first()
             recorded_at = first.recorded_at if first else sess.started_at
             sess.trials.all().delete()
+            sess.probes.all().delete()
             sess.location = data.get("location") or sess.location
             sess.notes = (data.get("notes") or "")[:5000]
             sess.ended_at = timezone.now()
@@ -514,6 +553,8 @@ def live_save(request, pk):
                 rec.recorded_at = recorded_at
             rec.save()
             n += 1
+            if b.get("probe") and P.has_feature(request.center, "maintenance"):
+                _save_probe(request, sess, g, rec, b.get("probe"))
         # ضغطات لوحة التواصل في هذه الجلسة
         comm = data.get("comm") if isinstance(data.get("comm"), list) else []
         board = getattr(child, "comm_board", None) if comm else None
@@ -544,7 +585,9 @@ def live_save(request, pk):
                 "participation": score("participation"), "homework": score("homework"),
                 "notes": str(fam.get("notes") or "")[:500], "recorded_by": request.user})
     audit(request, action, child, f"{n} blocks, {n_comm} board taps")
-    return JsonResponse({"ok": True, "session": sess.pk, "blocks": n, "comm": n_comm})
+    return JsonResponse({"ok": True, "session": sess.pk, "blocks": n, "comm": n_comm,
+                         "probes": [{"goal": p.goal.title, "kind": p.get_kind_display(), "pct": p.pct, "passed": p.passed}
+                                    for p in sess.probes.select_related("goal")]})
 
 
 # ---------------------------------------------------------------- السلوك

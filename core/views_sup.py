@@ -83,6 +83,8 @@ def probe_save(request, gid):
     p = GoalProbe.objects.create(goal=goal, kind=kind, dimension=dim, date=_date(request.POST.get("date"), timezone.localdate()),
                                  correct=correct, total=total, pct=pct, passed=pct >= goal.mastery_pct,
                                  notes=(request.POST.get("notes") or "")[:500], recorded_by=request.user)
+    if not p.passed:
+        S.probe_failed_alert(goal, p)
     if not p.passed and request.POST.get("reopen"):
         goal.status, goal.mastered_at, goal.phase = "active", None, "training"
         goal.save(update_fields=["status", "mastered_at", "phase"])

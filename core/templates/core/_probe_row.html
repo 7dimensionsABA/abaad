@@ -1,6 +1,6 @@
 <div class="goal"><div class="row sb"><div><a href="{% url 'child' g.child_id %}?tab=skills"><b>{{ g.child.name }}</b></a> · {{ g.title|truncatechars:70 }}
 <div class="mut">أُتقن {{ g.mastered_at|date:"Y-m-d" }} · معيار الإتقان {{ g.mastery_pct }}%</div></div>
-<span class="tag {% if state == 'overdue' %}bad{% elif state == 'due' %}warn{% else %}p{% endif %}">{% if kind == "m2w" %}احتفاظ بعد أسبوعين{% elif kind == "m1m" %}احتفاظ بعد شهر{% else %}تعميم{% endif %}{% if due %} · {{ due|date:"m-d" }}{% if state == "overdue" %} (متأخر){% endif %}{% endif %}</span></div>
+<span class="tag {% if state == 'overdue' %}bad{% elif state == 'due' %}warn{% else %}p{% endif %}">{% if kind == "m2w" %}احتفاظ بعد أسبوعين{% elif kind == "m1m" %}احتفاظ بعد شهر{% elif kind == "m3m" %}احتفاظ بعد 3 أشهر{% else %}تعميم{% endif %}{% if due %} · {{ due|date:"m-d" }}{% if state == "overdue" %} (متأخر){% endif %}{% endif %}</span></div>
 <form method="post" action="{% url 'probe_save' g.pk %}" class="probeform" style="margin-top:6px">{% csrf_token %}<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
 <label>التاريخ<input type="date" name="date" value="{{ today|date:'Y-m-d' }}"></label>
 <label>صحيحة<input type="number" name="correct" min="0" required style="width:70px"></label>
