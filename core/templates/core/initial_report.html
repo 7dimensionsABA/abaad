@@ -8,7 +8,7 @@
 </div>
 <form method="post" class="card">{% csrf_token %}
   <p><label>عنوان التقرير</label><input name="title" value="{{ rep.title }}" maxlength="150"></p>
-  {% for k, label, text in fields %}<p><label for="s-{{ k }}">{{ label }}</label><textarea id="s-{{ k }}" name="{{ k }}" rows="{% if k == 'recommendations' %}9{% else %}5{% endif %}">{{ text }}</textarea></p>{% endfor %}
+  {% for k, label, text in fields %}<p><label for="s-{{ k }}">{{ label }}</label>{% if ai_on %}{% with tid="s-"|add:k %}{% include "core/_ai_btn.html" with kind="initial" target=tid label=label %}{% endwith %}{% endif %}<textarea id="s-{{ k }}" name="{{ k }}" rows="{% if k == 'recommendations' %}9{% else %}5{% endif %}">{{ text }}</textarea></p>{% endfor %}
   <div class="row">
     <button class="btn pri" name="action" value="save">حفظ</button>
     {% if approver %}<button class="btn ok" name="action" value="approve">حفظ واعتماد</button>{% endif %}

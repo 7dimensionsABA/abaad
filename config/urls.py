@@ -15,6 +15,7 @@ from core import views_password as vpw
 from core import views_transfer as vt
 from core import views_initial as vir
 from core import views_intake as vin
+from core import views_ai as vai
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -101,6 +102,8 @@ urlpatterns = [
     path("children/<int:pk>/family/engagement/", v.family_engagement_save, name="family_engagement_save"),
     path("children/<int:pk>/notes/", v.note_add, name="note_add"),
     path("settings/", v.center_settings, name="settings"),
+    path("ai/polish/", vai.polish, name="ai_polish"),
+    path("ai/goals/", vai.goals, name="ai_goals"),
     path("staff/", v.staff_list, name="staff"),
     path("staff/new/", v.staff_edit, name="staff_new"),
     path("staff/import/", vbulk.staff_import, name="staff_import"),

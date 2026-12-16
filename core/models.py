@@ -63,6 +63,9 @@ class Center(models.Model):
     is_active = models.BooleanField("مفعّل", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     share_code = models.CharField("رمز المركز لأولياء الأمور", max_length=12, null=True, blank=True, unique=True)
+    ai_enabled = models.BooleanField("تفعيل المساعد الذكي", default=False,
+                                     help_text="يقترح صياغة الملاحظات والتقارير وأهدافاً من التقييم. لا يُرسل اسم الطفل ولا بيانات الأسرة، "
+                                               "ولا يُحفظ شيء إلا بعد مراجعة الأخصائي.")
     prefix = models.CharField("رمز المركز", max_length=6, null=True, blank=True, unique=True,
                               help_text="حروف إنجليزية أو أرقام (2–6)، مثل 7D. تبدأ به رموز الأطفال (7D-C-0001) والموظفين (7D-S-001).")
 
