@@ -1,0 +1,23 @@
+<tr id="a{{ a.pk }}" class="att-{{ a.status }}">
+  {% if show_child %}<td><a href="{% url 'child' a.child_id %}?tab=attendance#a{{ a.pk }}"><b>{{ a.child.name }}</b></a></td>{% else %}<td class="mut">{{ forloop.counter }}</td>{% endif %}
+  <td>{{ a.date|date:"Y-m-d" }}{% if a.original_date and a.original_date != a.date %}<div class="mut" style="font-size:11.5px">بدل {{ a.original_date|date:"m-d" }}</div>{% endif %}</td>
+  <td>{{ a.date|date:"l" }}{% if a.time %} · <span dir="ltr">{{ a.time|time:"H:i" }}</span>{% endif %}</td>
+  <td>{{ a.therapist.name|default:"—" }}</td>
+  <td>{% if a.status == "attended" %}<span class="tag ok">✓ حضر</span>{% if a.session_id %} <a class="mut" href="{% url 'session_note' a.child_id a.session_id %}">الجلسة</a>{% endif %}
+    {% elif a.status == "absent" %}<span class="tag bad">✗ لم يحضر</span>
+    <div style="font-size:12.5px;margin-top:2px">{{ a.get_reason_display }}{% if a.terms %} · {{ a.get_terms_display }}{% endif %}{% if a.by_parent %} · اعتذار عبر البوابة{% endif %}</div>
+    {% elif a.date < today %}<span class="tag warn">لم يُسجَّل</span>{% else %}<span class="tag">مقرر</span>{% endif %}
+    {% if a.note %}<div class="mut" style="font-size:12px">{{ a.note }}</div>{% endif %}</td>
+  <td>{% if a.status == "attended" or a.status == "absent" and a.counts %}<b>تُحسب</b>{% elif a.status == "absent" %}<span style="color:#047857">لا تُحسب</span>{% else %}—{% endif %}</td>
+  <td class="noprint">
+  {% if a.status == "scheduled" %}
+    <form method="post" action="{% url 'appt_action' a.pk %}" class="inline">{% csrf_token %}{% if show_child %}<input type="hidden" name="next" value="today">{% endif %}<button class="btn sm pri" name="action" value="attend">حضر</button></form>
+    <button type="button" class="btn sm" onclick="attOpen({{ a.pk }})">لم يحضر</button>
+    {% if can_manage %}<details class="inline-d"><summary class="btn sm">تعديل</summary>
+      <form method="post" action="{% url 'appt_action' a.pk %}" class="row" style="margin-top:6px">{% csrf_token %}<input type="date" name="date" value="{{ a.date|date:'Y-m-d' }}" style="max-width:150px"><input type="time" name="time" value="{{ a.time|time:'H:i' }}" style="max-width:110px"><button class="btn sm" name="action" value="move">حفظ</button><button class="btn sm" name="action" value="delete" onclick="return confirm('حذف الموعد؟ يعود رصيده للباقة.')">حذف</button></form></details>{% endif %}
+  {% else %}
+    <form method="post" action="{% url 'appt_action' a.pk %}" class="inline">{% csrf_token %}{% if show_child %}<input type="hidden" name="next" value="today">{% endif %}<button class="btn sm" name="action" value="reset" onclick="return confirm('إعادة الموعد إلى «مقرر»؟')">تراجع</button></form>
+    {% if a.status == "absent" and a.reason == "family" and can_manage %}<button type="button" class="btn sm" onclick="attOpen({{ a.pk }},'{{ a.terms }}',{{ a.counts|yesno:'1,0' }})">قرار الاحتساب</button>{% endif %}
+  {% endif %}
+  </td>
+</tr>

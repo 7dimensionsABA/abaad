@@ -23,7 +23,8 @@ from .models import (ASSIST_LEVELS, CHAINING, DIRECTIONS, DISCIPLINES, SPEECH_LE
 
 TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
         ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
-        ("prefs", "تقييم التفضيلات"), ("family", "تدريب الأسرة"), ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات")]
+        ("prefs", "تقييم التفضيلات"), ("family", "تدريب الأسرة"), ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات"),
+        ("attendance", "الحضور والباقات")]
 # ميزة الباقة التي يحتاجها كل قسم
 TAB_FEATURE = {"assessment": "assessment", "behavior": "behavior", "bip": "behavior", "reports": "reports", "ioa": "ioa", "prefs": "assessment", "family": "parent_portal"}
 
@@ -207,6 +208,9 @@ def child_detail(request, pk):
         ctx.update(history_ctx(child))
     elif tab == "notes":
         ctx["notes"] = child.child_notes.select_related("author")
+    elif tab == "attendance":
+        from .views_attendance import tab_ctx
+        ctx.update(tab_ctx(request, child))
     else:
         ctx["sessions"] = child.sessions.select_related("therapist")[:15]
         from .views_parents import parents_ctx
@@ -585,6 +589,12 @@ def live_save(request, pk):
                 "participation": score("participation"), "homework": score("homework"),
                 "notes": str(fam.get("notes") or "")[:500], "recorded_by": request.user})
     audit(request, action, child, f"{n} blocks, {n_comm} board taps")
+    if n and not data.get("session"):
+        try:
+            from .attendance import auto_attend
+            auto_attend(sess)
+        except Exception:
+            pass
     return JsonResponse({"ok": True, "session": sess.pk, "blocks": n, "comm": n_comm,
                          "probes": [{"goal": p.goal.title, "kind": p.get_kind_display(), "pct": p.pct, "passed": p.passed}
                                     for p in sess.probes.select_related("goal")]})
@@ -1236,7 +1246,8 @@ def parent_child(request, pk):
     week = timezone.localdate() - timedelta(days=6)
     fam_goals = [{"fg": fg, "week": fg.practices.filter(date__gte=week).count(), "recent": list(fg.practices.all()[:3])}
                  for fg in child.family_goals.filter(is_active=True)] if P.has_feature(child.center, "parent_portal") else []
-    return render(request, "core/parent_child.html", {"child": child, "goals": goals, "reports": reports, "notes": notes,
+    from .views_attendance import parent_ctx as att_ctx
+    return render(request, "core/parent_child.html", {**att_ctx(child), "child": child, "goals": goals, "reports": reports, "notes": notes,
                                                       "initial_reports": initial_reports,
                                                       "intake": FamilyIntake.objects.filter(child=child).first(),
                                                       "fam_goals": fam_goals,

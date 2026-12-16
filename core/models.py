@@ -62,6 +62,10 @@ class Center(models.Model):
     subscription_ends = models.DateField("نهاية الاشتراك", null=True, blank=True)
     is_active = models.BooleanField("مفعّل", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    terms_url = models.URLField("رابط شروط وأحكام الخدمة", blank=True,
+                                help_text="يظهر للأسرة عند الاعتذار عن موعد، ويُستند إليه في قرار احتساب الغياب.")
+    notice_hours = models.PositiveSmallIntegerField("مهلة الاعتذار حسب الشروط (ساعة)", default=24,
+                                                    help_text="اعتذار الأسرة قبل الموعد بهذه المدة أو أكثر يُقترح «متوافقاً مع الشروط».")
     share_code = models.CharField("رمز المركز لأولياء الأمور", max_length=12, null=True, blank=True, unique=True)
     ai_enabled = models.BooleanField("تفعيل المساعد الذكي", default=False,
                                      help_text="يقترح صياغة الملاحظات والتقارير وأهدافاً من التقييم. لا يُرسل اسم الطفل ولا بيانات الأسرة، "
@@ -1021,3 +1025,59 @@ class SurveyResponse(models.Model):
 
     def __str__(self):
         return f"{self.user} — {self.get_status_display()}"
+
+
+class SessionPackage(models.Model):
+    """باقة جلسات للطفل (12 أو 24 جلسة). رصيدها = الحجم − المحتسب − المجدول."""
+    SIZES = [(12, "12 جلسة"), (24, "24 جلسة")]
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="packages")
+    size = models.PositiveSmallIntegerField("عدد جلسات الباقة", default=12)
+    start_date = models.DateField("تاريخ البداية", default=date.today)
+    expires_on = models.DateField("تنتهي صلاحيتها في", null=True, blank=True)
+    therapist = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="+", verbose_name="الأخصائي")
+    minutes = models.PositiveSmallIntegerField("مدة الجلسة (دقيقة)", default=60)
+    is_active = models.BooleanField("نشطة", default=True)
+    note = models.CharField("ملاحظة", max_length=300, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-is_active", "-start_date", "-id"]
+        verbose_name = "باقة جلسات"
+        verbose_name_plural = "باقات الجلسات"
+
+    def __str__(self):
+        return f"{self.child} — {self.size} جلسة"
+
+
+class Appointment(models.Model):
+    """موعد جلسة مقرر وحالة حضوره. يُحسب من الباقة إذا حضر، أو غاب وقرار الاحتساب «تُحسب»."""
+    STATUSES = [("scheduled", "مقرر"), ("attended", "حضر"), ("absent", "لم يحضر")]
+    REASONS = [("family", "تعذّر الأسرة"), ("therapist", "تعذّر الأخصائي"), ("center", "تعذّر المركز")]
+    TERMS = [("ok", "متوافق مع شروط وأحكام الخدمة"), ("breach", "غير متوافق مع شروط وأحكام الخدمة")]
+    package = models.ForeignKey(SessionPackage, null=True, blank=True, on_delete=models.CASCADE, related_name="appointments")
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="appointments")
+    therapist = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="appointments", verbose_name="الأخصائي")
+    date = models.DateField("التاريخ")
+    time = models.TimeField("الوقت", null=True, blank=True)
+    original_date = models.DateField("التاريخ الأصلي", null=True, blank=True)
+    status = models.CharField("الحالة", max_length=10, choices=STATUSES, default="scheduled")
+    reason = models.CharField("سبب الغياب", max_length=10, choices=REASONS, blank=True)
+    terms = models.CharField("حسب شروط الخدمة", max_length=6, choices=TERMS, blank=True)
+    counts = models.BooleanField("تُحسب من الباقة", default=False)
+    by_parent = models.BooleanField("اعتذار من الأسرة عبر البوابة", default=False)
+    note = models.CharField("ملاحظة", max_length=300, blank=True)
+    session = models.ForeignKey("Session", null=True, blank=True, on_delete=models.SET_NULL, related_name="appointments")
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    recorded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date", "time", "id"]
+        verbose_name = "موعد جلسة"
+        verbose_name_plural = "مواعيد الجلسات"
+
+    def __str__(self):
+        return f"{self.child} — {self.date}"

@@ -2442,3 +2442,70 @@ class SurveyAdminTests(Base):
         self.assertContains(r, "تقويم")
         r = self.client.post("/admin/core/surveyresponse/", {"action": "export_csv", "_selected_action": [pk]})
         self.assertContains(r, "تقويم")
+
+
+class AttendanceTests(Base):
+    def test_package_generate_and_balance(self):
+        from . import attendance as A
+        from .models import Appointment, SessionPackage
+        self.login("sup")
+        start = timezone.localdate()
+        r = self.client.post(f"/children/{self.kid.pk}/packages/new/", {"size": "12", "start": f"{start:%Y-%m-%d}",
+                                                                        "days": ["6", "1"], "time": "16:00"})
+        p = SessionPackage.objects.get()
+        appts = list(p.appointments.all())
+        self.assertEqual(len(appts), 12)
+        self.assertTrue(all(a.date.weekday() in (6, 1) for a in appts))
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=attendance"), "باقة 12 جلسة")
+        a1, a2, a3, a4 = appts[:4]
+        self.client.post(f"/appointments/{a1.pk}/", {"action": "attend"})
+        self.client.post(f"/appointments/{a2.pk}/", {"action": "absent", "reason": "family", "terms": "ok"})
+        self.client.post(f"/appointments/{a3.pk}/", {"action": "absent", "reason": "family", "terms": "breach"})
+        self.client.post(f"/appointments/{a4.pk}/", {"action": "absent", "reason": "therapist"})
+        a2.refresh_from_db(); a3.refresh_from_db(); a4.refresh_from_db()
+        self.assertEqual((a2.counts, a3.counts, a4.counts), (False, True, False))
+        b = A.balance(p)
+        self.assertEqual((b["used"], b["scheduled"], b["to_schedule"], b["absent_free"]), (2, 8, 2, 2))
+        # تعويض: موعد جديد من الرصيد
+        self.client.post(f"/packages/{p.pk}/", {"action": "add", "date": f"{start + timedelta(days=60):%Y-%m-%d}", "time": "10:00"})
+        self.assertEqual(A.balance(p)["to_schedule"], 1)
+        # المشرف يغيّر قرار الاحتساب
+        self.client.post(f"/appointments/{a3.pk}/", {"action": "absent", "reason": "family", "terms": "breach", "counts": "0"})
+        a3.refresh_from_db()
+        self.assertFalse(a3.counts)
+        r = self.client.get(f"/attendance/?d={a1.date:%Y-%m-%d}")
+        self.assertContains(r, self.kid.name)
+
+    def test_therapist_limits_and_auto_attend_and_parent_apology(self):
+        from .models import Appointment, SessionPackage
+        today = timezone.localdate()
+        p = SessionPackage.objects.create(child=self.kid, size=12, start_date=today)
+        a = Appointment.objects.create(package=p, child=self.kid, date=today, therapist=self.th)
+        fut = Appointment.objects.create(package=p, child=self.kid, date=today + timedelta(days=5),
+                                         time=timezone.localtime().time().replace(microsecond=0))
+        self.login("th")
+        # الأخصائي لا يغيّر قرار الاحتساب المقترح
+        self.client.post(f"/appointments/{a.pk}/", {"action": "absent", "reason": "family", "terms": "breach", "counts": "0"})
+        a.refresh_from_db()
+        self.assertEqual(a.status, "scheduled")
+        self.assertEqual(self.client.post(f"/packages/{p.pk}/", {"action": "close"}).status_code, 403)
+        # الجلسة الحية تسجّل الحضور تلقائياً
+        body = {"location": "center", "blocks": [{"goal": self.goal.pk, "phase": "training", "seq": ["+", "-"]}]}
+        j = self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps(body), content_type="application/json").json()
+        a.refresh_from_db()
+        self.assertEqual((a.status, a.counts, a.session_id), ("attended", True, j["session"]))
+        # اعتذار الأسرة قبل المهلة: متوافق ولا يُحسب
+        self.login("par")
+        self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "أعتذر عن الموعد")
+        self.client.post(f"/parent/appointments/{fut.pk}/apologize/", {"note": "سفر"})
+        fut.refresh_from_db()
+        self.assertEqual((fut.status, fut.reason, fut.terms, fut.counts, fut.by_parent), ("absent", "family", "ok", False, True))
+        self.assertTrue(self.th.notifications.filter(text__contains="اعتذرت").exists())
+        # اعتذار متأخر: غير متوافق ويُحسب
+        late = Appointment.objects.create(package=p, child=self.kid, date=today + timedelta(days=1), time=timezone.localtime().time().replace(microsecond=0))
+        self.client.post(f"/parent/appointments/{late.pk}/apologize/")
+        late.refresh_from_db()
+        self.assertEqual((late.terms, late.counts), ("breach", True))
+        # ولي أمر آخر لا يصل لموعد ليس لطفله
+        other = Appointment.objects.create(child=self.kid2, date=today + timedelta(days=9))
+        self.assertEqual(self.client.post(f"/parent/appointments/{other.pk}/apologize/").status_code, 404)

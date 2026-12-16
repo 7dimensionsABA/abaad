@@ -324,3 +324,13 @@ img,video{max-width:100%;height:auto}
 .svrate input:focus-visible+span,.svnps input:focus-visible+span{outline:2px solid #0f766e;outline-offset:2px}
 @media print{.svcard{display:none}}
 .svchoice{flex-wrap:wrap}
+.attbar{height:8px;background:#eef1f0;border-radius:8px;overflow:hidden;margin:10px 0}
+.attbar span{display:block;height:100%;background:#0f766e}
+.attkpi>div{display:flex;flex-direction:column;align-items:center;padding:6px;background:#f7faf9;border-radius:10px}
+.attkpi b{font-size:22px}.attkpi span{font-size:12px;color:#666;text-align:center}
+.atttbl{margin-top:10px}.atttbl td{vertical-align:top}
+.att-attended td{background:#f3fbf7}.att-absent td{background:#fdf5f5}
+form.inline{display:inline}.inline-d{display:inline-block}.inline-d summary{list-style:none;display:inline-block}
+.attdlg{border:0;border-radius:14px;padding:18px;width:min(520px,94vw);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.attdlg::backdrop{background:rgba(0,0,0,.35)}.attdlg .seg{flex-wrap:wrap}
+label.chk{display:inline-flex;gap:4px;align-items:center;font-weight:500;margin-inline-end:8px}

@@ -1,0 +1,235 @@
+"""الباقات والمواعيد وسجل الحضور."""
+from datetime import datetime, timedelta
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from . import attendance as A
+from . import permissions as P
+from . import services as S
+from .access import audit, get_child, require_perm, staff_required, visible_children
+from .models import Appointment, SessionPackage, User
+
+
+def _date(v):
+    try:
+        return datetime.strptime(v or "", "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _time(v):
+    try:
+        return datetime.strptime(v or "", "%H:%M").time()
+    except ValueError:
+        return None
+
+
+def _staff(request, pk):
+    u = User.objects.filter(pk=pk or 0, center=request.center, is_active=True,
+                            role__in=["therapist", "supervisor", "center_admin"]).first()
+    return u
+
+
+def tab_ctx(request, child):
+    ctx = A.child_summary(child)
+    ctx.update({"weekdays": A.WEEKDAYS, "sizes": SessionPackage.SIZES, "reasons": Appointment.REASONS,
+                "terms_opts": Appointment.TERMS, "today": timezone.localdate(),
+                "staff": User.objects.filter(center=request.center, is_active=True,
+                                             role__in=["therapist", "supervisor", "center_admin"]),
+                "can_manage": P.can(request, "attendance_manage"), "rate": A.attendance_rate(child),
+                "edit_days": A.EDIT_DAYS})
+    return ctx
+
+
+def _back(child, anchor=""):
+    return redirect(f"/children/{child.pk}/?tab=attendance{anchor}")
+
+
+@require_POST
+@staff_required
+def package_create(request, pk):
+    require_perm(request, "attendance_manage")
+    child = get_child(request, pk)
+    try:
+        size = max(1, min(200, int(request.POST.get("size") or 12)))
+    except ValueError:
+        size = 12
+    try:
+        minutes = max(10, min(240, int(request.POST.get("minutes") or 60)))
+    except ValueError:
+        minutes = 60
+    p = SessionPackage.objects.create(child=child, size=size, start_date=_date(request.POST.get("start")) or timezone.localdate(),
+                                      expires_on=_date(request.POST.get("expires")), minutes=minutes,
+                                      therapist=_staff(request, request.POST.get("therapist")),
+                                      note=(request.POST.get("note") or "")[:300], created_by=request.user)
+    n = len(A.generate(p, request.POST.getlist("days"), _time(request.POST.get("time"))))
+    audit(request, "package_create", child, f"{size} جلسة")
+    messages.success(request, f"أُضيفت باقة {size} جلسة" + (f" وجُدول {n} موعداً." if n else ". أضف المواعيد بالتنسيق مع الأسرة."))
+    return _back(child, f"#pkg{p.pk}")
+
+
+@require_POST
+@staff_required
+def package_action(request, pid):
+    require_perm(request, "attendance_manage")
+    p = get_object_or_404(SessionPackage, pk=pid)
+    child = get_child(request, p.child_id)
+    act = request.POST.get("action")
+    if act == "generate":
+        n = len(A.generate(p, request.POST.getlist("days"), _time(request.POST.get("time")),
+                           _date(request.POST.get("start")) or timezone.localdate(), _staff(request, request.POST.get("therapist"))))
+        messages.success(request, f"جُدول {n} موعداً." if n else "لا يوجد رصيد للجدولة، أو لم تُحدَّد الأيام.")
+    elif act == "add":
+        d = _date(request.POST.get("date"))
+        if not d:
+            messages.error(request, "حدد تاريخ الموعد.")
+        elif A.balance(p)["to_schedule"] < 1:
+            messages.error(request, "لا يوجد رصيد في الباقة لموعد جديد.")
+        else:
+            Appointment.objects.create(package=p, child=child, date=d, original_date=d, time=_time(request.POST.get("time")),
+                                       therapist=_staff(request, request.POST.get("therapist")) or p.therapist)
+            messages.success(request, "أُضيف الموعد.")
+    elif act == "close":
+        p.is_active = False
+        p.save()
+        p.appointments.filter(status="scheduled").delete()
+        messages.success(request, "أُغلقت الباقة وأُلغيت مواعيدها القادمة.")
+    elif act == "reopen":
+        p.is_active = True
+        p.save()
+    elif act == "edit":
+        p.expires_on = _date(request.POST.get("expires"))
+        p.therapist = _staff(request, request.POST.get("therapist")) or p.therapist
+        p.note = (request.POST.get("note") or "")[:300]
+        p.save()
+    audit(request, "package_" + (act or ""), child, str(p.pk))
+    return _back(child, f"#pkg{p.pk}")
+
+
+def _assigned(request, child):
+    return P.can(request, "children_view_all") or child.therapists.filter(pk=request.user.pk).exists()
+
+
+@require_POST
+@staff_required
+def appt_action(request, aid):
+    a = get_object_or_404(Appointment.objects.select_related("child__center", "package"), pk=aid)
+    child = get_child(request, a.child_id)
+    act = request.POST.get("action")
+    manage = P.can(request, "attendance_manage")
+    if act in ("move", "delete") and not manage:
+        raise PermissionDenied("تعديل المواعيد لمن يملك صلاحية إدارة الحضور.")
+    if act in ("attend", "absent", "reset"):
+        if not (manage or (P.can(request, "sessions_record") and _assigned(request, child))):
+            raise PermissionDenied("لا تملك صلاحية تسجيل الحضور لهذا الطفل.")
+        if not manage and (A.editable_late(a) or a.date > timezone.localdate()):
+            messages.error(request, "التسجيل لموعد قادم أو تعديل موعد مضى عليه أكثر من يومين يحتاج المشرف أو مدير المركز.")
+            return _back(child, f"#a{a.pk}")
+    if act == "attend":
+        a.status, a.reason, a.terms, a.counts = "attended", "", "", True
+    elif act == "absent":
+        reason = request.POST.get("reason")
+        if reason not in dict(Appointment.REASONS):
+            messages.error(request, "اختر سبب الغياب.")
+            return _back(child, f"#a{a.pk}")
+        terms = request.POST.get("terms") if reason == "family" and request.POST.get("terms") in dict(Appointment.TERMS) else ""
+        if reason == "family" and not terms:
+            messages.error(request, "حدد هل الغياب متوافق مع شروط وأحكام الخدمة أم لا.")
+            return _back(child, f"#a{a.pk}")
+        suggested = A.suggest_counts(reason, terms)
+        counts = suggested
+        if reason == "family" and request.POST.get("counts") in ("1", "0"):
+            counts = request.POST.get("counts") == "1"
+            if counts != suggested and not manage:
+                messages.error(request, "تغيير قرار الاحتساب عن المقترح يحتاج المشرف أو مدير المركز.")
+                return _back(child, f"#a{a.pk}")
+        a.status, a.reason, a.terms, a.counts = "absent", reason, terms, counts
+    elif act == "reset":
+        a.status, a.reason, a.terms, a.counts, a.session = "scheduled", "", "", False, None
+    elif act == "move":
+        d = _date(request.POST.get("date"))
+        if not d or a.status != "scheduled":
+            messages.error(request, "يمكن تغيير موعد مقرر فقط، بتاريخ صحيح.")
+            return _back(child, f"#a{a.pk}")
+        a.original_date = a.original_date or a.date
+        a.date, a.time = d, _time(request.POST.get("time")) or a.time
+        t = _staff(request, request.POST.get("therapist"))
+        if t:
+            a.therapist = t
+    elif act == "delete":
+        if a.status != "scheduled":
+            messages.error(request, "لا يُحذف موعد مسجَّل حضوره. أعده لـ«مقرر» أولاً.")
+            return _back(child, f"#a{a.pk}")
+        a.delete()
+        audit(request, "appt_delete", child, str(aid))
+        return _back(child)
+    else:
+        return _back(child)
+    if act in ("attend", "absent", "reset"):
+        a.recorded_by, a.recorded_at = request.user, timezone.now()
+    a.note = (request.POST.get("note") or a.note)[:300]
+    a.save()
+    audit(request, "appt_" + act, child, f"{a.date} {a.get_status_display()} {a.get_reason_display()}")
+    if act == "absent" and a.reason == "therapist" and a.package:
+        messages.info(request, "سُجّل تعذّر الأخصائي ولم يُحسب من الباقة. جدول موعداً تعويضياً من رصيد الباقة.")
+    nxt = request.POST.get("next")
+    if nxt == "today":
+        return redirect(f"/attendance/?d={a.date:%Y-%m-%d}")
+    return _back(child, f"#a{a.pk}")
+
+
+@staff_required
+def today(request):
+    d = _date(request.GET.get("d")) or timezone.localdate()
+    kids = visible_children(request).filter(is_active=True)
+    appts = (Appointment.objects.filter(child__in=kids, date=d).select_related("child", "therapist", "package")
+             .order_by("time", "child__name"))
+    mine = request.GET.get("mine") == "1"
+    if mine:
+        appts = appts.filter(therapist=request.user)
+    rows = list(appts)
+    stats = {"total": len(rows), "attended": sum(1 for a in rows if a.status == "attended"),
+             "absent": sum(1 for a in rows if a.status == "absent"), "pending": sum(1 for a in rows if a.status == "scheduled")}
+    return render(request, "core/attendance_today.html", {
+        "rows": rows, "d": d, "prev": d - timedelta(days=1), "next": d + timedelta(days=1), "stats": stats, "mine": mine,
+        "reasons": Appointment.REASONS, "terms_opts": Appointment.TERMS, "nav": "attendance",
+        "is_today": d == timezone.localdate(), "today": timezone.localdate(), "can_manage": P.can(request, "attendance_manage")})
+
+
+@require_POST
+def parent_apologize(request, aid):
+    if not request.user.is_authenticated or not request.user.is_parent:
+        raise PermissionDenied
+    a = get_object_or_404(Appointment.objects.select_related("child__center"), pk=aid,
+                          child__in=request.user.parent_children.all(), status="scheduled")
+    if A.appt_dt(a) < timezone.now():
+        messages.error(request, "لا يمكن الاعتذار عن موعد مضى.")
+        return redirect("parent_child", pk=a.child_id)
+    terms = A.parent_terms(a)
+    a.status, a.reason, a.terms, a.counts, a.by_parent = "absent", "family", terms, A.suggest_counts("family", terms), True
+    a.note = (request.POST.get("note") or "")[:300]
+    a.recorded_by, a.recorded_at = request.user, timezone.now()
+    a.save()
+    first = a.child.name.split()[0] if a.child.name else ""
+    txt = (f"اعتذرت أسرة {first} عن موعد {a.date:%Y-%m-%d}"
+           + (" (متوافق مع الشروط — لا يُحسب)" if terms == "ok" else " (غير متوافق مع الشروط — يُحسب من الباقة)"))
+    users = set(u for u in a.child.therapists.all() if u.is_active)
+    if a.therapist and a.therapist.is_active:
+        users.add(a.therapist)
+    for u in users:
+        S.notify(u, txt, f"/children/{a.child_id}/?tab=attendance#a{a.pk}")
+    messages.success(request, "وصل اعتذارك للمركز." + ("" if terms == "ok" else
+                     f" الاعتذار جاء بعد مهلة {a.child.center.notice_hours} ساعة المحددة في شروط الخدمة، لذا تُحسب الجلسة من الباقة ما لم يقرر المركز غير ذلك."))
+    return redirect("parent_child", pk=a.child_id)
+
+
+def parent_ctx(child):
+    pk = child.packages.filter(is_active=True).first()
+    upcoming = list(child.appointments.filter(status="scheduled", date__gte=timezone.localdate()).select_related("therapist")[:8])
+    history = list(child.appointments.exclude(status="scheduled").order_by("-date", "-time")[:12])
+    return {"att_pkg": pk, "att_bal": A.balance(pk) if pk else None, "att_upcoming": upcoming, "att_history": history,
+            "att_terms_url": child.center.terms_url, "att_notice": child.center.notice_hours}
