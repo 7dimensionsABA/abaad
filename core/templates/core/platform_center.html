@@ -15,4 +15,5 @@
 </div><div class="row"><button class="btn pri">حفظ</button><a class="btn" href="{% url 'platform_home' %}">رجوع</a></div></form>
 <div class="card" style="margin-top:16px"><h3>مرجع الباقات</h3><table class="t"><tr><th>الباقة</th><th>الأطفال</th><th>الحسابات</th><th>السعر</th></tr>
 {% for p in plans %}<tr><td>{{ p.name }}</td><td>{{ p.children|default_if_none:"حسب المقاعد المدفوعة" }}</td><td>{{ p.staff|default_if_none:"بلا حد" }}</td><td>{{ p.price }}</td></tr>{% endfor %}</table></div>
+{% include "core/_geo_js.html" %}
 {% endblock %}

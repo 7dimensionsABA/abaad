@@ -8,6 +8,76 @@ from .models import (BehaviorPlan, Branch, Center, Child, DevelopmentalHistory, 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 
 
+class PhoneInput(forms.TextInput):
+    """حقل جوال يظهر قبله مفتاح دولة المركز (+966) ويُكتب فيه الرقم المحلي فقط."""
+    template_name = "core/widgets/phone.html"
+    input_type = "tel"
+
+    def __init__(self, attrs=None, country=None, multi=False):
+        base = {"inputmode": "tel", "autocomplete": "tel", "placeholder": "5XXXXXXXX", "dir": "ltr"}
+        super().__init__({**base, **(attrs or {})})
+        self.country, self.multi = country, multi
+
+    def format_value(self, value):
+        from . import geo
+        if not value:
+            return None
+        if self.multi:
+            return " · ".join(geo.local_part(p, self.country) for p in str(value).split(" · "))
+        return geo.local_part(str(value), self.country)
+
+    def get_context(self, name, value, attrs):
+        from . import geo
+        ctx = super().get_context(name, value, attrs)
+        ctx["widget"]["dial"] = geo.dial(self.country)
+        return ctx
+
+
+def set_country(form, code):
+    """يضبط مفتاح الدولة لكل حقول الجوال في النموذج، وقائمة المدن إن وُجدت."""
+    from . import geo
+    form.country = code if code in geo.COUNTRIES else geo.DEFAULT
+    for name in getattr(form, "phone_fields", ()):
+        if name in form.fields:
+            w = form.fields[name].widget
+            if not isinstance(w, PhoneInput):
+                w = form.fields[name].widget = PhoneInput(country=form.country, multi=name == "phones")
+            w.country = form.country
+    if "city" in form.fields:
+        cur = form.data.get(form.add_prefix("city")) if form.is_bound else (form.initial.get("city") or getattr(getattr(form, "instance", None), "city", ""))
+        form.fields["city"].widget = forms.Select(choices=geo.city_choices(form.country, cur if cur != geo.OTHER else ""),
+                                                  attrs={"data-city": "1"})
+        form.fields.setdefault("city_other", forms.CharField(label="اسم المدينة", required=False, max_length=100,
+                                                             widget=forms.TextInput(attrs={"data-city-other": "1", "placeholder": "اكتب اسم المدينة"})))
+        # المدينة الأخرى تظهر بعد حقل المدينة مباشرة
+        keys = list(form.fields)
+        keys.remove("city_other")
+        keys.insert(keys.index("city") + 1, "city_other")
+        form.fields = {k: form.fields[k] for k in keys}
+
+
+def clean_geo(form, cleaned):
+    from . import geo
+    if "country" in form.fields:
+        if cleaned.get("country") not in geo.COUNTRIES:
+            cleaned["country"] = getattr(getattr(form, "instance", None), "country", None) or geo.DEFAULT
+    code = cleaned.get("country") or getattr(form, "country", None)
+    if "city" in form.fields:
+        c = (cleaned.get("city") or "").strip()
+        if c == geo.OTHER:
+            c = (cleaned.get("city_other") or "").strip()
+            if not c:
+                form.add_error("city_other", "اكتب اسم المدينة.")
+        cleaned["city"] = c[:100]
+    for name in getattr(form, "phone_fields", ()):
+        if name in cleaned and cleaned.get(name):
+            try:
+                cleaned[name] = geo.normalize(cleaned[name], code, multi=name == "phones")
+            except ValueError:
+                form.add_error(name, f"رقم غير صحيح. اكتبه بدون مفتاح الدولة، مثل 5XXXXXXXX (المفتاح +{geo.dial(code)}).")
+    return cleaned
+
+
 class ChildForm(forms.ModelForm):
     class Meta:
         model = Child
@@ -86,15 +156,24 @@ class CenterSettingsForm(forms.ModelForm):
 
     class Meta:
         model = Center
-        fields = ["name", "prefix", "city", "phones", "phone2", "website", "rights_text", "terms_url", "notice_hours", "ai_enabled"]
+        fields = ["name", "prefix", "country", "city", "phones", "phone2", "website", "rights_text", "terms_url", "notice_hours", "ai_enabled"]
         widgets = {"prefix": forms.TextInput(attrs={"dir": "ltr", "placeholder": "7D", "style": "max-width:140px;text-transform:uppercase"})}
+
+    phone_fields = ("phones", "phone2")
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
+        from . import geo
+        self.fields["country"].widget = forms.Select(choices=geo.country_choices(), attrs={"data-country": "1"})
+        self.fields["country"].required = False
+        set_country(self, (self.data.get("country") if self.is_bound else None) or self.instance.country)
         from . import ai
         if not ai.available():
             self.fields.pop("ai_enabled", None)
         self.fields["notice_hours"].required = False
+
+    def clean(self):
+        return clean_geo(self, super().clean())
 
     def clean_notice_hours(self):
         v = self.cleaned_data.get("notice_hours")
@@ -138,8 +217,20 @@ class CenterSettingsForm(forms.ModelForm):
 class CenterAdminForm(forms.ModelForm):
     class Meta:
         model = Center
-        fields = ["name", "city", "phones", "phone2", "website", "rights_text", "plan", "max_children", "max_staff", "subscription_ends", "is_active"]
+        fields = ["name", "country", "city", "phones", "phone2", "website", "rights_text", "plan", "max_children", "max_staff", "subscription_ends", "is_active"]
         widgets = {"subscription_ends": DATE}
+
+    phone_fields = ("phones", "phone2")
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        from . import geo
+        self.fields["country"].widget = forms.Select(choices=geo.country_choices(), attrs={"data-country": "1"})
+        self.fields["country"].required = False
+        set_country(self, (self.data.get("country") if self.is_bound else None) or self.instance.country)
+
+    def clean(self):
+        return clean_geo(self, super().clean())
 
 
 class StaffForm(forms.ModelForm):
@@ -153,8 +244,11 @@ class StaffForm(forms.ModelForm):
                                               widget=forms.CheckboxSelectMultiple,
                                               help_text="للأخصائي الذي لا يرى كل الأطفال. يمكن أيضاً الإسناد من ملف كل طفل.")
 
-    def __init__(self, *a, allow_platform=False, center=None, **kw):
+    phone_fields = ("phone",)
+
+    def __init__(self, *a, allow_platform=False, center=None, country=None, **kw):
         super().__init__(*a, **kw)
+        set_country(self, country or getattr(center, "country", None) or getattr(getattr(self.instance, "center", None), "country", None))
         self.fields["approver"] = forms.TypedChoiceField(
             label="صلاحية اعتماد التقارير والخطط", required=False, empty_value=None,
             choices=[("", "حسب الدور (المشرف يعتمد، الأخصائي لا)"), ("1", "يعتمد"), ("0", "لا يعتمد")],
@@ -182,6 +276,9 @@ class StaffForm(forms.ModelForm):
         if p:
             validate_password(p, self.instance)
         return p
+
+    def clean(self):
+        return clean_geo(self, super().clean())
 
     def save(self, commit=True):
         u = super().save(commit=False)
