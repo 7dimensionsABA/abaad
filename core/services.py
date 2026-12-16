@@ -33,30 +33,6 @@ CONSEQUENCES = OrderedDict([
     ("لم يحدث شيء / استمر السلوك", "sen"),
 ])
 
-SUGGESTIONS = {
-    "att": {
-        "pre": ["جدول انتباه منتظم (انتباه غير مشروط كل بضع دقائق)", "مدح السلوك المناسب فوراً", "إشراك الطفل في نشاط مع الكبار"],
-        "alt": ["تعليم طلب الانتباه بطريقة مناسبة (نداء، لمسة، بطاقة)"],
-        "con": ["تجاهل مخطط للسلوك مع ضمان السلامة", "انتباه فوري عند السلوك البديل"],
-    },
-    "esc": {
-        "pre": ["تقسيم المهمة إلى خطوات قصيرة", "تقديم خيارات للطفل", "جدول بصري وإنذار مسبق قبل الانتقال", "البدء بمهام سهلة ثم الصعبة (الزخم السلوكي)"],
-        "alt": ["تعليم طلب استراحة أو مساعدة"],
-        "con": ["عدم إنهاء المهمة بسبب السلوك مع توجيه متدرج", "استراحة قصيرة بعد الطلب المناسب"],
-    },
-    "tan": {
-        "pre": ["إنذار مسبق قبل سحب المعزز", "جدول بصري يوضح متى يحصل عليه", "إتاحة بدائل مفضلة"],
-        "alt": ["تعليم الطلب المناسب (كلمة، إشارة، بطاقة PECS)", "تعليم الانتظار تدريجياً"],
-        "con": ["عدم إعطاء الشيء بعد السلوك", "إعطاؤه فوراً عند الطلب المناسب في البداية"],
-    },
-    "sen": {
-        "pre": ["إثراء البيئة بأنشطة حسية مناسبة", "جدول أنشطة حسية منتظم"],
-        "alt": ["تعليم نشاط بديل يعطي نفس الإحساس بطريقة آمنة"],
-        "con": ["إعادة التوجيه لنشاط بديل", "تعزيز فترات عدم حدوث السلوك (DRO)"],
-    },
-}
-
-
 # ---------------------------------------------------------------- المهارات
 def goal_sessions(goal):
     """سجلات الهدف مرتبة زمنياً مع النسبة لكل سجل."""
@@ -220,9 +196,14 @@ def behavior_daily(records, measure, rate=False):
     return out
 
 
+def replacement_plan(child, name):
+    """الخطة التي يكون هذا الاسم سلوكها البديل المقاس (إن وُجدت)."""
+    return child.behavior_plans.filter(replacement_name=name).exclude(replacement_name="").first() if name else None
+
+
 def behavior_phase_for(child, behavior):
-    """المرحلة الافتراضية للتسجيل: «بعد التدخل» إذا بدأ التدخل في خطة هذا السلوك."""
-    p = child.behavior_plans.filter(behavior=behavior).first()
+    """المرحلة الافتراضية للتسجيل: «بعد التدخل» إذا بدأ التدخل في خطة هذا السلوك (أو الخطة التي هو سلوكها البديل)."""
+    p = child.behavior_plans.filter(behavior=behavior).first() or replacement_plan(child, behavior)
     return "intervention" if p and p.intervention_start and p.intervention_start <= timezone.localdate() else "baseline"
 
 
@@ -337,15 +318,24 @@ def plan_chart(plan):
     bd = behavior_daily(recs.filter(phase="baseline"), plan.measure, rate)
     idd = behavior_daily(recs.filter(phase="intervention"), plan.measure, rate)
     points = sorted([(d, 0, round(v, 2)) for d, v in bd] + [(d, 1, round(v, 2)) for d, v in idd])
-    base, inter = [v for _, v in bd], [v for _, v in idd]
-    bm, im = mean(base), mean(inter)
+    rep = replacement_series(plan)
+    if rep:  # أيام سُجّل فيها البديل فقط تُضاف محوراً بلا قيمة للسلوك المشكل
+        have = {d for d, _, _ in points}
+        start0 = plan.intervention_start
+        points = sorted(points + [(d, 0 if not start0 or d < start0 else 1, None) for d in rep["days"] if d not in have])
+    bm, im = mean([v for _, v in bd]), mean([v for _, v in idd])
     change = round((im - bm) * 100 / bm) if bm and im is not None else None
     first_int = next((i for i, (_, ph, _) in enumerate(points) if ph == 1), None)
     start = plan.intervention_start or (idd[0][0] if idd else None)
+    base = [v for _, ph, v in points if ph == 0 and v is not None]
+    inter = [v for _, ph, v in points if ph == 1 and v is not None]
     dates = [d for d, _, _ in points]
     aim = _aim_line(dates, start, bm, plan.goal_value, plan.goal_date)
     unit = "مرة/ساعة" if rate else UNIT[plan.measure]
+    if rep:
+        rep["values"] = [rep["by_day"].get(d) for d in dates]
     ch = {
+        "replacement": {"name": rep["name"], "values": rep["values"], "unit": rep["unit"]} if rep else None,
         "labels": [str(d) for d in dates],
         "baseline": [v if ph == 0 else None for _, ph, v in points],
         "intervention": [v if ph == 1 else None for _, ph, v in points],
@@ -354,8 +344,47 @@ def plan_chart(plan):
         "goal": plan.goal_value,
         "base_mean": bm, "int_mean": im, "change": change, "unit": unit, "rate": rate,
     }
-    ch["eval"] = evaluate_plan(plan, base, inter, [a for a, (_, ph, _) in zip(aim, points) if ph == 1], ch)
+    ch["eval"] = evaluate_plan(plan, base, inter, [a for a, (_, ph, v) in zip(aim, points) if ph == 1 and v is not None], ch)
+    if rep:
+        ch["eval"]["replacement"] = evaluate_replacement(plan, rep)
+        if ch["eval"]["replacement"] and ch["eval"]["sentence"]:
+            ch["eval"]["sentence"] = ch["eval"]["sentence"][:-1] + "، " + ch["eval"]["replacement"]["sentence"] + "."
     return ch
+
+
+def replacement_series(plan):
+    """تسجيلات السلوك البديل المقاس، قيمة يومية بطريقة قياسه."""
+    name = (plan.replacement_name or "").strip()
+    if not name:
+        return None
+    recs = list(plan.child.behavior_records.filter(behavior=name).exclude(measure="abc"))
+    if not recs:
+        return None
+    m = Counter(r.measure for r in recs).most_common(1)[0][0]
+    rate = plan_uses_rate(recs, m)
+    daily = behavior_daily(recs, m, rate)
+    return {"name": name, "measure": m, "unit": "مرة/ساعة" if rate else UNIT[m], "days": [d for d, _ in daily],
+            "by_day": {d: round(v, 2) for d, v in daily}}
+
+
+def evaluate_replacement(plan, rep):
+    """البديل يُراد زيادته: متوسطه قبل التدخل مقابل بعده."""
+    start = plan.intervention_start
+    before = [v for d, v in rep["by_day"].items() if not start or d < start]
+    after = [v for d, v in rep["by_day"].items() if start and d >= start]
+    bm, am = mean(before), mean(after)
+    if am is None:
+        return None
+    u = rep["unit"]
+    if bm:
+        c = round((am - bm) * 100 / bm)
+        word = (f"{'ارتفع' if c > 0 else 'انخفض'} السلوك البديل «{rep['name']}» من {bm:g} إلى {am:g} {u}" if c else
+                f"بقي السلوك البديل «{rep['name']}» عند {am:g} {u}")
+    else:
+        c = None
+        word = f"ظهر السلوك البديل «{rep['name']}» بمتوسط {am:g} {u}" + (" بعد أن كان صفراً" if bm == 0 else "")
+    good = (c is None and am > 0) or (c is not None and c >= 10)
+    return {"before": bm, "after": am, "change": c, "unit": u, "good": good, "sentence": word}
 
 
 def evaluate_plan(plan, base, inter, aim_int, ch):

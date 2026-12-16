@@ -27,14 +27,25 @@
 <div class="grid g2"><p><label>{{ form.goal_value.label }}{% if chart %} ({{ chart.unit }}){% endif %}</label>{{ form.goal_value }}</p><p><label>{{ form.goal_date.label }}</label>{{ form.goal_date }}</p></div>
 
 <div class="sec">5. استراتيجيات التدخل</div>
-{% if not plan or not plan.function_list %}<p class="help">حدد الوظيفة واحفظ لتظهر اقتراحات جاهزة تُضاف بضغطة.</p>{% endif %}
+<p class="help">اختر من المكتبة ما يناسب الطفل، فيُضاف للخطة نصاً تعدّله كما تشاء.{% if not plan or not plan.function_list %} حدد الوظيفة واحفظ لتظهر التدخلات المناسبة لها أولاً.{% endif %}</p>
 <p><label>{{ form.antecedent_strategies.label }} (قبل السلوك)</label>{{ form.antecedent_strategies }}</p>
-{% if sugg.pre and not locked %}<div class="chips">{% for s in sugg.pre %}<button type="button" class="chip" data-to="id_antecedent_strategies">+ {{ s }}</button>{% endfor %}</div>{% endif %}
+{% if not locked %}{% with items=sugg.pre others=sugg.pre_other %}<div class="lib">
+{% if items %}<div class="libhead">مقترحة حسب الوظيفة</div>{% for i in items %}{% include "core/_bip_libitem.html" with to="id_antecedent_strategies" %}{% endfor %}{% endif %}
+{% if others %}<details><summary>{% if items %}تدخلات للوظائف الأخرى{% else %}مكتبة التدخلات (حدد الوظيفة واحفظ لتظهر المقترحة أولاً){% endif %}</summary>{% for i in others %}{% include "core/_bip_libitem.html" with to="id_antecedent_strategies" %}{% endfor %}</details>{% endif %}
+</div>{% endwith %}{% endif %}
 <p><label>{{ form.replacement_behavior.label }}</label>{{ form.replacement_behavior }}</p>
-{% if sugg.alt and not locked %}<div class="chips">{% for s in sugg.alt %}<button type="button" class="chip" data-to="id_replacement_behavior">+ {{ s }}</button>{% endfor %}</div>{% endif %}
+{% if not locked %}{% with items=sugg.alt others=sugg.alt_other %}<div class="lib">
+{% if items %}<div class="libhead">مقترحة حسب الوظيفة</div>{% for i in items %}{% include "core/_bip_libitem.html" with to="id_replacement_behavior" %}{% endfor %}{% endif %}
+{% if others %}<details><summary>{% if items %}تدخلات للوظائف الأخرى{% else %}مكتبة التدخلات (حدد الوظيفة واحفظ لتظهر المقترحة أولاً){% endif %}</summary>{% for i in others %}{% include "core/_bip_libitem.html" with to="id_replacement_behavior" %}{% endfor %}</details>{% endif %}
+</div>{% endwith %}{% endif %}
+<p style="max-width:420px"><label>{{ form.replacement_name.label }}</label>{{ form.replacement_name }}<span class="helptext">{{ form.replacement_name.help_text }}</span></p>
 <p><label>{{ form.consequence_strategies.label }} (بعد السلوك)</label>{{ form.consequence_strategies }}</p>
-{% if sugg.con and not locked %}<div class="chips">{% for s in sugg.con %}<button type="button" class="chip" data-to="id_consequence_strategies">+ {{ s }}</button>{% endfor %}</div>{% endif %}
+{% if not locked %}{% with items=sugg.con others=sugg.con_other %}<div class="lib">
+{% if items %}<div class="libhead">مقترحة حسب الوظيفة</div>{% for i in items %}{% include "core/_bip_libitem.html" with to="id_consequence_strategies" %}{% endfor %}{% endif %}
+{% if others %}<details><summary>{% if items %}تدخلات للوظائف الأخرى{% else %}مكتبة التدخلات (حدد الوظيفة واحفظ لتظهر المقترحة أولاً){% endif %}</summary>{% for i in others %}{% include "core/_bip_libitem.html" with to="id_consequence_strategies" %}{% endfor %}</details>{% endif %}
+</div>{% endwith %}{% endif %}
 <p><label>{{ form.reinforcers.label }}</label>{{ form.reinforcers }}</p>
+{% if not locked %}<div class="lib"><details><summary>اقتراحات للتعزيز وتخفيفه</summary>{% for i in sugg.rein %}{% include "core/_bip_libitem.html" with to="id_reinforcers" %}{% endfor %}</details></div>{% endif %}
 
 <div class="sec">6. السلامة والمتابعة</div>
 <p><label>{{ form.crisis_plan.label }}</label>{{ form.crisis_plan }}</p>
@@ -58,6 +69,7 @@
 <div class="kpi"><b>{{ ev.trend.1|default:"-" }}</b><span>الاتجاه بعد التدخل</span></div>
 <div class="kpi"><b dir="ltr">{% if ev.immediacy is not None %}{% if ev.immediacy > 0 %}+{% endif %}{{ ev.immediacy }}%{% else %}-{% endif %}</b><span>سرعة الأثر (أول 3 نقاط)</span></div>
 <div class="kpi"><b>{% if ev.pnd is not None %}{{ ev.pnd }}%{% else %}-{% endif %}</b><span>نقاط أفضل من كل خط الأساس</span></div></div>
+{% if ev.replacement %}<div class="alertbox {% if ev.replacement.good %}ok{% else %}info{% endif %}"><b>السلوك البديل:</b> {{ ev.replacement.sentence }}.</div>{% endif %}
 {% for a in ev.alerts %}<div class="alertbox {{ a.0 }}"><b>{{ a.1 }}</b> {{ a.2 }}</div>{% endfor %}
 {% if ev.sentence %}<p class="help" style="margin-top:10px"><b>للتقرير:</b> {{ ev.sentence }}</p>{% endif %}
 {% if not ev.alerts and not ev.verdict %}<p class="mut">يظهر التقييم بعد 3 أيام تسجيل على الأقل من التدخل.</p>{% endif %}
@@ -83,5 +95,5 @@
 </form>
 {% endblock %}
 {% block js %}<script>
-document.querySelectorAll('.chip[data-to]').forEach(function(c){c.onclick=function(){var t=document.getElementById(c.dataset.to);var s=c.textContent.replace(/^\+\s*/,'');t.value=(t.value?t.value.replace(/\s+$/,'')+'\n':'')+'- '+s;c.disabled=true;c.style.opacity=.5;};});
+document.querySelectorAll('.chip[data-to]').forEach(function(c){c.onclick=function(){var t=document.getElementById(c.dataset.to);var s=c.dataset.text||c.textContent.replace(/^\+\s*/,'');t.value=(t.value?t.value.replace(/\s+$/,'')+'\n':'')+'- '+s;if(c.dataset.text)c.textContent='✓ أُضيف';c.disabled=true;c.style.opacity=.5;};});
 </script>{% endblock %}

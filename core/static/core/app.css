@@ -354,3 +354,9 @@ p.has-err .err{color:#b91c1c;font-weight:600;display:block}
 .verdict.good{background:#eaf6f0;color:#17603f}.verdict.partial{background:#fdf5e6;color:#8a5a00}.verdict.none{background:#fdecec;color:#9b1c1c}
 .alertbox{padding:10px 14px;border-radius:10px;margin-top:8px;line-height:1.7}
 .alertbox.ok{background:#eaf6f0}.alertbox.warn{background:#fdecec}.alertbox.info{background:#eef4fb}
+
+.lib{margin:6px 0 14px}.lib details{margin-top:6px}.lib summary{cursor:pointer;color:var(--p);font-weight:600;padding:6px 0}
+.libhead{font-size:13px;font-weight:700;color:#5b6b66;margin:4px 0}
+.libitem{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0;background:#fff}
+.libitem .libtop{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.libitem .libtop .chip{margin-inline-start:auto}
+.libitem p{margin:6px 0 0;font-size:14px;line-height:1.7;color:#33433e}.libitem .caution{color:#8a5a00;font-size:13px}

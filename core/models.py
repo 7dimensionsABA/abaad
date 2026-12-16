@@ -516,6 +516,8 @@ class BehaviorPlan(models.Model):
     goal_date = models.DateField("بحلول تاريخ", null=True, blank=True)
     antecedent_strategies = models.TextField("الاستراتيجيات الوقائية", blank=True)
     replacement_behavior = models.TextField("السلوك البديل وطريقة تعليمه", blank=True)
+    replacement_name = models.CharField("السلوك البديل الذي يُقاس", max_length=200, blank=True,
+                                        help_text="اسم قصير مثل «طلب استراحة». سجّل تكراره في تبويب السلوك ليظهر مع السلوك المشكل على الرسم البياني.")
     consequence_strategies = models.TextField("استراتيجيات العواقب", blank=True)
     reinforcers = models.TextField("المعززات وجدول التعزيز", blank=True)
     crisis_plan = models.TextField("خطة الأزمات والسلامة", blank=True)

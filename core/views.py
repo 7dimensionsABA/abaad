@@ -606,7 +606,8 @@ def live_save(request, pk):
 # ---------------------------------------------------------------- السلوك
 def _behavior_ctx(request, child):
     recs = child.behavior_records.select_related("recorded_by")
-    names = sorted(set(recs.values_list("behavior", flat=True)) | set(child.behavior_plans.values_list("behavior", flat=True)))
+    names = sorted(set(recs.values_list("behavior", flat=True)) | set(child.behavior_plans.values_list("behavior", flat=True))
+                   | set(child.behavior_plans.exclude(replacement_name="").values_list("replacement_name", flat=True)))
     sel = request.GET.get("b") or (names[0] if names else "")
     flt = request.GET.get("f", "")
     log = recs.filter(behavior=flt) if flt else recs
@@ -675,6 +676,10 @@ def behavior_save(request, pk):
     r.save()
     # لكل سلوك مستهدف خطة خاصة به: أول تسجيل لسلوك جديد ينشئ مسودة خطته
     plan = child.behavior_plans.filter(behavior=name).first()
+    parent = S.replacement_plan(child, name) if not plan else None
+    if parent:  # سلوك بديل مقاس لخطة قائمة: لا يُنشئ خطة خفض خاصة به
+        audit(request, "behavior_save", child, name)
+        return JsonResponse({"ok": True, "id": r.pk, "plan": parent.pk, "phase": phase, "replacement": True})
     if not plan:
         plan = BehaviorPlan.objects.create(child=child, behavior=name, measure=m if m != "abc" else "freq", updated_by=request.user)
         audit(request, "bip_auto_create", name)
@@ -775,7 +780,8 @@ def bip_edit(request, pk, plan_id=None):
             f.disabled = True
     names = sorted(set(child.behavior_records.values_list("behavior", flat=True)))
     fns = plan.function_list if plan else []
-    sugg = {k: sorted({s for f in fns for s in S.SUGGESTIONS[f][k]}) for k in ("pre", "alt", "con")}
+    from . import bip_library as LIB
+    sugg = LIB.for_plan(fns)
     return render(request, "core/bip.html", {"child": child, "plan": plan, "form": form, "names": names, "locked": locked,
                                              "chart": S.plan_chart(plan) if plan else None, "sugg": sugg, "nav": "children"})
 
