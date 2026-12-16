@@ -205,12 +205,54 @@ def child_detail(request, pk):
 
 
 # ---------------------------------------------------------------- التقييم
+def _latest_by_discipline(child):
+    """آخر تقييم في كل تخصص: كل تخصص له تقييم مستقل."""
+    out = {}
+    for a in child.assessments.all():
+        out.setdefault(a.discipline, a)
+    return out
+
+
+def _skill_status(child):
+    """أحدث حالة لكل مهارة من أي تقييم سابق في تخصصها.
+
+    إعادة تقييم مجال واحد لا تمحو نتائج المجالات الأخرى: «لم يتم التقييم» لا يُلغي حالة سابقة.
+    """
+    out = {}
+    items = (AssessmentItem.objects.filter(assessment__child=child).exclude(status="na")
+             .select_related("skill__domain", "assessment").order_by("-assessment__date", "-assessment__id"))
+    for i in items:
+        out.setdefault(i.skill_id, i)
+    return out
+
+
+ASSESS_TITLES = {"aba": "تقييم المهارات النمائية (تحليل السلوك)", "slp": "تقييم التخاطب والنطق", "ot": "تقييم العلاج الوظيفي",
+                 "pt": "تقييم العلاج الطبيعي", "edu": "تقييم المنهج التعليمي (معايير التعلم المبكر والصفوف الأولية)"}
+
+
 def _assessment_ctx(child):
-    latest = child.assessments.first()
-    unknown = []
-    if latest:
-        unknown = latest.items.filter(status="unknown").select_related("skill__domain")
-    return {"assessments": child.assessments.all()[:10], "latest": latest, "unknown": unknown}
+    latest = _latest_by_discipline(child)
+    status = _skill_status(child)
+    domains = list(_domains(child.center))
+    avail = {d.discipline for d in domains}
+    groups = []
+    for k, label in DISCIPLINES:
+        if k not in avail and k not in latest:
+            continue
+        mine = [i for i in status.values() if i.skill.domain.discipline == k]
+        unknown = sorted((i for i in mine if i.status == "unknown"), key=lambda i: (i.skill.domain.order, i.skill.order, i.skill_id))
+        doms = []
+        for d in domains:
+            if d.discipline != k:
+                continue
+            sk = [status.get(s.pk) for s in d.skills.all()]
+            done = [i for i in sk if i]
+            doms.append({"d": d, "n": len(sk), "done": len(done), "unknown": sum(1 for i in done if i.status == "unknown"),
+                         "last": max((i.assessment.date for i in done), default=None)})
+        groups.append({"key": k, "title": ASSESS_TITLES.get(k, label), "latest": latest.get(k), "unknown": unknown,
+                       "done": len(mine), "domains": doms,
+                       "history": [x for x in child.assessments.all() if x.discipline == k][:10]})
+    return {"agroups": groups}
 
 
 def _domains(center):
@@ -221,15 +263,24 @@ def _domains(center):
 def assessment_edit(request, pk, aid=None):
     child = get_child(request, pk)
     a = get_object_or_404(child.assessments, pk=aid) if aid else None
-    disc = request.GET.get("d") if request.GET.get("d") in dict(DISCIPLINES) else (request.user.discipline or "aba")
     avail = set(_domains(request.center).values_list("discipline", flat=True))
-    if disc not in avail:
-        disc = "aba"
+    if a:
+        disc = a.discipline  # كل تقييم مستقل لتخصص واحد
+    else:
+        disc = request.GET.get("d") if request.GET.get("d") in dict(DISCIPLINES) else (request.user.discipline or "aba")
+        if disc not in avail:
+            disc = "aba"
     domains = _domains(request.center).filter(discipline=disc)
+    # تقييم مجال واحد فقط: يحفظ مهاراته ويبقي نتائج باقي المجالات من التقييمات السابقة
+    scope = None
+    if not a and str(request.GET.get("dom", "")).isdigit():
+        scope = domains.filter(pk=request.GET["dom"]).first()
+        if scope:
+            domains = domains.filter(pk=scope.pk)
     if request.method == "POST":
         with transaction.atomic():
             if not a:
-                a = Assessment.objects.create(child=child, assessor=request.user,
+                a = Assessment.objects.create(child=child, assessor=request.user, discipline=disc,
                                               date=request.POST.get("date") or date.today())
             a.notes = request.POST.get("notes", "")
             a.save()
@@ -240,20 +291,22 @@ def assessment_edit(request, pk, aid=None):
                         AssessmentItem.objects.update_or_create(assessment=a, skill=s, defaults={"status": st})
         audit(request, "assessment_save", child)
         messages.success(request, "تم حفظ التقييم. الفئات المكتملة تظهر في جدول «تقييم الطفل» والمهارات التي لا يعرفها جاهزة لتحويلها لأهداف.")
-        return redirect(f"/children/{child.pk}/?tab=assessment")
+        return redirect(f"/children/{child.pk}/?tab=assessment#a-{disc}")
     current = {i.skill_id: i.status for i in a.items.all()} if a else {}
+    prev = {} if a else _skill_status(child)  # آخر نتيجة سابقة لكل مهارة (للاسترشاد فقط، لا تُنسخ)
     months = child.age_months
     rows = []
     for d in domains:
         # داخل كل مجال: من الفئة العمرية الأصغر للأكبر، والمهارات بلا عمر نمائي في الآخر
         ordered = sorted(d.skills.all(), key=lambda s: (s.age_min_months is None, s.age_min_months or 0, s.order, s.id))
-        skills = [(s, current.get(s.id, "na"), s.below_age(months)) for s in ordered]
-        done = sum(1 for _, st, _ in skills if st != "na")
+        skills = [(s, current.get(s.id, "na"), s.below_age(months), prev.get(s.id)) for s in ordered]
+        done = sum(1 for _, st, _, _ in skills if st != "na")
         below = [x for x in skills if x[2]]
-        below_todo = sum(1 for _, st, _ in below if st == "na")
+        below_todo = sum(1 for _, st, _, _ in below if st == "na")
         rows.append({"domain": d, "skills": skills, "done": done, "below": len(below), "below_todo": below_todo})
     return render(request, "core/assessment_form.html", {"child": child, "a": a, "rows": rows, "nav": "children",
-                                                         "disc": disc, "discs": [(k, l) for k, l in DISCIPLINES if k in avail],
+                                                         "disc": disc, "discs": [] if a else [(k, l) for k, l in DISCIPLINES if k in avail],
+                                                         "atitle": ASSESS_TITLES.get(disc, ""), "scope": scope,
                                                          "months": months,
                                                          "below_todo": sum(r["below_todo"] for r in rows)})
 
@@ -261,14 +314,14 @@ def assessment_edit(request, pk, aid=None):
 # ---------------------------------------------------------------- المهارات
 def _skills_ctx(child):
     goals = []
-    for g in child.goals.prefetch_related("targets").select_related("skill"):
+    for g in child.goals.prefetch_related("targets").select_related("skill__domain"):
         goals.append({"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g), "decs": DEC.goal_decisions(g),
                       "trows": S.target_rows(g)})
-    latest = child.assessments.first()
     unknown_skills = []
-    if latest:
+    status = _skill_status(child)
+    if status:
         have = set(child.goals.values_list("skill_id", flat=True))
-        unknown_skills = [i.skill for i in latest.items.filter(status="unknown").select_related("skill__domain") if i.skill_id not in have]
+        unknown_skills = [i.skill for i in status.values() if i.status == "unknown" and i.skill_id not in have]
         months = child.age_months
         for sk in unknown_skills:
             sk.below = sk.below_age(months)
