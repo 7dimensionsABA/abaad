@@ -16,7 +16,8 @@
 <div class="navback" id="navback"></div>
 <div class="layout">
 <nav class="side" id="sidenav">
-  <div class="brand"><img src="{% static 'core/brand/abaad-mark-sm.svg' %}" alt="" width="38" height="38"><span>أبعاد<small>{{ tagline }}</small></span></div>
+  <div class="brand"><img src="{% static 'core/brand/abaad-mark-sm.svg' %}" alt="" width="38" height="38">أبعاد</div>
+  <div class="tagline">{{ tagline }}</div>
   <div class="cname">{% if center %}{{ center.name }}{% elif user.is_platform %}إدارة المنصة{% endif %}</div>
   {% if center and not user.is_parent %}
   {% if feat.center_dashboard and can.dashboard_view %}<a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}">لوحة المركز</a>{% endif %}
