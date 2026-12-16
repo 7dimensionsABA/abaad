@@ -15,6 +15,7 @@
 <div class="layout">
 <nav class="side" id="sidenav">
   <div class="brand">أبعاد</div>
+  <div class="side-tag">منصة متابعة التقدّم السلوكي والتأهيلي</div>
   <div class="cname">{% if center %}{{ center.name }}{% elif user.is_platform %}إدارة المنصة{% endif %}</div>
   {% if center and not user.is_parent %}
   {% if feat.center_dashboard and can.dashboard_view %}<a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}">لوحة المركز</a>{% endif %}
@@ -45,6 +46,7 @@
   {% endif %}
   {% if center and not user.is_parent %}<a href="{% url 'notifications' %}" class="{% if nav == 'notifs' %}on{% endif %}">الإشعارات{% if unread_notifs %} <span class="nbadge">{{ unread_notifs }}</span>{% endif %}</a>{% endif %}
   <div class="sp"></div>
+  <div class="side-co">إحدى منتجات شركة الأبعاد السبعة الطبية ذ.م.م</div>
   <div class="me">{{ user.name }} · {{ user.get_role_display }}<br>
     <a href="{% url 'security' %}" style="display:inline;padding:0;color:#9cc7be">الأمان</a> ·
     <form method="post" action="{% url 'logout' %}" style="display:inline">{% csrf_token %}<button style="background:none;border:0;color:#9cc7be;font:inherit;cursor:pointer;padding:0">خروج</button></form></div>

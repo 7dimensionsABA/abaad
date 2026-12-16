@@ -1,5 +1,5 @@
 <div class="login" style="max-width:480px">
-  <div class="brand">أبعاد</div>
+  {% include "core/_brand.html" %}
   {% if invalid %}
     <h2 style="text-align:center">الرابط غير صالح</h2>
     <p class="mut" style="text-align:center">{% if locked %}أُقفلت الدعوة بعد محاولات تحقق خاطئة متكررة.{% else %}انتهت صلاحية الرابط أو استُخدم من قبل.{% endif %} اطلب من المركز إرسال دعوة جديدة.</p>
