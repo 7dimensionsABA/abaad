@@ -2237,3 +2237,41 @@ class FamilyIntakeTests(ParentInviteTests):
         self.client.post(f"/parent/child/{self.kid.pk}/intake/", {"school": "x", "action": "save"})
         self.assertEqual(FamilyIntake.objects.get(child=self.kid).status, "draft")
         self.assertFalse(Notification.objects.filter(text__contains="استمارة").exists())
+
+
+class RefCodeTests(Base):
+    def test_child_and_staff_codes(self):
+        self.assertEqual((self.kid.seq, self.kid2.seq), (1, 1))
+        k3 = Child.objects.create(center=self.c1, name="ثالث")
+        self.assertEqual(k3.ref, "C-0002")
+        self.assertEqual((self.th.seq, self.th2.seq, self.sup.seq), (1, 2, 3))
+        self.assertIsNone(self.parent.seq)
+        self.assertEqual(self.parent.ref, "")
+        self.c1.prefix = "7D"
+        self.c1.save()
+        k3.refresh_from_db()
+        self.sup.refresh_from_db()
+        self.assertEqual(k3.ref, "7D-C-0002")
+        self.assertEqual(self.sup.ref, "7D-S-003")
+
+    def test_settings_prefix_validation_and_search(self):
+        adm = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+        self.client.force_login(adm)
+        r = self.client.post("/settings/", {"name": "مركز 1", "prefix": "7-d"})
+        self.c1.refresh_from_db()
+        self.assertIsNone(self.c1.prefix)
+        self.client.post("/settings/", {"name": "مركز 1", "prefix": "7d"})
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.prefix, "7D")
+        self.c2.prefix = "NA"
+        self.c2.save()
+        self.client.force_login(self.c2.users.get(username="other"))
+        self.client.post("/settings/", {"name": "مركز 2", "prefix": "7D"})
+        self.c2.refresh_from_db()
+        self.assertEqual(self.c2.prefix, "NA")
+        self.client.force_login(adm)
+        Child.objects.create(center=self.c1, name="زياد")
+        r = self.client.get("/children/?q=7D-C-0001")
+        self.assertContains(r, "7D-C-0001")
+        self.assertNotContains(r, "زياد")
+        self.assertContains(self.client.get("/staff/"), "7D-S-")

@@ -54,7 +54,12 @@ def children_list(request):
     q = request.GET.get("q", "").strip()
     qs = visible_children(request).select_related("center", "intake")
     if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q))
+        import re
+        cond = Q(name__icontains=q) | Q(code__icontains=q)
+        m = re.fullmatch(r"(?:[A-Za-z0-9]{2,6}-)?C-?0*(\d{1,7})", q.replace(" ", ""), re.I)
+        if m:
+            cond |= Q(seq=int(m.group(1)))
+        qs = qs.filter(cond)
     if request.GET.get("all") != "1":
         qs = qs.filter(is_active=True)
     branches = Branch.objects.filter(center=request.center) if P.has_feature(request.center, "multi_branch") else []

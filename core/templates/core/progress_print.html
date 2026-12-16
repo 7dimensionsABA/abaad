@@ -1,5 +1,5 @@
 {% extends "core/print_base.html" %}{% load abaad %}{% block title %}تقرير التقدم — {{ child.name }}{% endblock %}
-{% block h %}<h1>تقرير تقدم الطفل</h1><div><b>{{ child.name }}</b>{% if child.code %} — {{ child.code }}{% endif %}</div>{% if iep %}<div class="mut">الخطة الفردية: من {{ iep.start_date }}{% if iep.end_date %} إلى {{ iep.end_date }}{% else %} (مفتوحة){% endif %}</div>{% endif %}{% endblock %}
+{% block h %}<h1>تقرير تقدم الطفل</h1><div><b>{{ child.name }}</b>{% if child.ref %} — <bdi dir="ltr">{{ child.ref }}</bdi>{% endif %}{% if child.code %} — {{ child.code }}{% endif %}</div>{% if iep %}<div class="mut">الخطة الفردية: من {{ iep.start_date }}{% if iep.end_date %} إلى {{ iep.end_date }}{% else %} (مفتوحة){% endif %}</div>{% endif %}{% endblock %}
 {% block body %}
 <table><tr><th>الهدف</th><th>الحالة</th><th>آخر أداء</th><th>عدد السجلات</th></tr>
 {% for x in goals %}<tr><td>{{ x.g.title }}</td><td>{{ x.st.label }}</td><td>{% if x.st.last is not None %}{{ x.st.last }}%{% if x.st.last_total and x.g.kind == 'dtt' %} ({{ x.st.last_correct }}/{{ x.st.last_total }}){% endif %}{% else %}-{% endif %}</td><td>{{ x.st.n }}</td></tr>{% endfor %}</table>
