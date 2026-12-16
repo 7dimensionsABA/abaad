@@ -29,19 +29,29 @@ def balance(pkg, appts=None):
             "expired": bool(pkg.expires_on and pkg.expires_on < timezone.localdate() and remaining)}
 
 
-def generate(pkg, weekdays, at_time=None, start=None, therapist=None, limit=None):
-    """يولّد مواعيد على الأيام المختارة حتى يكتمل رصيد الباقة (أو limit). يتجاوز أياماً فيها موعد للطفل."""
+def generate(pkg, weekdays, at_time=None, start=None, therapist=None, limit=None, report=None, minutes=None):
+    """يولّد مواعيد على الأيام المختارة حتى يكتمل رصيد الباقة (أو limit).
+    يتجاوز أياماً فيها موعد للطفل، أو عطلة/إجازة، أو يكون الأخصائي مشغولاً في الوقت نفسه.
+    الأيام المتجاوزة تُضاف إلى report["skipped"] إن مُرّر report."""
+    from . import scheduling as SC
     weekdays = sorted({int(w) for w in weekdays if str(w).isdigit() and 0 <= int(w) <= 6})
     if not weekdays:
         return []
     need = balance(pkg)["to_schedule"] if limit is None else limit
     d = max(start or pkg.start_date, pkg.start_date)
     taken = set(Appointment.objects.filter(child=pkg.child, date__gte=d).values_list("date", flat=True))
+    th = therapist or pkg.therapist
+    dur = minutes or pkg.minutes
     out, guard = [], 0
     while len(out) < need and guard < 400:
         if d.weekday() in weekdays and d not in taken and (not pkg.expires_on or d <= pkg.expires_on):
-            out.append(Appointment(package=pkg, child=pkg.child, therapist=therapist or pkg.therapist, date=d,
-                                   time=at_time, original_date=d))
+            issues = [i for i in SC.check(pkg.child.center, th, pkg.child, d, at_time, dur) if i["hard"]]
+            if issues:
+                if report is not None:
+                    report.setdefault("skipped", []).append((d, issues[0]["text"]))
+            else:
+                out.append(Appointment(package=pkg, child=pkg.child, therapist=th, date=d,
+                                       time=at_time, original_date=d, minutes=minutes))
         d += timedelta(days=1)
         guard += 1
     Appointment.objects.bulk_create(out)

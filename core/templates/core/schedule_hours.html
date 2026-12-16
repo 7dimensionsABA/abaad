@@ -1,0 +1,41 @@
+{% extends "core/base.html" %}{% block title %}ساعات العمل والإجازات{% endblock %}
+{% block content %}
+<div class="row sb"><h1>ساعات العمل والإجازات</h1><a class="btn sm" href="{% url 'schedule' %}">→ الجدول</a></div>
+
+<div class="card">
+<h2 style="margin-top:0">ساعات العمل الأسبوعية</h2>
+<p class="help">اكتب فترات العمل لكل يوم مثل <bdi dir="ltr"><b>8-14</b></bdi> أو <bdi dir="ltr"><b>8:30-12، 16-20</b></bdi> لفترتين بينهما استراحة. اترك اليوم فارغاً إن كان إجازة أسبوعية.
+الأخصائي يتبع ساعات المركز، إلا إذا فعّلت له «ساعات خاصة».</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="hours">
+<div style="overflow-x:auto"><table class="t hrsgrid">
+<tr><th></th>{% for wd, name, txt in center_row.days %}<th>{{ name }}</th>{% endfor %}</tr>
+<tr><td><b>المركز</b></td>{% for wd, name, txt in center_row.days %}<td><input name="h_c_{{ wd }}" value="{{ txt }}" dir="ltr" placeholder="{% if wd == 4 or wd == 5 %}إجازة{% else %}8-16{% endif %}" aria-label="ساعات المركز يوم {{ name }}"></td>{% endfor %}</tr>
+{% for r in rows %}<tr class="{% if not r.own %}follow{% endif %}" data-row="{{ r.key }}"><td style="white-space:nowrap"><b>{{ r.user.name }}</b><br>
+  <label class="chk mut"><input type="checkbox" name="own_{{ r.key }}" value="1" {% if r.own %}checked{% endif %}> ساعات خاصة</label></td>
+  {% for wd, name, txt in r.days %}<td><input name="h_{{ r.key }}_{{ wd }}" value="{{ txt }}" dir="ltr" aria-label="ساعات {{ r.user }} يوم {{ name }}"{% if not r.own %} disabled{% endif %}></td>{% endfor %}</tr>{% endfor %}
+</table></div>
+<button class="btn pri">حفظ ساعات العمل</button>
+</form>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">الإجازات والعطل</h2>
+<p class="help">إجازة لأخصائي، أو عطلة للمركز كله (مثل الأعياد واليوم الوطني). لا يُحجز فيها، ويتجاوزها توليد مواعيد الباقات تلقائياً. اترك الساعات فارغة لليوم كاملاً.</p>
+<form method="post" class="grid g3">{% csrf_token %}<input type="hidden" name="action" value="off">
+  <p><label>لمن</label><select name="user"><option value="">المركز كله (عطلة)</option>{% for u in staff %}<option value="{{ u.pk }}">{{ u.name }}</option>{% endfor %}</select></p>
+  <p><label>من تاريخ</label><input type="date" name="start" required value="{{ today|date:'Y-m-d' }}"></p>
+  <p><label>إلى تاريخ</label><input type="date" name="end"></p>
+  <p><label>من الساعة (اختياري)</label><input type="time" name="from" step="900"></p>
+  <p><label>إلى الساعة (اختياري)</label><input type="time" name="to" step="900"></p>
+  <p><label>السبب</label><input name="reason" maxlength="200" placeholder="مثل: إجازة عيد الفطر"></p>
+  <p><button class="btn pri">إضافة</button></p>
+</form>
+{% if offs %}<table class="t"><tr><th>لمن</th><th>الفترة</th><th>الساعات</th><th>السبب</th><th></th></tr>
+{% for o in offs %}<tr><td>{% if o.user %}{{ o.user.name }}{% else %}<b>المركز كله</b>{% endif %}</td>
+<td>{{ o.start_date|date:"Y-m-d" }}{% if o.end_date != o.start_date %} — {{ o.end_date|date:"Y-m-d" }}{% endif %}</td>
+<td>{% if o.start_time %}<bdi dir="ltr">{{ o.start_time|time:"H:i" }}–{{ o.end_time|time:"H:i"|default:"24:00" }}</bdi>{% else %}اليوم كاملاً{% endif %}</td><td>{{ o.reason }}</td>
+<td><form method="post" onsubmit="return confirm('حذف هذه الإجازة؟')">{% csrf_token %}<input type="hidden" name="action" value="off_delete"><input type="hidden" name="id" value="{{ o.pk }}"><button class="btn sm danger">حذف</button></form></td></tr>{% endfor %}
+</table>{% else %}<p class="mut">لا توجد إجازات قادمة.</p>{% endif %}
+</div>
+<script>document.querySelectorAll('.hrsgrid [name^=own_]').forEach(function(cb){cb.addEventListener('change',function(){var tr=cb.closest('tr');tr.classList.toggle('follow',!cb.checked);tr.querySelectorAll('input[name^=h_]').forEach(function(i){i.disabled=!cb.checked;});});});</script>
+{% endblock %}

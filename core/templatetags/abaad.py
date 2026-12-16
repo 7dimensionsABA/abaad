@@ -38,3 +38,11 @@ def site_label(url):
     """https://www.example.com/ → www.example.com"""
     import re as _re
     return _re.sub(r"^https?://", "", (url or "").strip()).rstrip("/")
+
+
+@register.filter
+def jsval(v):
+    """قيمة JSON آمنة داخل <script>."""
+    from django.utils.safestring import mark_safe
+    s = json.dumps(v, ensure_ascii=False, default=str)
+    return mark_safe(s.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))

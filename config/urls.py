@@ -18,6 +18,7 @@ from core import views_intake as vin
 from core import views_ai as vai
 from core import views_survey as vsv
 from core import views_attendance as vatt
+from core import views_schedule as vsch
 from core import views_referrals as vref
 from core import views_signup as vsign
 from core import views_bip as vbip
@@ -151,6 +152,11 @@ urlpatterns = [
     path("platform/survey/", vsv.platform_survey, name="platform_survey"),
     path("survey/", vsv.survey, name="survey"),
     path("attendance/", vatt.today, name="attendance_today"),
+    path("schedule/", vsch.calendar, name="schedule"),
+    path("schedule/check/", vsch.check_api, name="schedule_check"),
+    path("schedule/book/", vsch.book, name="schedule_book"),
+    path("schedule/move/", vsch.move_api, name="schedule_move"),
+    path("schedule/hours/", vsch.hours, name="schedule_hours"),
     path("plan-preview/", v.plan_preview, name="plan_preview"),
     path("children/<int:pk>/packages/new/", vatt.package_create, name="package_create"),
     path("packages/<int:pid>/", vatt.package_action, name="package_action"),
