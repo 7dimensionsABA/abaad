@@ -86,7 +86,17 @@ class CenterSettingsForm(forms.ModelForm):
 
     class Meta:
         model = Center
-        fields = ["name", "city", "phones", "phone2", "website", "rights_text"]
+        fields = ["name", "prefix", "city", "phones", "phone2", "website", "rights_text"]
+        widgets = {"prefix": forms.TextInput(attrs={"dir": "ltr", "placeholder": "7D", "style": "max-width:140px;text-transform:uppercase"})}
+
+    def clean_prefix(self):
+        import re
+        p = (self.cleaned_data.get("prefix") or "").strip().upper()
+        if not p:
+            return None
+        if not re.fullmatch(r"[A-Z0-9]{2,6}", p):
+            raise forms.ValidationError("الرمز من 2 إلى 6 حروف إنجليزية أو أرقام بدون مسافات أو شرطات، مثل 7D.")
+        return p
 
     def clean_logo_file(self):
         f = self.cleaned_data.get("logo_file")

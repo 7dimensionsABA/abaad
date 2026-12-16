@@ -1,6 +1,7 @@
 {% load abaad %}<div class="grid g2">
 <div class="card"><div class="row sb"><h2>{{ child.name }}</h2>{% if can.children_manage %}<a class="btn sm" href="{% url 'child_edit' child.pk %}">تعديل</a>{% endif %}</div>
 <table class="t">
+<tr><th>رمز الطفل</th><td dir="ltr" style="text-align:start"><code>{{ child.ref|default:"—" }}</code> <span class="mut">— يُستخدم في الحجز والربط مع أنظمة المواعيد</span></td></tr>
 <tr><th>رقم الطفل</th><td>{{ child.code|default:"—" }}</td></tr>
 <tr><th>تاريخ الميلاد</th><td>{{ child.birth_date|default:"—" }}{% if child.age is not None %} ({{ child.age }} سنة){% endif %}</td></tr>
 <tr><th>الجنس</th><td>{{ child.get_gender_display|default:"—" }}</td></tr>

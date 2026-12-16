@@ -34,6 +34,18 @@ BEHAVIOR_PHASES = [("baseline", "قبل التدخل"), ("intervention", "بعد
 FUNCTIONS = [("att", "الانتباه"), ("esc", "الهروب/التجنب"), ("tan", "الحصول على شيء ملموس"), ("sen", "حسي/آلي")]
 
 
+STAFF_ROLES = ("center_admin", "supervisor", "therapist")
+
+
+def ref_code(center, kind, seq, width):
+    p = getattr(center, "prefix", None)
+    return f"{p + '-' if p else ''}{kind}-{seq:0{width}d}"
+
+
+def next_seq(model, **flt):
+    return (model.objects.filter(**flt).aggregate(m=models.Max("seq"))["m"] or 0) + 1
+
+
 class Center(models.Model):
     name = models.CharField("اسم المركز", max_length=200)
     city = models.CharField("المدينة", max_length=100, blank=True)
@@ -51,6 +63,8 @@ class Center(models.Model):
     is_active = models.BooleanField("مفعّل", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     share_code = models.CharField("رمز المركز لأولياء الأمور", max_length=12, null=True, blank=True, unique=True)
+    prefix = models.CharField("رمز المركز", max_length=6, null=True, blank=True, unique=True,
+                              help_text="حروف إنجليزية أو أرقام (2–6)، مثل 7D. تبدأ به رموز الأطفال (7D-C-0001) والموظفين (7D-S-001).")
 
     class Meta:
         verbose_name = "مركز"
@@ -99,6 +113,7 @@ class User(AbstractUser):
                                        help_text="للأخصائي: بدونها يرى الأطفال المسندين إليه فقط. المشرف والمدير يريان الكل دائماً.")
     approver = models.BooleanField("صلاحية اعتماد التقارير والخطط", null=True, blank=True,
                                    help_text="يحددها مدير المركز. «حسب الدور»: المشرف يعتمد والأخصائي لا.")
+    seq = models.PositiveIntegerField("تسلسل الموظف في المركز", null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "مستخدم"
@@ -127,6 +142,16 @@ class User(AbstractUser):
     def is_parent(self):
         return self.role == "parent"
 
+    @property
+    def ref(self):
+        """رمز الموظف (أخصائي/مشرف/مدير): 7D-S-001."""
+        return ref_code(self.center, "S", self.seq, 3) if self.seq and self.center_id else ""
+
+    def save(self, *args, **kwargs):
+        if self.seq is None and self.center_id and self.role in STAFF_ROLES:
+            self.seq = next_seq(User, center_id=self.center_id)
+        super().save(*args, **kwargs)
+
 
 class Child(models.Model):
     center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="children", verbose_name="المركز")
@@ -147,6 +172,7 @@ class Child(models.Model):
     # النقل لمركز آخر: الملف القديم يبقى أرشيفاً للقراءة فقط في مركزه
     transferred_at = models.DateTimeField("تاريخ النقل", null=True, blank=True)
     transferred_to = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="نُقل إلى")
+    seq = models.PositiveIntegerField("تسلسل الطفل في المركز", null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "طفل"
@@ -155,6 +181,16 @@ class Child(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def ref(self):
+        """رمز الطفل (الحالة): 7D-C-0142."""
+        return ref_code(self.center, "C", self.seq, 4) if self.seq else ""
+
+    def save(self, *args, **kwargs):
+        if self.seq is None and self.center_id:
+            self.seq = next_seq(Child, center_id=self.center_id)
+        super().save(*args, **kwargs)
 
     @property
     def age(self):
