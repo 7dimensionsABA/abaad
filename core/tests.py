@@ -2693,6 +2693,7 @@ class SignupTests(TestCase):
         User.objects.create_user("x", email="noura@example.sa", phone="966551234567", password=PW, role="center_admin", center=c)
         r = self.client.post("/signup/", dict(self.DATA, password="123"))
         self.assertContains(r, "هذا البريد مسجّل مسبقاً")
+        self.assertContains(r, "لم يُنشأ الحساب بعد")
         self.assertContains(r, "رقم الجوال مسجّل مسبقاً")
         self.assertEqual(r.context["form"].errors.get("password") is not None, True)
 
