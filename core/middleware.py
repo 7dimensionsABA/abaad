@@ -7,7 +7,7 @@ from django_otp import user_has_device
 
 from .models import Center
 
-OPEN_PATHS = ("/login", "/logout", "/static/", "/admin/", "/platform", "/no-center")
+OPEN_PATHS = ("/login", "/logout", "/static/", "/admin/", "/platform", "/no-center", "/signup", "/r/")
 
 
 class CenterMiddleware:
@@ -24,6 +24,9 @@ class CenterMiddleware:
                     request.center = Center.objects.filter(pk=cid).first()
             else:
                 request.center = u.center
+                if request.center and request.center.expire_trial_if_due():
+                    from django.contrib import messages
+                    messages.info(request, "انتهت التجربة المجانية وعاد حسابكم إلى باقة «انطلاقة». بياناتكم محفوظة، واشتركوا لاستعادة كل المزايا.")
                 if request.center and not request.center.subscription_ok and not request.path.startswith(OPEN_PATHS):
                     return render(request, "core/suspended.html", {"center": request.center}, status=403)
             # معاينة باقة أقل (لمدير المركز ومدير المنصة): العرض فقط، دون تغيير الباقة الفعلية

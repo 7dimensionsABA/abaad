@@ -10,6 +10,7 @@
     <button class="btn pri" style="width:100%;justify-content:center">دخول</button>
   </form>
   <p style="text-align:center;margin-top:14px"><a href="{% url 'password_reset' %}">نسيت كلمة المرور؟</a></p>
+  <p style="text-align:center;margin-top:6px">ليس لديك حساب؟ <a href="{% url 'signup' %}"><b>سجّل مجاناً</b></a></p>
   <p class="applink"><a href="{{ app_url }}" dir="ltr">{{ app_host }}</a></p>
 </div>
 {% endblock %}

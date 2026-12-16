@@ -1,8 +1,9 @@
 from django import forms
+from django.db.models import Q
 from django.contrib.auth.password_validation import validate_password
 
 from . import permissions as P
-from .models import (BehaviorPlan, Branch, Center, Child, ReferralLead, DevelopmentalHistory, Diagnosis, IEP, ServiceRecord, Skill, SkillDomain,
+from .models import (BehaviorPlan, Branch, Center, Child, DevelopmentalHistory, Diagnosis, IEP, ServiceRecord, Skill, SkillDomain,
                      User)
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -222,25 +223,6 @@ class CenterAdminForm(forms.ModelForm):
         widgets = {"subscription_ends": DATE}
         help_texts = {"referred_by": "عند أول اشتراك مدفوع (المحترف أو المؤسسات) يحصل المركزان على مكافأة الإحالة تلقائياً."}
 
-    def __init__(self, *a, **kw):
-        super().__init__(*a, **kw)
-        f = self.fields["referred_by"]
-        f.queryset = Center.objects.exclude(pk=self.instance.pk) if self.instance.pk else Center.objects.all()
-        f.empty_label = "— لا أحد —"
-        if self.instance.pk and self.instance.referral_rewarded_at:
-            f.disabled = True
-            f.help_text = f"صُرفت مكافأة الإحالة في {self.instance.referral_rewarded_at}."
-
-
-class ReferralLeadForm(forms.ModelForm):
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"tabindex": "-1", "autocomplete": "off"}))  # فخ للبرامج الآلية
-
-    class Meta:
-        model = ReferralLead
-        fields = ["center_name", "contact_name", "phone", "email", "city", "children_count"]
-        widgets = {"phone": forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel", "autocomplete": "tel"}),
-                   "email": forms.EmailInput(attrs={"dir": "ltr", "autocomplete": "email"})}
-
     phone_fields = ("phones", "phone2")
 
     def __init__(self, *a, **kw):
@@ -249,6 +231,12 @@ class ReferralLeadForm(forms.ModelForm):
         self.fields["country"].widget = forms.Select(choices=geo.country_choices(), attrs={"data-country": "1"})
         self.fields["country"].required = False
         set_country(self, (self.data.get("country") if self.is_bound else None) or self.instance.country)
+        f = self.fields["referred_by"]
+        f.queryset = Center.objects.exclude(pk=self.instance.pk) if self.instance.pk else Center.objects.all()
+        f.empty_label = "— لا أحد —"
+        if self.instance.pk and self.instance.referral_rewarded_at:
+            f.disabled = True
+            f.help_text = f"صُرفت مكافأة الإحالة في {self.instance.referral_rewarded_at}."
 
     def clean(self):
         return clean_geo(self, super().clean())
@@ -345,3 +333,41 @@ class ServiceRecordForm(forms.ModelForm):
         if c.get("start_date") and c.get("end_date") and c["end_date"] < c["start_date"]:
             self.add_error("end_date", "تاريخ الانتهاء قبل تاريخ البدء")
         return c
+
+
+class SignupForm(forms.Form):
+    center_name = forms.CharField(label="اسم المركز", max_length=200, help_text="أخصائي مستقل؟ اكتب اسمك أو اسم عيادتك.")
+    name = forms.CharField(label="اسمك", max_length=150)
+    email = forms.EmailField(label="البريد الإلكتروني", widget=forms.EmailInput(attrs={"dir": "ltr", "autocomplete": "email"}))
+    phone = forms.CharField(label="رقم الجوال", max_length=30, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel", "autocomplete": "tel",
+                                                                                         "placeholder": "05XXXXXXXX"}))
+    password = forms.CharField(label="كلمة المرور", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+                               help_text="10 أحرف على الأقل.")
+    agree = forms.BooleanField(label="أوافق على الشروط وسياسة الخصوصية", error_messages={"required": "يلزم الموافقة على الشروط وسياسة الخصوصية."})
+    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"tabindex": "-1", "autocomplete": "off"}))  # فخ للبرامج الآلية
+
+    def clean_email(self):
+        e = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(Q(email__iexact=e) | Q(username__iexact=e)).exists():
+            raise forms.ValidationError("هذا البريد مسجّل مسبقاً. سجّل الدخول، أو استخدم «نسيت كلمة المرور».")
+        return e
+
+    def clean_phone(self):
+        from .invites import normalize_phone
+        ph = normalize_phone(self.cleaned_data["phone"])
+        if not ph:
+            raise forms.ValidationError("اكتب رقم جوال صحيحاً، مثل 05XXXXXXXX.")
+        if any(normalize_phone(u) == ph for u in User.objects.filter(phone__endswith=ph[-9:]).values_list("phone", flat=True)):
+            raise forms.ValidationError("رقم الجوال مسجّل مسبقاً بحساب آخر.")
+        return ph
+
+    def clean(self):
+        from django.contrib.auth.password_validation import validate_password
+        d = super().clean()
+        pw = d.get("password")
+        if pw:
+            try:
+                validate_password(pw, User(username=d.get("email") or "", email=d.get("email") or "", display_name=d.get("name") or ""))
+            except forms.ValidationError as e:
+                self.add_error("password", e)
+        return d

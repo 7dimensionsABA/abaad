@@ -19,6 +19,7 @@ from core import views_ai as vai
 from core import views_survey as vsv
 from core import views_attendance as vatt
 from core import views_referrals as vref
+from core import views_signup as vsign
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -151,7 +152,9 @@ urlpatterns = [
     path("survey/action/", vsv.survey_action, name="survey_action"),
     path("platform/referrals/", vref.platform_list, name="platform_referrals"),
     path("platform/referrals/<int:lid>/delete/", vref.lead_dismiss, name="referral_lead_delete"),
-    path("r/<str:code>/", vref.landing, name="referral_landing"),
+    path("r/<str:code>/", vsign.signup, name="referral_landing"),
+    path("signup/", vsign.signup, name="signup"),
+    path("signup/verify/<str:token>/", vsign.verify, name="signup_verify"),
     path("platform/centers/new/", v.platform_center, name="platform_center_new"),
     path("platform/centers/<int:cid>/", v.platform_center, name="platform_center"),
     path("platform/enter/<int:cid>/", v.platform_enter, name="platform_enter"),
