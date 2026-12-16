@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 
 from . import permissions as P
-from .models import (BehaviorPlan, Branch, Center, Child, DevelopmentalHistory, Diagnosis, IEP, ServiceRecord, Skill, SkillDomain,
+from .models import (BehaviorPlan, Branch, Center, Child, ReferralLead, DevelopmentalHistory, Diagnosis, IEP, ServiceRecord, Skill, SkillDomain,
                      User)
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -217,8 +217,29 @@ class CenterSettingsForm(forms.ModelForm):
 class CenterAdminForm(forms.ModelForm):
     class Meta:
         model = Center
-        fields = ["name", "country", "city", "phones", "phone2", "website", "rights_text", "plan", "max_children", "max_staff", "subscription_ends", "is_active"]
+        fields = ["name", "country", "city", "phones", "phone2", "website", "rights_text", "plan", "max_children", "max_staff", "subscription_ends", "is_active",
+                  "referred_by"]
         widgets = {"subscription_ends": DATE}
+        help_texts = {"referred_by": "عند أول اشتراك مدفوع (المحترف أو المؤسسات) يحصل المركزان على مكافأة الإحالة تلقائياً."}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        f = self.fields["referred_by"]
+        f.queryset = Center.objects.exclude(pk=self.instance.pk) if self.instance.pk else Center.objects.all()
+        f.empty_label = "— لا أحد —"
+        if self.instance.pk and self.instance.referral_rewarded_at:
+            f.disabled = True
+            f.help_text = f"صُرفت مكافأة الإحالة في {self.instance.referral_rewarded_at}."
+
+
+class ReferralLeadForm(forms.ModelForm):
+    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"tabindex": "-1", "autocomplete": "off"}))  # فخ للبرامج الآلية
+
+    class Meta:
+        model = ReferralLead
+        fields = ["center_name", "contact_name", "phone", "email", "city", "children_count"]
+        widgets = {"phone": forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel", "autocomplete": "tel"}),
+                   "email": forms.EmailInput(attrs={"dir": "ltr", "autocomplete": "email"})}
 
     phone_fields = ("phones", "phone2")
 

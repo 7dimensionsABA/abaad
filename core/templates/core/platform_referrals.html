@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}{% block title %}الإحالات{% endblock %}
+{% block content %}
+<div class="row sb"><h1>الإحالات</h1><a class="btn" href="{% url 'platform_home' %}">رجوع</a></div>
+<p class="help">المكافأة: {{ reward_days }} يوماً للمركز الجديد ولمن أحاله، تُطبّق تلقائياً عند حفظ المركز الجديد بباقة مدفوعة (المحترف أو المؤسسات). المُحيل غير المشترك تُحفظ له الأيام رصيداً حتى يشترك.</p>
+<div class="card"><h3>طلبات وصلت عبر روابط الإحالة</h3>
+<table class="t"><tr><th>التاريخ</th><th>المركز</th><th>المسؤول</th><th>التواصل</th><th>المدينة</th><th>الأطفال</th><th>أحاله</th><th>الحالة</th><th></th></tr>
+{% for l in leads %}<tr><td>{{ l.created_at|date:"Y-m-d" }}</td><td><b>{{ l.center_name }}</b></td><td>{{ l.contact_name }}</td>
+<td dir="ltr" style="text-align:right">{{ l.phone }}{% if l.email %}<br>{{ l.email }}{% endif %}</td><td>{{ l.city }}</td><td>{{ l.children_count|default:"—" }}</td><td>{{ l.referrer.name }}</td>
+<td>{% if l.converted_center %}<span class="tag ok">سُجّل: {{ l.converted_center.name }}</span>{% else %}<span class="tag warn">جديد</span>{% endif %}</td>
+<td class="row">{% if not l.converted_center %}<a class="btn sm pri" href="{% url 'platform_center_new' %}?lead={{ l.pk }}">إنشاء المركز</a>
+<form method="post" action="{% url 'referral_lead_delete' l.pk %}" onsubmit="return confirm('حذف الطلب؟')">{% csrf_token %}<button class="btn sm danger">حذف</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="9" class="mut">لا توجد طلبات بعد.</td></tr>{% endfor %}</table></div>
+<div class="card"><h3>المراكز المُحيلة</h3>
+<table class="t"><tr><th>المركز</th><th>طلبات</th><th>سجّلوا</th><th>اشتركوا (كوفئوا)</th><th>رصيد مؤجل</th></tr>
+{% for c in top %}<tr><td><b>{{ c.name }}</b></td><td>{{ c.n_leads }}</td><td>{{ c.n_joined }}</td><td>{{ c.n_rewarded }}</td><td>{% if c.referral_credit_days %}{{ c.referral_credit_days }} يوماً{% else %}—{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا توجد إحالات بعد.</td></tr>{% endfor %}</table></div>
+{% endblock %}

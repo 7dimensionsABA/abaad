@@ -18,6 +18,7 @@ from core import views_intake as vin
 from core import views_ai as vai
 from core import views_survey as vsv
 from core import views_attendance as vatt
+from core import views_referrals as vref
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -148,6 +149,9 @@ urlpatterns = [
     path("appointments/<int:aid>/", vatt.appt_action, name="appt_action"),
     path("parent/appointments/<int:aid>/apologize/", vatt.parent_apologize, name="parent_apologize"),
     path("survey/action/", vsv.survey_action, name="survey_action"),
+    path("platform/referrals/", vref.platform_list, name="platform_referrals"),
+    path("platform/referrals/<int:lid>/delete/", vref.lead_dismiss, name="referral_lead_delete"),
+    path("r/<str:code>/", vref.landing, name="referral_landing"),
     path("platform/centers/new/", v.platform_center, name="platform_center_new"),
     path("platform/centers/<int:cid>/", v.platform_center, name="platform_center"),
     path("platform/enter/<int:cid>/", v.platform_enter, name="platform_enter"),

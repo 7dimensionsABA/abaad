@@ -2591,3 +2591,77 @@ class PlanPreviewTests(Base):
         self.assertNotContains(self.client.get("/children/"), "أنت تعاين المنصة")
         self.client.force_login(self.th)
         self.assertEqual(self.client.post("/plan-preview/", {"plan": "free"}).status_code, 403)
+
+
+class ReferralTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import timedelta
+        from django.utils import timezone
+        self.today = timezone.localdate()
+        self.td = timedelta
+        self.c1.plan, self.c1.subscription_ends = "pro", self.today + timedelta(days=100)
+        self.c1.save()
+        self.admin1 = User.objects.create_user("adm1", password=PW, role="center_admin", center=self.c1, email="a@x.sa")
+
+    def test_codes_assigned(self):
+        self.assertTrue(self.c1.referral_code and self.c2.referral_code)
+        self.assertNotEqual(self.c1.referral_code, self.c2.referral_code)
+
+    def test_landing_creates_lead_and_mails(self):
+        from django.core import mail
+        from core.models import ReferralLead
+        url = f"/r/{self.c1.referral_code.lower()}/"
+        self.assertEqual(self.client.get(url).status_code, 200)
+        r = self.client.post(url, {"center_name": "مركز النور", "contact_name": "سارة", "phone": "0500000000", "city": "الرياض"})
+        self.assertEqual(r.status_code, 200)
+        lead = ReferralLead.objects.get()
+        self.assertEqual(lead.referrer, self.c1)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_honeypot_and_bad_code(self):
+        from core.models import ReferralLead
+        self.client.post(f"/r/{self.c1.referral_code}/", {"center_name": "x", "contact_name": "y", "phone": "1", "company": "spam"})
+        self.assertEqual(ReferralLead.objects.count(), 0)
+        self.assertEqual(self.client.get("/r/NOPE123/").status_code, 404)
+
+    def test_reward_both_once(self):
+        from core import referrals as R
+        new = Center.objects.create(name="جديد", plan="trial", subscription_ends=self.today + self.td(days=14), referred_by=self.c1)
+        self.assertEqual(R.apply_rewards(new), [])  # التجربة لا تكافأ
+        new.plan, new.subscription_ends = "pro", self.today + self.td(days=365)
+        new.save()
+        R.apply_rewards(new)
+        new.refresh_from_db(); self.c1.refresh_from_db()
+        self.assertEqual(new.subscription_ends, self.today + self.td(days=365 + 60))
+        self.assertEqual(self.c1.subscription_ends, self.today + self.td(days=160))
+        R.apply_rewards(new)  # مرة واحدة فقط
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.subscription_ends, self.today + self.td(days=160))
+
+    def test_unpaid_referrer_gets_credit(self):
+        from core import referrals as R
+        self.c2.plan = "free"; self.c2.save()
+        new = Center.objects.create(name="جديد", plan="center", subscription_ends=self.today + self.td(days=365), referred_by=self.c2)
+        R.apply_rewards(new)
+        self.c2.refresh_from_db()
+        self.assertEqual(self.c2.referral_credit_days, 60)
+        self.c2.plan, self.c2.subscription_ends = "pro", self.today + self.td(days=365)
+        self.c2.save()
+        R.apply_rewards(self.c2)
+        self.c2.refresh_from_db()
+        self.assertEqual(self.c2.referral_credit_days, 0)
+        self.assertEqual(self.c2.subscription_ends, self.today + self.td(days=425))
+
+    def test_platform_creates_center_from_lead(self):
+        from core.models import ReferralLead
+        lead = ReferralLead.objects.create(referrer=self.c1, center_name="مركز الأمل", contact_name="خالد", phone="055")
+        self.login("owner")
+        r = self.client.get(f"/platform/centers/new/?lead={lead.pk}")
+        self.assertContains(r, "مركز الأمل")
+        self.assertEqual(self.client.get("/platform/referrals/").status_code, 200)
+
+    def test_settings_shows_link(self):
+        self.login("adm1")
+        r = self.client.get("/settings/")
+        self.assertContains(r, f"/r/{self.c1.referral_code}/")
