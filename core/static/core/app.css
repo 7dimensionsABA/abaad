@@ -343,3 +343,7 @@ label.chk{display:inline-flex;gap:4px;align-items:center;font-weight:500;margin-
 .phonegrp .phonecc{display:flex;align-items:center;padding:0 10px;border:1px solid var(--line);border-inline-end:0;border-radius:10px 0 0 10px;background:#f4f6f5;font-weight:600;color:#334;white-space:nowrap}
 .phonegrp input{border-radius:0 10px 10px 0;flex:1;min-width:0}
 .previewbar{background:#fff7e6;border:1px solid #fcd34d;color:#78350f;border-radius:12px;padding:10px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.formerr{background:#fef2f2;border:1px solid #fca5a5;color:#7f1d1d;border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.formerr ul{margin:6px 0 0;padding-inline-start:20px}.formerr li{margin:3px 0}.formerr a{color:#991b1b;font-weight:600}
+p.has-err input,p.has-err select,p.has-err .phonecc{border-color:#dc2626!important;background:#fffafa}
+p.has-err .err{color:#b91c1c;font-weight:600;display:block}

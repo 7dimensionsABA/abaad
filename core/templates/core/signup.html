@@ -3,13 +3,21 @@
 {% if referrer %}<p class="tag ok" style="display:inline-block;margin-top:12px">دعوة من {{ referrer.name }}: شهران مجاناً عند اشتراكك</p>{% endif %}
 <h2 style="margin:14px 0 6px">جرّب كل امتيازات المحترف مجاناً</h2>
 <p class="help" style="margin:0 0 14px">{{ trial_days }} يوماً بكل الأدوات، بدون بطاقة دفع. بعدها تستمر مجاناً في باقة «انطلاقة» إن لم تشترك، وتبقى بياناتك كما هي.</p>
-{% if form.non_field_errors %}<ul class="msgs">{% for e in form.non_field_errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
+{% if form.errors %}<div class="formerr" id="formerr" role="alert" tabindex="-1">
+  <b>⚠️ لم يُنشأ الحساب بعد. صحّح ما يلي ثم اضغط «إنشاء الحساب»:</b>
+  <ul>{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}
+  {% for f in form %}{% if f.errors and f.name != "company" %}{% for e in f.errors %}<li><a href="#{{ f.id_for_label }}">{% if f.name == "agree" %}الموافقة على الشروط{% elif f.name == "city_other" %}اسم المدينة{% else %}{{ f.label }}{% endif %}</a>: {{ e }}</li>{% endfor %}{% endif %}{% endfor %}</ul>
+  {% if not form.password.errors and form.is_bound %}<div class="mut" style="font-size:12.5px">لأمانك لا نحتفظ بكلمة المرور بعد الإرسال: أعد كتابتها.</div>{% endif %}
+</div>{% endif %}
 <form method="post" novalidate>{% csrf_token %}{% if referrer %}<input type="hidden" name="ref" value="{{ referrer.referral_code }}">{% endif %}
 {% for f in form %}{% if f.name == "company" %}<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap" aria-hidden="true">{{ f }}</div>
-{% elif f.name == "agree" %}<p><label style="display:flex;gap:8px;align-items:center">{{ f }} <span>أوافق على {% if terms_url %}<a href="{{ terms_url }}" target="_blank" rel="noopener">الشروط وسياسة الخصوصية</a>{% else %}الشروط وسياسة الخصوصية{% endif %}</span></label>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>
-{% else %}<p><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<span class="help">{{ f.help_text }}</span>{% endif %}{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>{% endif %}{% endfor %}
+{% elif f.name == "agree" %}<p{% if f.errors %} class="has-err"{% endif %}><label style="display:flex;gap:8px;align-items:center">{{ f }} <span>أوافق على {% if terms_url %}<a href="{{ terms_url }}" target="_blank" rel="noopener">الشروط وسياسة الخصوصية</a>{% else %}الشروط وسياسة الخصوصية{% endif %}</span></label>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>
+{% else %}<p{% if f.errors %} class="has-err"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<span class="help">{{ f.help_text }}</span>{% endif %}{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>{% endif %}{% endfor %}
 <button class="btn pri" style="width:100%;justify-content:center">إنشاء الحساب</button>
 </form>
 <p style="text-align:center;margin-top:14px">لديك حساب؟ <a href="{% url 'login' %}">سجّل الدخول</a></p>
 {% include "core/_geo_js.html" %}
+<script>(function(){var b=document.getElementById('formerr');if(!b)return;b.scrollIntoView({block:'start'});b.focus({preventScroll:true});
+var first=document.querySelector('p.has-err input:not([type=hidden]),p.has-err select');if(first)first.setAttribute('aria-invalid','true');
+document.querySelectorAll('p.has-err input,p.has-err select').forEach(function(x){x.setAttribute('aria-invalid','true');x.addEventListener('input',function(){x.closest('p').classList.remove('has-err');},{once:true});});})();</script>
 {% endblock %}
