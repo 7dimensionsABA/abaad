@@ -3262,3 +3262,132 @@ class ScheduleEdgeTests(Base):
         self.assertEqual(Appointment.objects.filter(child=self.kid).count(), 1)  # فقط الحجز ذو المدة غير الصالحة (60 افتراضياً)
         self.assertEqual(self.client.post("/schedule/book/", {"child": self.kid2.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "10:00"}).status_code, 404)
         self.assertEqual(self.client.post("/schedule/move/", "not json", content_type="application/json").status_code, 404)
+# ------------------------------------------------------------------ دليل الاستخدام
+class GuideCoverageTests(TestCase):
+    """يفشل إذا أُضيفت صفحة أو تبويب في ملف الطفل بلا شرح في core/guide/articles."""
+
+    def test_every_page_has_a_guide_article(self):
+        from django.urls import get_resolver
+        from . import guide as G
+        names = {p.name for p in get_resolver().url_patterns if getattr(p, "name", None)}
+        covered = {pg.split("#")[0] for a in G.articles().values() for pg in a["pages"]}
+        missing = sorted(n for n in names - covered if not n.startswith(G.NOT_DOCUMENTED_PREFIXES))
+        self.assertEqual(missing, [], "صفحات بلا شرح في دليل الاستخدام. أضف اسمها إلى pages في مقالة مناسبة "
+                                      "داخل core/guide/articles (أو أنشئ مقالة)، وسجّل الإضافة في core/guide/CHANGELOG.md")
+
+    def test_every_child_tab_has_a_guide_article(self):
+        from . import guide as G
+        from .views import TABS
+        covered = {pg for a in G.articles().values() for pg in a["pages"]}
+        missing = [k for k, _ in TABS if f"child#{k}" not in covered]
+        self.assertEqual(missing, [], "تبويبات في ملف الطفل بلا شرح: أضف child#<التبويب> إلى pages في مقالة الدليل")
+
+    def test_guide_references_are_valid(self):
+        import re
+        from django.urls import get_resolver
+        from . import guide as G
+        from .views import TABS
+        G.reload()
+        names = {p.name for p in get_resolver().url_patterns if getattr(p, "name", None)}
+        tabs = {k for k, _ in TABS}
+        arts = G.articles()
+        self.assertGreater(len(arts), 10)
+        for a in arts.values():
+            for pg in a["pages"]:
+                name, _, tab = pg.partition("#")
+                self.assertIn(name, names, f"{a['slug']}: صفحة غير موجودة {pg}")
+                if tab:
+                    self.assertIn(tab, tabs, f"{a['slug']}: تبويب غير موجود {pg}")
+            if a["feature"]:
+                self.assertIn(a["feature"], P.FEATURES, f"{a['slug']}: ميزة غير معروفة {a['feature']}")
+            for slug in re.findall(r"\]\(help:([a-z0-9\-]+)", a["body"]):
+                self.assertIn(slug, arts, f"{a['slug']}: رابط لمقالة غير موجودة {slug}")
+            for name in re.findall(r"\]\(page:([a-z0-9_]+)", a["body"]):
+                self.assertIn(name, names, f"{a['slug']}: رابط لصفحة غير موجودة {name}")
+        ch = G.changes()
+        self.assertTrue(ch, "CHANGELOG.md فارغ")
+        for c in ch:
+            if c["article"]:
+                self.assertIn(c["article"], arts, f"ما الجديد «{c['title']}»: مقالة غير موجودة")
+            if c["feature"]:
+                self.assertIn(c["feature"], P.FEATURES)
+
+    def test_every_role_has_a_guide(self):
+        from . import guide as G
+        for role in G.ROLE_KEYS:
+            self.assertTrue(G.for_role(role, None), f"لا توجد مقالات لدور {role}")
+
+
+class GuidePagesTests(Base):
+    def test_guide_is_filtered_by_role(self):
+        self.login("th")
+        r = self.client.get("/help/")
+        self.assertContains(r, "الجلسة الحية")
+        self.assertNotContains(r, "متابعة تقدم طفلكم")  # مقالة ولي الأمر
+        self.assertNotContains(r, "الإعدادات والصلاحيات والباقة")  # مقالة مدير المركز
+        self.login("par")
+        r = self.client.get("/help/")
+        self.assertContains(r, "متابعة تقدم طفلكم")
+        self.assertNotContains(r, "الجلسة الحية")
+        # ولي الأمر لا يعاين أدوار الفريق
+        self.assertNotContains(self.client.get("/help/?role=center_admin"), "الإعدادات والصلاحيات والباقة")
+        self.assertEqual(self.client.get("/help/live-session/").status_code, 404)
+
+    def test_role_blocks_inside_article(self):
+        self.login("th")
+        body = self.client.get("/help/getting-started/").content.decode()
+        self.assertIn("ترى الأطفال المسندين إليك فقط", body)
+        self.assertNotIn("خطواتك الأولى بالترتيب", body)  # فقرة مدير المركز
+        self.login("sup")  # المشرف يعاين دليل الأخصائي
+        body = self.client.get("/help/getting-started/?role=therapist").content.decode()
+        self.assertIn("ترى الأطفال المسندين إليك فقط", body)
+
+    def test_article_hidden_when_feature_not_in_plan(self):
+        self.login("sup")
+        self.assertFalse(P.has_feature(self.c1, "attendance"))
+        self.assertEqual(self.client.get("/help/attendance/").status_code, 404)
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.assertEqual(self.client.get("/help/attendance/").status_code, 200)
+
+    def test_whats_new_badge_until_visited(self):
+        User.objects.filter(username="th").update(date_joined=timezone.now() - timedelta(days=3650))
+        self.login("th")
+        r = self.client.get("/children/")
+        self.assertContains(r, "جديد في أبعاد")
+        self.client.get("/help/new/")
+        th = User.objects.get(username="th")
+        self.assertGreaterEqual(th.guide_seen, timezone.localdate())
+        self.assertNotContains(self.client.get("/children/"), "جديد في أبعاد")
+
+    def test_new_account_is_not_flooded_with_old_news(self):
+        self.login("th2")  # أُنشئ الآن: لا يرى إضافات أقدم من انضمامه
+        User.objects.filter(username="th2").update(date_joined=timezone.now() + timedelta(days=1))
+        self.assertNotContains(self.client.get("/children/"), "جديد في أبعاد")
+
+    def test_page_help_button_opens_matching_article(self):
+        self.login("th")
+        self.assertContains(self.client.get("/children/"), "/help/children-list/")
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=behavior"), "/help/behavior/")
+        self.login("par")
+        self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "/help/parent-portal/")
+
+    def test_search_and_print(self):
+        self.login("th")
+        r = self.client.get("/help/", {"q": "التلقين"})
+        self.assertContains(r, "نتائج")
+        self.assertContains(r, "/help/live-session/")
+        r = self.client.get("/help/print/?role=therapist")
+        self.assertContains(r, "دليل الأخصائي")
+        self.assertContains(r, "الجلسة الحية")
+
+    def test_renderer_escapes_html(self):
+        from . import guide as G
+        html = G.render("نص <script>alert(1)</script> **غامق**\n\n- بند\n\n> ملاحظة")
+        self.assertNotIn("<script>", html)
+        self.assertIn("<b>غامق</b>", html)
+        self.assertIn("<li>بند</li>", html)
+        self.assertIn('class="gtip"', html)
+        nested = G.render("1. أولاً\n2. اختر:\n   - أ\n   - ب\n3. ثالثاً")
+        self.assertEqual(nested.count("<ol>"), 1)
+        self.assertIn("<li>اختر:<ul><li>أ</li><li>ب</li></ul></li><li>ثالثاً</li>", nested)

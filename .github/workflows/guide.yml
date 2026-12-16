@@ -1,0 +1,40 @@
+name: guide
+
+# كل طلب دمج يغيّر ما يراه المستخدم يجب أن يحدّث دليل الاستخدام (core/guide).
+# للتعديلات التي لا يلاحظها المستخدم (إصلاح داخلي، أداء) اكتب [بدون دليل] أو [no-guide] في عنوان الطلب أو وصفه.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  guide-updated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The user guide changes with the app
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s\n%s' "$TITLE" "$BODY" | grep -qE '\[(بدون دليل|no-guide)\]'; then
+            echo "مُعفى من تحديث الدليل بطلب صريح في عنوان الطلب أو وصفه."; exit 0
+          fi
+          changed=$(git diff --name-only "$BASE"...HEAD)
+          echo "$changed"
+          ui=$(echo "$changed" | grep -E '^(config/urls\.py|core/views[^/]*\.py|core/templates/|core/permissions\.py|core/static/core/[^/]+\.js)' | grep -vE '^core/templates/core/help' || true)
+          guide=$(echo "$changed" | grep -E '^core/guide/' || true)
+          log=$(echo "$changed" | grep -E '^core/guide/CHANGELOG\.md$' || true)
+          if [ -n "$ui" ] && [ -z "$guide" ]; then
+            echo "::error::تغيّرت واجهة أبعاد دون تحديث دليل الاستخدام."
+            echo "حدّث المقالة المناسبة في core/guide/articles، وأضف سطراً في core/guide/CHANGELOG.md."
+            echo "إن كان التعديل لا يلاحظه المستخدم اكتب [بدون دليل] في عنوان الطلب أو وصفه."
+            exit 1
+          fi
+          if [ -n "$ui" ] && [ -z "$log" ]; then
+            echo "::warning::حُدّث الدليل دون إضافة في «ما الجديد» (core/guide/CHANGELOG.md). أضفها إن كان التغيير يلاحظه المستخدم."
+          fi
+          echo "الدليل محدّث مع التغيير ✓"

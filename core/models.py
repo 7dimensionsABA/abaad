@@ -183,6 +183,7 @@ class User(AbstractUser):
     approver = models.BooleanField("صلاحية اعتماد التقارير والخطط", null=True, blank=True,
                                    help_text="يحددها مدير المركز. «حسب الدور»: المشرف يعتمد والأخصائي لا.")
     seq = models.PositiveIntegerField("تسلسل الموظف في المركز", null=True, blank=True, editable=False)
+    guide_seen = models.DateField("آخر اطلاع على «ما الجديد»", null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "مستخدم"

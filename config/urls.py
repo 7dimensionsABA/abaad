@@ -22,6 +22,7 @@ from core import views_schedule as vsch
 from core import views_referrals as vref
 from core import views_signup as vsign
 from core import views_bip as vbip
+from core import views_guide as vg
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -168,6 +169,10 @@ urlpatterns = [
     path("r/<str:code>/", vsign.signup, name="referral_landing"),
     path("signup/", vsign.signup, name="signup"),
     path("signup/verify/<str:token>/", vsign.verify, name="signup_verify"),
+    path("help/", vg.help_home, name="help"),
+    path("help/new/", vg.help_new, name="help_new"),
+    path("help/print/", vg.help_print, name="help_print"),
+    path("help/<slug:slug>/", vg.help_article, name="help_article"),
     path("platform/centers/new/", v.platform_center, name="platform_center_new"),
     path("platform/centers/<int:cid>/", v.platform_center, name="platform_center"),
     path("platform/enter/<int:cid>/", v.platform_enter, name="platform_enter"),

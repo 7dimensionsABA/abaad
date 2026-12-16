@@ -1,0 +1,25 @@
+{% extends "core/base.html" %}{% block title %}دليل الاستخدام{% endblock %}
+{% block content %}
+{% include "core/_help_head.html" %}
+<form class="gsearch" method="get" role="search">{% if role != own_role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="ابحث في الدليل بكلمة: {% if role == 'parent' %}التقارير، الاعتذار، الاستمارة{% else %}الإتقان، التلقين، الاعتماد{% endif %}…" aria-label="بحث في الدليل">
+  <button class="btn pri">بحث</button></form>
+
+{% if results is not None %}
+<div class="card"><h2>نتائج «{{ q }}» ({{ results|length }})</h2>
+{% for a in results %}<a class="gitem" href="{% url 'help_article' a.slug %}{% if role != own_role %}?role={{ role }}{% endif %}"><b>{{ a.title }}</b><span class="mut">{{ a.summary }}</span></a>
+{% empty %}<p class="mut">لا توجد نتائج. جرّب كلمة أقصر، أو تصفّح الأقسام أدناه.</p>{% endfor %}
+<p><a href="?{% if role != own_role %}role={{ role }}{% endif %}">مسح البحث</a></p></div>
+{% endif %}
+
+{% if recent %}<div class="card gnew"><div class="row" style="justify-content:space-between"><h2 style="margin:0">✨ آخر الإضافات{% if unseen_n and role == own_role %} <span class="tag">{{ unseen_n }} جديد عليك</span>{% endif %}</h2>
+<a href="{% url 'help_new' %}{% if role != own_role %}?role={{ role }}{% endif %}">كل ما الجديد ←</a></div>
+<ul>{% for c in recent %}<li><span class="mut">{{ c.date|date:"Y-m-d" }}</span> — {% if c.article %}<a href="{% url 'help_article' c.article %}{% if role != own_role %}?role={{ role }}{% endif %}">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+
+<div class="ggrid">
+{% for section, items in sections %}<div class="card"><h2>{{ section }}</h2>
+{% for a in items %}<a class="gitem" href="{% url 'help_article' a.slug %}{% if role != own_role %}?role={{ role }}{% endif %}"><b>{{ a.title }}</b>{% if a.summary %}<span class="mut">{{ a.summary }}</span>{% endif %}</a>{% endfor %}
+</div>{% empty %}<p class="mut">لا توجد مقالات لهذا الدور بعد.</p>{% endfor %}
+</div>
+<p class="mut">لم تجد ما تبحث عنه؟ في أعلى أي صفحة زر «؟ شرح هذه الصفحة» يفتح الشرح الخاص بها مباشرة.{% if own_role != 'center_admin' %} ولأي سؤال آخر تواصل مع مدير المركز.{% endif %}</p>
+{% endblock %}

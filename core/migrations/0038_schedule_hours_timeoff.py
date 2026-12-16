@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0036_bip_phase3"),
+        ("core", "0037_user_guide_seen"),
     ]
 
     operations = [
