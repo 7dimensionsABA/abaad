@@ -2321,3 +2321,30 @@ class IndependentAssessmentTests(Base):
         self.assertEqual(d.standard, "معيار التربية الإسلامية")
         letters = Skill.objects.get(domain__center=None, name="يسمي الحروف الهجائية")
         self.assertEqual(len(letters.target_list), 28)
+
+    def test_partial_reassessment_keeps_other_domains(self):
+        """إعادة تقييم مجال واحد لا تمحو نتائج المجالات الأخرى."""
+        from datetime import date, timedelta
+        from .models import Assessment, AssessmentItem
+        d2 = SkillDomain.objects.create(name="أعداد تجريبية", discipline="edu")
+        s2 = Skill.objects.create(domain=d2, name="يعد تجريبياً")
+        old = Assessment.objects.create(child=self.kid, discipline="edu", date=date.today() - timedelta(days=90))
+        AssessmentItem.objects.create(assessment=old, skill=self.s_edu, status="unknown")
+        AssessmentItem.objects.create(assessment=old, skill=s2, status="unknown")
+        self.login("th")
+        # نموذج المجال الواحد يعرض مهاراته فقط مع النتيجة السابقة
+        r = self.client.get(f"/children/{self.kid.pk}/assessment/new/?d=edu&dom={d2.pk}")
+        self.assertContains(r, "يعد تجريبياً")
+        self.assertNotContains(r, "يقرأ كلمات تجريبية")
+        self.assertContains(r, "سابقاً: لا يعرف")
+        self.client.post(f"/children/{self.kid.pk}/assessment/new/?d=edu&dom={d2.pk}",
+                         {f"s{s2.pk}": "known", f"s{self.s_edu.pk}": "known"})
+        new = Assessment.objects.filter(discipline="edu").exclude(pk=old.pk).get()
+        self.assertEqual(list(new.items.values_list("skill_id", flat=True)), [s2.pk])  # مهارة المجال الآخر لم تُحفظ
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=assessment")
+        g = [x for x in r.context["agroups"] if x["key"] == "edu"][0]
+        self.assertEqual([i.skill_id for i in g["unknown"]], [self.s_edu.pk])  # نتيجة سبتمبر باقية
+        self.assertEqual(g["done"], 2)
+        self.assertContains(r, "قيّم هذا المجال")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        self.assertEqual({s.name for s in r.context["unknown_skills"]}, {"يقرأ كلمات تجريبية"})

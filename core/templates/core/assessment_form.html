@@ -1,7 +1,8 @@
 {% extends "core/base.html" %}{% load abaad %}{% block title %}تقييم {{ child.name }}{% endblock %}
 {% block content %}
 <div class="row sb"><div><h1 style="margin-bottom:2px">تقييم: {{ child.name }}</h1><div class="mut">{{ atitle }}{% if a %} · {{ a.date }}{% endif %}</div></div><a class="btn" href="{% url 'child' child.pk %}?tab=assessment">رجوع</a></div>
-{% if discs|length > 1 %}<div class="row" style="margin-bottom:10px">{% for k,l in discs %}<a class="btn sm{% if k == disc %} pri{% endif %}" href="?d={{ k }}">{{ l }}</a>{% endfor %}</div>{% endif %}
+{% if scope %}<div class="card" style="border-inline-start:4px solid #1C782F"><b>تقييم مجال واحد: {{ scope.name }}</b><div class="mut">تُحفظ نتائج هذا المجال فقط، وتبقى نتائج المجالات الأخرى من التقييمات السابقة كما هي.</div></div>
+{% elif discs|length > 1 %}<div class="row" style="margin-bottom:10px">{% for k,l in discs %}<a class="btn sm{% if k == disc %} pri{% endif %}" href="?d={{ k }}">{{ l }}</a>{% endfor %}</div>{% endif %}
 <form method="post">{% csrf_token %}
 <div class="card row"><label style="margin:0">تاريخ التقييم</label><input type="date" name="date" value="{% if a %}{{ a.date|date:'Y-m-d' }}{% else %}{% now 'Y-m-d' %}{% endif %}" style="max-width:200px" {% if a %}disabled{% endif %}>
 <span class="mut">قيّم ما تريد من الفئات واحفظ؛ يمكنك العودة لإكمال الباقي لاحقاً.</span></div>
@@ -14,8 +15,8 @@
 <details class="assess-d" {% if forloop.first %}open{% endif %}>
 <summary><span>{{ r.domain.name }}{% if r.domain.standard %} <span class="mut" style="font-size:12px">· {{ r.domain.standard }}</span>{% endif %}{% if r.below_todo %} <span class="tag warn">{{ r.below_todo }} أقل من عمره لم تُقيَّم</span>{% endif %}</span><span class="tag {% if r.done == r.skills|length and r.done %}ok{% elif r.done %}warn{% endif %}">{{ r.done }} / {{ r.skills|length }}</span></summary>
 <div class="row" style="padding:0 14px 8px"><button type="button" class="btn sm" onclick="setAll(this,'known')">الكل يعرف</button><button type="button" class="btn sm" onclick="setAll(this,'unknown')">الكل لا يعرف</button></div>
-{% for s,st,below in r.skills %}
-<div class="sk"{% if below and st == 'na' %} style="background:#fdf6e7"{% endif %}><div>{{ s.name }}<div class="mut" style="font-size:12px;margin-top:2px">{% if s.age_label %}<span class="tag">{{ s.age_label }}</span>{% else %}<span class="tag">حسب الحاجة</span>{% endif %}{% if below %} <span class="tag warn">أقل من عمره</span>{% endif %}</div></div>
+{% for s,st,below,pv in r.skills %}
+<div class="sk"{% if below and st == 'na' %} style="background:#fdf6e7"{% endif %}><div>{{ s.name }}<div class="mut" style="font-size:12px;margin-top:2px">{% if s.age_label %}<span class="tag">{{ s.age_label }}</span>{% else %}<span class="tag">حسب الحاجة</span>{% endif %}{% if below %} <span class="tag warn">أقل من عمره</span>{% endif %}{% if pv %} <span class="tag {% if pv.status == 'known' %}ok{% else %}warn{% endif %}">سابقاً: {{ pv.get_status_display }} ({{ pv.assessment.date|date:"Y-m-d" }})</span>{% endif %}</div></div>
 <div class="seg">
 <label class="k"><input type="radio" name="s{{ s.id }}" value="known" {% if st == 'known' %}checked{% endif %}><span>يعرف</span></label>
 <label class="u"><input type="radio" name="s{{ s.id }}" value="unknown" {% if st == 'unknown' %}checked{% endif %}><span>لا يعرف</span></label>
