@@ -2372,3 +2372,58 @@ class AIAssistantTests(Base):
         self.assertIn("تقدّم جيد", txt)
         self.login("par")
         self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "تقدّم جيد")
+
+
+class SurveyTests(Base):
+    def _age(self, u, days):
+        u.date_joined = timezone.now() - timedelta(days=days)
+        u.save()
+
+    def test_shows_once_after_a_week_and_respects_later_never(self):
+        from .models import SurveyResponse
+        self.login("th")
+        self.assertNotContains(self.client.get("/children/"), 'id="svcard"')
+        self._age(self.th, 8)
+        self.assertContains(self.client.get("/children/"), 'id="svcard"')
+        self.assertNotContains(self.client.get(f"/children/{self.kid.pk}/live/"), 'id="svcard"')
+        self.client.post("/survey/action/", {"action": "later"})
+        self.assertNotContains(self.client.get("/children/"), 'id="svcard"')
+        r = SurveyResponse.objects.get(user=self.th)
+        r.snooze_until = timezone.now() - timedelta(minutes=1)
+        r.save()
+        self.assertContains(self.client.get("/children/"), 'id="svcard"')
+        self.client.post("/survey/action/", {"action": "later"})
+        r.refresh_from_db()
+        r.snooze_until = timezone.now() - timedelta(minutes=1)
+        r.save()
+        self.assertNotContains(self.client.get("/children/"), 'id="svcard"')  # بعد تأجيلين لا يعود
+        self._age(self.sup, 8)
+        self.login("sup")
+        self.client.post("/survey/action/", {"action": "never"})
+        self.assertNotContains(self.client.get("/children/"), 'id="svcard"')
+
+    def test_role_questions_submit_and_platform_results(self):
+        from .models import SurveyResponse
+        self._age(self.th, 8)
+        self.login("th")
+        r = self.client.get("/survey/")
+        self.assertContains(r, "العمل السريري")
+        self.assertNotContains(r, "قيمة البرنامج مقابل سعره")
+        self.assertNotContains(r, "تجربتك كولي أمر")
+        self.client.post("/survey/", {"ease": "5", "measure": "4", "value": "1", "time": "أقل بكثير",
+                                      "missing": "تطبيق جوال", "nps": "9", "next": "/children/"})
+        s = SurveyResponse.objects.get(user=self.th)
+        self.assertEqual((s.status, s.nps, s.answers.get("ease"), s.answers.get("time")), ("submitted", 9, 5, "أقل بكثير"))
+        self.assertNotIn("value", s.answers)  # سؤال لا يخص دوره
+        self.assertNotContains(self.client.get("/children/"), 'id="svcard"')
+        self.assertContains(self.client.get("/survey/"), "وصلنا تقييمك")
+        self.login("par")
+        self.assertContains(self.client.get("/survey/"), "تجربتك كولي أمر")
+        plat = User.objects.create_user("plat", password=PW, role="platform")
+        self.client.force_login(plat)
+        r = self.client.get("/platform/survey/")
+        self.assertContains(r, "تطبيق جوال")
+        self.assertContains(r, "100")  # NPS
+        self.assertContains(self.client.get("/platform/survey/?csv=1"), "أقل بكثير")
+        self.client.force_login(self.th)
+        self.assertNotEqual(self.client.get("/platform/survey/").status_code, 200)

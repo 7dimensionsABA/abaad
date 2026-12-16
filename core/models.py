@@ -998,3 +998,21 @@ class FamilyIntake(models.Model):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class SurveyResponse(models.Model):
+    """استبيان تقييم البرنامج: يظهر مرة واحدة لكل مستخدم بعد أسبوع من الاستخدام، ويمكن تأجيله أو إغلاقه نهائياً."""
+    STATUSES = [("snoozed", "مؤجل"), ("dismissed", "رفض"), ("submitted", "أُرسل")]
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="survey")
+    center = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    role = models.CharField(max_length=20, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="snoozed")
+    snooze_until = models.DateTimeField(null=True, blank=True)
+    snoozes = models.PositiveSmallIntegerField(default=0)
+    answers = models.JSONField(default=dict, blank=True)
+    nps = models.PositiveSmallIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-submitted_at", "-id"]

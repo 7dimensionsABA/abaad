@@ -1,0 +1,48 @@
+{% extends "core/base.html" %}{% block title %}تقييم أبعاد{% endblock %}
+{% block content %}
+<div class="svwrap">
+{% if done %}
+<div class="card" style="text-align:center">
+  <h1>{% if thanks %}شكراً لك 🌿{% else %}وصلنا تقييمك سابقاً{% endif %}</h1>
+  <p>{% if thanks %}تقييمك وصل لفريق أبعاد، وسنستخدمه لتحسين البرنامج في التحديثات القادمة.{% else %}شكراً لمشاركتك. لن يظهر لك الاستبيان مرة أخرى.{% endif %}</p>
+  <a class="btn pri" href="{{ next }}">رجوع</a>
+</div>
+{% else %}
+<h1>تقييم أبعاد</h1>
+<p class="mut">دقيقتان تقريباً. كل الأسئلة اختيارية، وتظهر لك الأسئلة المناسبة لدورك فقط.</p>
+<div class="svprog"><span id="svbar"></span></div>
+<form method="post" id="svform">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+{% for s in sections %}
+<section class="card svstep" data-step="{{ forloop.counter0 }}"{% if not forloop.first %} hidden{% endif %}>
+  <h2>{{ s.title }}</h2>
+  {% for q in s.items %}
+  <div class="svq">
+    <div class="svl">{{ q.label }}</div>
+    {% if q.type == "rate" %}
+    <div class="svrate" role="radiogroup" aria-label="{{ q.label }}">{% for l in rate_labels %}<label><input type="radio" name="{{ q.k }}" value="{{ forloop.counter }}"><span>{{ forloop.counter }}<small>{{ l }}</small></span></label>{% endfor %}</div>
+    {% elif q.type == "choice" %}
+    <div class="seg svchoice">{% for o in q.options %}<label><input type="radio" name="{{ q.k }}" value="{{ o }}"><span>{{ o }}</span></label>{% endfor %}</div>
+    {% else %}
+    <textarea name="{{ q.k }}" rows="3" maxlength="1500" placeholder="اختياري"></textarea>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if forloop.last %}
+  <div class="svq"><div class="svl">ما احتمال أن توصي بأبعاد {% if user.is_parent %}لأسرة أخرى{% else %}لمركز أو زميل{% endif %}؟</div>
+    <div class="svnps">{% for i in nps_range %}<label><input type="radio" name="nps" value="{{ i }}"><span>{{ i }}</span></label>{% endfor %}</div>
+    <div class="row sb mut" style="font-size:12px"><span>غير محتمل</span><span>محتمل جداً</span></div></div>
+  {% endif %}
+  <div class="row sb" style="margin-top:12px">
+    {% if not forloop.first %}<button type="button" class="btn" data-go="-1">→ السابق</button>{% else %}<a class="btn" href="{{ next }}">ليس الآن</a>{% endif %}
+    {% if forloop.last %}<button class="btn pri">إرسال التقييم ✓</button>{% else %}<button type="button" class="btn pri" data-go="1">التالي ←</button>{% endif %}
+  </div>
+</section>
+{% endfor %}
+</form>
+<script>(function(){var st=[].slice.call(document.querySelectorAll('.svstep')),i=0,bar=document.getElementById('svbar');
+function show(n){st[i].hidden=true;i=n;st[i].hidden=false;bar.style.width=((i+1)*100/st.length)+'%';window.scrollTo({top:0,behavior:'smooth'});}
+bar.style.width=(100/st.length)+'%';
+document.querySelectorAll('[data-go]').forEach(function(b){b.onclick=function(){show(i+(+b.dataset.go));};});})();</script>
+{% endif %}
+</div>
+{% endblock %}

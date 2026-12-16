@@ -6,6 +6,14 @@ def _ai_on(center):
     return ai.enabled(center)
 
 
+def _survey(request):
+    from . import survey
+    try:
+        return survey.should_show(request)
+    except Exception:
+        return False
+
+
 def app_context(request):
     center = getattr(request, "center", None)
     u = getattr(request, "user", None)
@@ -19,4 +27,5 @@ def app_context(request):
         "plan": P.plan_of(center) if center else None,
         "unread_notifs": u.notifications.filter(read_at__isnull=True).count(),
         "ai_on": _ai_on(center),
+        "show_survey": _survey(request),
     }

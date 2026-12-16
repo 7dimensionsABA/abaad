@@ -39,6 +39,7 @@
   {% endif %}
   {% if user.is_platform %}
   <a href="{% url 'platform_home' %}" class="{% if nav == 'platform' %}on{% endif %}">لوحة المنصة</a>
+  <a href="{% url 'platform_survey' %}">تقييمات المستخدمين</a>
   {% if center %}<a href="{% url 'platform_exit' %}">الخروج من المركز</a>{% endif %}
   <a href="/admin/">الإدارة المتقدمة</a>
   {% endif %}
@@ -54,6 +55,14 @@
 </main></div>
 {% else %}{% block anon %}{% endblock %}{% endif %}
 <div class="toast" id="toast"></div>
+{% if show_survey %}<div class="svcard" id="svcard" hidden role="dialog" aria-label="تقييم أبعاد">
+  <button type="button" class="svx" aria-label="إغلاق وعدم الإظهار مرة أخرى" title="لا تُظهره مرة أخرى" onclick="svAct('never')">✕</button>
+  <b>رأيك يصنع أبعاد 💬</b>
+  <p>دقيقتان فقط لتقييم البرنامج: الاستخدام والتقنية{% if user.is_parent %} وتجربتك كولي أمر{% else %} والعمل السريري والإداري{% endif %}.</p>
+  <div class="row"><a class="btn pri sm" href="{% url 'survey' %}?next={{ request.get_full_path|urlencode }}">ابدأ التقييم</a><button type="button" class="btn sm" onclick="svAct('later')">لاحقاً</button></div>
+</div>
+<script>function svAct(a){var c=document.getElementById('svcard');c.hidden=true;var f=new FormData();f.append('action',a);fetch('{% url "survey_action" %}',{method:'POST',headers:{'X-CSRFToken':csrf()},credentials:'same-origin',body:f});}
+setTimeout(function(){var c=document.getElementById('svcard');if(c&&!document.querySelector('form textarea:focus,form input:focus'))c.hidden=false;},20000);</script>{% endif %}
 <script>
 function toast(t,ok){var e=document.getElementById('toast');e.textContent=t;e.style.background=ok===false?'#a32020':'#123c36';e.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(function(){e.style.display='none'},2600);}
 {% if ai_on %}function aiPolish(btn){var t=document.getElementById(btn.dataset.target);if(!t)return;var old=t.value,lbl=btn.textContent;btn.disabled=true;btn.textContent='⏳ يكتب المساعد…';
