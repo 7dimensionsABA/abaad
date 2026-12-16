@@ -9,7 +9,7 @@
 {% if p.fba_summary %}<h2>ملخص التقييم الوظيفي</h2><p>{{ p.fba_summary|linebreaksbr }}</p>{% endif %}
 <h2>الهدف</h2><p>{{ p.goal_text|linebreaksbr }}{% if p.goal_value is not None %} — القيمة المستهدفة: {{ p.goal_value }} {{ chart.unit }}{% endif %}{% if p.goal_date %} بحلول {{ p.goal_date }}{% endif %}</p>
 {% if p.antecedent_strategies %}<h2>الاستراتيجيات الوقائية</h2><p>{{ p.antecedent_strategies|linebreaksbr }}</p>{% endif %}
-{% if p.replacement_behavior %}<h2>السلوك البديل</h2><p>{{ p.replacement_behavior|linebreaksbr }}</p>{% endif %}
+{% if p.replacement_behavior or p.replacement_name %}<h2>السلوك البديل</h2>{% if p.replacement_name %}<p><b>السلوك البديل الذي يُقاس:</b> {{ p.replacement_name }}</p>{% endif %}<p>{{ p.replacement_behavior|linebreaksbr }}</p>{% endif %}
 {% if p.consequence_strategies %}<h2>استراتيجيات العواقب</h2><p>{{ p.consequence_strategies|linebreaksbr }}</p>{% endif %}
 {% if p.reinforcers %}<h2>المعززات</h2><p>{{ p.reinforcers|linebreaksbr }}</p>{% endif %}
 {% if p.crisis_plan %}<h2>خطة الأزمات والسلامة</h2><p>{{ p.crisis_plan|linebreaksbr }}</p>{% endif %}

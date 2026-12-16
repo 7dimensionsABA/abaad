@@ -2818,3 +2818,63 @@ class BehaviorEvaluationTests(Base):
         self.plan(intervention_start=timezone.localdate() - timedelta(days=3))
         txt = S.draft_monthly_report(self.kid, timezone.localdate().replace(day=1))
         self.assertIn("تقييم خطط خفض المشاكل السلوكية", txt)
+
+
+class BipLibraryAndReplacementTests(Base):
+    def test_library_orders_plan_functions_first(self):
+        from core import bip_library as LIB
+        out = LIB.for_plan(["esc"])
+        self.assertTrue(out["alt"] and all(i["fn"] in ("esc", "all") for i in out["alt"]))
+        self.assertTrue(any(i["name"].startswith("طلب الاستراحة") for i in out["alt"]))
+        self.assertTrue(any(i["fn"] == "att" for i in out["alt_other"]))
+        self.assertTrue(any(i["caution"] for i in out["con"]))  # إطفاء الهروب مع تحذير
+        self.assertTrue(out["rein"])
+        none = LIB.for_plan([])
+        self.assertEqual(none["pre"], [])
+        self.assertTrue(none["pre_other"])
+
+    def test_replacement_recording_does_not_create_plan_and_follows_phase(self):
+        start = timezone.localdate() - timedelta(days=3)
+        p = BehaviorPlan.objects.create(child=self.kid, behavior="ضرب", measure="freq", replacement_name="طلب استراحة",
+                                        intervention_start=start)
+        self.login("th")
+        r = self.client.post(f"/api/children/{self.kid.pk}/behavior/", json.dumps({"behavior": "طلب استراحة", "measure": "freq", "value": 4}),
+                             content_type="application/json")
+        self.assertTrue(r.json()["replacement"])
+        self.assertEqual(r.json()["phase"], "intervention")
+        self.assertEqual(self.kid.behavior_plans.count(), 1)
+        self.assertEqual(r.json()["plan"], p.pk)
+
+    def test_replacement_on_chart_and_evaluation(self):
+        today = timezone.localdate()
+        p = BehaviorPlan.objects.create(child=self.kid, behavior="ضرب", measure="freq", replacement_name="طلب استراحة",
+                                        intervention_start=today - timedelta(days=3))
+        now = timezone.now()
+        for i, v in enumerate([6, 6, 6]):
+            BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", value=v, phase="baseline",
+                                          recorded_at=now - timedelta(days=7 - i))
+        for i, v in enumerate([3, 2, 2]):
+            BehaviorRecord.objects.create(child=self.kid, behavior="ضرب", measure="freq", value=v, phase="intervention",
+                                          recorded_at=now - timedelta(days=2 - i))
+        BehaviorRecord.objects.create(child=self.kid, behavior="طلب استراحة", measure="freq", value=1, phase="baseline",
+                                      recorded_at=now - timedelta(days=6))
+        for i, v in enumerate([3, 5]):
+            BehaviorRecord.objects.create(child=self.kid, behavior="طلب استراحة", measure="freq", value=v, phase="intervention",
+                                          recorded_at=now - timedelta(days=1 - i))
+        ch = S.plan_chart(p)
+        self.assertEqual(ch["replacement"]["name"], "طلب استراحة")
+        self.assertEqual(len(ch["replacement"]["values"]), len(ch["labels"]))
+        self.assertEqual(sum(1 for v in ch["replacement"]["values"] if v is not None), 3)
+        rep = ch["eval"]["replacement"]
+        self.assertTrue(rep["good"])
+        self.assertEqual(rep["change"], 300)
+        self.assertIn("ارتفع السلوك البديل", ch["eval"]["sentence"])
+        self.assertEqual(ch["base_mean"], 6)  # أيام البديل لا تغيّر متوسطات السلوك المشكل
+
+    def test_plan_page_shows_library(self):
+        p = BehaviorPlan.objects.create(child=self.kid, behavior="ضرب", measure="freq", functions="esc")
+        self.login("sup")
+        r = self.client.get(f"/children/{self.kid.pk}/bip/{p.pk}/")
+        self.assertContains(r, "مقترحة حسب الوظيفة")
+        self.assertContains(r, "الزخم السلوكي")
+        self.assertContains(r, "السلوك البديل الذي يُقاس")
