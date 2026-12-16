@@ -161,6 +161,10 @@ EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "1" if EMAIL_PORT == 465 else "0
 EMAIL_USE_TLS = not EMAIL_USE_SSL and os.environ.get("EMAIL_USE_TLS", "1").strip() == "1"
 # بديل عبر HTTPS إذا منعت الاستضافة منافذ SMTP: مفتاح Brevo يكفي
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
+
+# المساعد الذكي (اختياري): بدون المفتاح لا تظهر أزراره
+ANTHROPIC_API_KEY = "" if "test" in sys.argv else os.environ.get("ANTHROPIC_API_KEY", "").strip()
+AI_MODEL = os.environ.get("AI_MODEL", "claude-sonnet-5-5").strip()
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "").strip() or EMAIL_HOST_USER or "no-reply@abadc.com.sa"
 if BREVO_API_KEY and "test" not in sys.argv:
     EMAIL_BACKEND = "core.mail_backends.BrevoBackend"

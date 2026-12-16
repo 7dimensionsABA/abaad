@@ -56,6 +56,9 @@
 <div class="toast" id="toast"></div>
 <script>
 function toast(t,ok){var e=document.getElementById('toast');e.textContent=t;e.style.background=ok===false?'#a32020':'#123c36';e.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(function(){e.style.display='none'},2600);}
+{% if ai_on %}function aiPolish(btn){var t=document.getElementById(btn.dataset.target);if(!t)return;var old=t.value,lbl=btn.textContent;btn.disabled=true;btn.textContent='⏳ يكتب المساعد…';
+postJSON('/ai/polish/',{kind:btn.dataset.kind,child:+btn.dataset.child,text:old,label:btn.dataset.label||''}).then(function(j){btn.disabled=false;btn.textContent=lbl;if(!j.ok){toast(j.error||'تعذر الوصول للمساعد',false);return;}t.dataset.prev=old;t.value=j.text;var u=btn.nextElementSibling;if(u)u.hidden=false;toast('✓ راجع الصياغة وعدّلها ثم احفظ');}).catch(function(){btn.disabled=false;btn.textContent=lbl;toast('تعذر الوصول للمساعد',false);});}
+function aiUndo(btn){var t=document.getElementById(btn.dataset.target);if(t&&t.dataset.prev!==undefined){t.value=t.dataset.prev;btn.hidden=true;}}{% endif %}
 function csrf(){var m=document.cookie.match(/csrftoken=([^;]+)/);return m?m[1]:'';}
 function postJSON(url,data){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},credentials:'same-origin',body:JSON.stringify(data)}).then(function(r){return r.json().catch(function(){return{ok:false}})});}
 (function(){function flush(){var q;try{q=JSON.parse(localStorage.getItem('abaad_queue')||'[]')}catch(e){return}if(!q.length||!navigator.onLine)return;postJSON(q[0].url,q[0].data).then(function(j){if(j.ok){q.shift();localStorage.setItem('abaad_queue',JSON.stringify(q));toast('✓ أُرسلت جلسة كانت محفوظة على الجهاز');flush();}}).catch(function(){});}window.addEventListener('online',flush);{% if user.is_authenticated %}setTimeout(flush,1500);{% endif %}})();

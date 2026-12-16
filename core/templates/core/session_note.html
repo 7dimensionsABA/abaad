@@ -9,7 +9,7 @@
 {% if can_edit %}
 <p class="help">كُتبت المسودة آلياً من بيانات الجلسة: المحاولات والتلقين، والسلوك، ولوحة التواصل، ومشاركة الأسرة، وتوصيات قواعد القرار. راجعها وعدّل ما تريد، ثم اعتمدها.</p>
 <form method="post">{% csrf_token %}
-<textarea name="text" class="notebox">{{ text }}</textarea>
+{% include "core/_ai_btn.html" with kind="session_note" target="note-text" %}<textarea name="text" id="note-text" class="notebox">{{ text }}</textarea>
 <div class="row" style="margin-top:10px">
 <button class="btn pri" name="action" value="final" onclick="return confirm('اعتماد الملاحظة؟ لن يمكن تعديلها بعد الاعتماد إلا بإعادة فتحها.')">✓ اعتماد الملاحظة</button>
 <button class="btn" name="action" value="save">حفظ مسودة</button>

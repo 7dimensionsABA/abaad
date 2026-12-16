@@ -86,8 +86,14 @@ class CenterSettingsForm(forms.ModelForm):
 
     class Meta:
         model = Center
-        fields = ["name", "prefix", "city", "phones", "phone2", "website", "rights_text"]
+        fields = ["name", "prefix", "city", "phones", "phone2", "website", "rights_text", "ai_enabled"]
         widgets = {"prefix": forms.TextInput(attrs={"dir": "ltr", "placeholder": "7D", "style": "max-width:140px;text-transform:uppercase"})}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        from . import ai
+        if not ai.available():
+            self.fields.pop("ai_enabled", None)
 
     def clean_prefix(self):
         import re

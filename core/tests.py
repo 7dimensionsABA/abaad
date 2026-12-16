@@ -2313,3 +2313,62 @@ class RefCodeTests(Base):
         self.assertContains(r, "7D-C-0001")
         self.assertNotContains(r, "زياد")
         self.assertContains(self.client.get("/staff/"), "7D-S-")
+
+
+class AIAssistantTests(Base):
+    def test_disabled_without_key(self):
+        from . import ai
+        self.assertFalse(ai.enabled(self.c1))
+        self.login("sup")
+        r = self.client.post("/ai/polish/", json.dumps({"kind": "monthly", "child": self.kid.pk, "text": "x" * 30}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+        self.assertNotContains(self.client.get(f"/children/{self.kid.pk}/?tab=skills"), "اقترح أهدافاً")
+
+    def test_polish_masks_name_and_goals_from_assessment(self):
+        from unittest import mock
+        from django.test import override_settings
+        from . import ai
+        from .models import Assessment, AssessmentItem, Skill, SkillDomain
+        self.kid.name = "أحمد الخالدي"
+        self.kid.save()
+        self.c1.ai_enabled = True
+        self.c1.save()
+        sent = {}
+
+        def fake(system, user, max_tokens=2000):
+            sent["user"] = user
+            if "JSON" in system:
+                return '{"goals":[{"skill":%d,"title":"أن يسمي {{الطفل}} 10 صور","why":"أساسية"},{"skill":999,"title":"x"}]}' % sk.pk
+            return "تحسّن أداء {{الطفل}} إلى 80% هذا الشهر."
+        d = SkillDomain.objects.create(name="اللغة")
+        sk = Skill.objects.create(domain=d, name="التسمية")
+        a = Assessment.objects.create(child=self.kid)
+        AssessmentItem.objects.create(assessment=a, skill=sk, status="unknown")
+        with override_settings(ANTHROPIC_API_KEY="k"), mock.patch.object(ai, "_call", side_effect=fake):
+            self.login("sup")
+            j = self.client.post("/ai/polish/", json.dumps({"kind": "monthly", "child": self.kid.pk,
+                                                             "text": "أحمد الخالدي تحسن أداء أحمد إلى 80%"}),
+                                 content_type="application/json").json()
+            self.assertTrue(j["ok"])
+            self.assertNotIn("أحمد", sent["user"])
+            self.assertNotIn("الخالدي", sent["user"])
+            self.assertEqual(j["text"], "تحسّن أداء أحمد إلى 80% هذا الشهر.")
+            self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=skills"), "اقترح أهدافاً")
+            j = self.client.post("/ai/goals/", json.dumps({"child": self.kid.pk}), content_type="application/json").json()
+            self.assertEqual([(g["skill"], g["title"]) for g in j["goals"]], [(sk.pk, "أن يسمي الطفل 10 صور")])
+            self.assertNotIn("أحمد", sent["user"])
+            # مركز آخر لا يصل لطفل غير مركزه
+            self.login("other")
+            self.assertEqual(self.client.post("/ai/goals/", json.dumps({"child": self.kid.pk}),
+                                              content_type="application/json").status_code, 403)
+
+    def test_family_explanation_in_parent_portal(self):
+        TrialRecord.objects.create(goal=self.goal, phase="training", correct=3, incorrect=7)
+        TrialRecord.objects.create(goal=self.goal, phase="training", correct=8, incorrect=2)
+        st, ch = S.goal_status(self.goal), S.goal_chart(self.goal)
+        txt = S.family_explain(self.goal, st, ch, "طفل")
+        self.assertIn("80%", txt)
+        self.assertIn("تقدّم جيد", txt)
+        self.login("par")
+        self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "تقدّم جيد")

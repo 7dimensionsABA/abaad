@@ -1,6 +1,11 @@
 from . import permissions as P
 
 
+def _ai_on(center):
+    from . import ai
+    return ai.enabled(center)
+
+
 def app_context(request):
     center = getattr(request, "center", None)
     u = getattr(request, "user", None)
@@ -13,4 +18,5 @@ def app_context(request):
         "can_approve": P.can_approve(request) if center else u.is_platform,
         "plan": P.plan_of(center) if center else None,
         "unread_notifs": u.notifications.filter(read_at__isnull=True).count(),
+        "ai_on": _ai_on(center),
     }

@@ -857,3 +857,36 @@ def notify(user, text, url=""):
     from .models import Notification
     if user and user.is_active:
         Notification.objects.create(user=user, text=text[:300], url=url[:300])
+
+
+def family_explain(goal, st, chart, first_name="طفلك"):
+    """شرح الرسم البياني لولي الأمر بلغة بسيطة، من الأرقام فقط (بدون ذكاء اصطناعي)."""
+    vals = [v for v in chart.get("values", []) if v is not None]
+    name = first_name or "طفلك"
+    if goal.status == "mastered":
+        return f"أتقن {name} هذه المهارة 🎉 ويستمر المركز في التأكد من احتفاظه بها واستخدامها في أماكن ومع أشخاص مختلفين."
+    if not vals:
+        return f"بدأ العمل على هذه المهارة مؤخراً، وستظهر هنا صورة تقدّم {name} بعد الجلسات الأولى."
+    if goal.kind == "num":
+        unit = chart.get("unit") or ""
+        better = (vals[-1] < vals[0]) if goal.direction == "down" else (vals[-1] > vals[0])
+        txt = f"في آخر جلسة كانت النتيجة {vals[-1]:g} {unit}" + (f"، والهدف {goal.target_value:g} {unit}." if goal.target_value is not None else ".")
+        if len(vals) >= 2:
+            txt += f" بدأت عند {vals[0]:g} {unit}، " + ("وهذا تحسّن واضح." if better else "ونحتاج مزيداً من التدريب.")
+        return txt
+    n, last, crit = len(vals), round(vals[-1]), goal.mastery_pct
+    what = "من المحاولات بالمستوى المطلوب" if goal.kind == "assist" else "من المحاولات صحيحة بدون مساعدة"
+    txt = f"في آخر جلسة نجح {name} في {last}% {what}. نعتبر المهارة متقنة عند {crit}% في {goal.mastery_sessions} جلسات متتالية."
+    if n >= 2:
+        start = round(vals[0])
+        if last - start >= 10:
+            txt += f" بدأ عند {start}% قبل {n} جلسات، وهذا تقدّم جيد 👏"
+        elif start - last >= 10:
+            txt += f" كان عند {start}% في البداية، والفريق يراجع طريقة التدريب لمساعدته."
+        else:
+            txt += " الأداء ثابت تقريباً حتى الآن، والتكرار في البيت يساعد كثيراً."
+    if st.get("mastery"):
+        txt += " وصل للمعيار، وسيقرر الأخصائي نقله لمرحلة المحافظة."
+    elif n and last >= crit:
+        txt += " وصل للمعيار في هذه الجلسة، ونحتاج أن يتكرر ذلك في الجلسات القادمة."
+    return txt

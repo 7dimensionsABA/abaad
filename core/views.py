@@ -1225,7 +1225,11 @@ def parent_child(request, pk):
     child = get_object_or_404(request.user.parent_children, pk=pk)
     if not P.has_feature(child.center, "parent_portal"):
         return render(request, "core/upgrade.html", {"feature": P.FEATURES["parent_portal"], "parent": True}, status=402)
-    goals = [{"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g)} for g in child.goals.exclude(status="paused")]
+    first = (child.name or "").split()[0] if child.name else ""
+    goals = []
+    for g in child.goals.exclude(status="paused"):
+        st, ch = S.goal_status(g), S.goal_chart(g)
+        goals.append({"g": g, "st": st, "chart": ch, "explain": S.family_explain(g, st, ch, first)})
     reports = child.monthly_reports.filter(status="approved")
     initial_reports = child.initial_reports.filter(status="approved")
     notes = child.child_notes.filter(visible_to_parent=True)
