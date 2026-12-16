@@ -74,7 +74,8 @@ def signup(request, code=None):
     from . import permissions as P
     return render(request, "core/signup.html", {"form": form, "referrer": referrer, "geo_json": js_data(),
                                                 "trial_days": P.PLANS["trial"]["days"],
-                                                "terms_url": getattr(settings, "TERMS_URL", "")})
+                                                "terms_url": getattr(settings, "TERMS_URL", ""),
+                                                "privacy_url": getattr(settings, "PRIVACY_URL", "")})
 
 
 def verify(request, token):

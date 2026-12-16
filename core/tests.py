@@ -2654,6 +2654,19 @@ class SignupTests(TestCase):
     DATA = {"center_name": "مركز الضياء", "name": "نورة", "country": "SA", "city": "الرياض", "email": "Noura@Example.sa", "phone": "0551234567",
             "password": "Strong-pass-2026", "agree": "on"}
 
+    def test_signup_shows_terms_and_privacy_links(self):
+        r = self.client.get("/signup/")
+        self.assertContains(r, 'href="https://www.abadc.com.sa/abaad-terms/"')
+        self.assertContains(r, 'href="https://www.abadc.com.sa/privacy-policy/"')
+
+    def test_signup_requires_agreeing_to_terms(self):
+        from core.models import PendingSignup
+        data = dict(self.DATA)
+        data.pop("agree")
+        r = self.client.post("/signup/", data)
+        self.assertContains(r, "يلزم الموافقة على شروط الاستخدام وسياسة الخصوصية.")
+        self.assertFalse(PendingSignup.objects.exists())
+
     def test_signup_other_country_city(self):
         from core.models import PendingSignup
         r = self.client.get("/signup/")
