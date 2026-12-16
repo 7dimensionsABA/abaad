@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}{% block title %}حضور {{ d|date:"Y-m-d" }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>{% if is_today %}حضور اليوم{% else %}الحضور{% endif %} — {{ d|date:"l Y-m-d" }}</h1>
+<div class="row"><a class="btn sm" href="?d={{ prev|date:'Y-m-d' }}{% if mine %}&mine=1{% endif %}">→ السابق</a>{% if not is_today %}<a class="btn sm" href="?{% if mine %}mine=1{% endif %}">اليوم</a>{% endif %}<a class="btn sm" href="?d={{ next|date:'Y-m-d' }}{% if mine %}&mine=1{% endif %}">التالي ←</a>
+<a class="btn sm {% if mine %}pri{% endif %}" href="?d={{ d|date:'Y-m-d' }}{% if not mine %}&mine=1{% endif %}">مواعيدي فقط</a></div></div>
+<div class="grid g4">
+  <div class="card kpi"><div class="mut">المواعيد</div><b>{{ stats.total }}</b></div>
+  <div class="card kpi"><div class="mut">حضر</div><b style="color:#047857">{{ stats.attended }}</b></div>
+  <div class="card kpi"><div class="mut">لم يحضر</div><b style="color:#b91c1c">{{ stats.absent }}</b></div>
+  <div class="card kpi"><div class="mut">لم يُسجَّل</div><b>{{ stats.pending }}</b></div>
+</div>
+<div class="card">{% if rows %}<table class="atttbl"><tr><th>الطفل</th><th>التاريخ</th><th>اليوم والوقت</th><th>الأخصائي</th><th>الحضور</th><th>الباقة</th><th class="noprint"></th></tr>
+{% with show_child=1 %}{% for a in rows %}{% include "core/_att_row.html" %}{% endfor %}{% endwith %}</table>
+{% else %}<p class="mut">لا توجد مواعيد في هذا اليوم. تُضاف المواعيد من تبويب «الحضور والباقات» في ملف كل طفل.</p>{% endif %}</div>
+{% with show_child=1 %}{% include "core/_att_dialog.html" %}{% endwith %}
+{% endblock %}

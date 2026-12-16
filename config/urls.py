@@ -17,6 +17,7 @@ from core import views_initial as vir
 from core import views_intake as vin
 from core import views_ai as vai
 from core import views_survey as vsv
+from core import views_attendance as vatt
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -140,6 +141,11 @@ urlpatterns = [
     path("platform/", v.platform_home, name="platform_home"),
     path("platform/survey/", vsv.platform_survey, name="platform_survey"),
     path("survey/", vsv.survey, name="survey"),
+    path("attendance/", vatt.today, name="attendance_today"),
+    path("children/<int:pk>/packages/new/", vatt.package_create, name="package_create"),
+    path("packages/<int:pid>/", vatt.package_action, name="package_action"),
+    path("appointments/<int:aid>/", vatt.appt_action, name="appt_action"),
+    path("parent/appointments/<int:aid>/apologize/", vatt.parent_apologize, name="parent_apologize"),
     path("survey/action/", vsv.survey_action, name="survey_action"),
     path("platform/centers/new/", v.platform_center, name="platform_center_new"),
     path("platform/centers/<int:cid>/", v.platform_center, name="platform_center"),

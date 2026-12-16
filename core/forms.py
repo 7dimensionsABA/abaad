@@ -86,7 +86,7 @@ class CenterSettingsForm(forms.ModelForm):
 
     class Meta:
         model = Center
-        fields = ["name", "prefix", "city", "phones", "phone2", "website", "rights_text", "ai_enabled"]
+        fields = ["name", "prefix", "city", "phones", "phone2", "website", "rights_text", "terms_url", "notice_hours", "ai_enabled"]
         widgets = {"prefix": forms.TextInput(attrs={"dir": "ltr", "placeholder": "7D", "style": "max-width:140px;text-transform:uppercase"})}
 
     def __init__(self, *a, **kw):
@@ -94,6 +94,11 @@ class CenterSettingsForm(forms.ModelForm):
         from . import ai
         if not ai.available():
             self.fields.pop("ai_enabled", None)
+        self.fields["notice_hours"].required = False
+
+    def clean_notice_hours(self):
+        v = self.cleaned_data.get("notice_hours")
+        return 24 if v is None else min(v, 168)
 
     def clean_prefix(self):
         import re

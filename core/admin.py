@@ -119,3 +119,18 @@ class SurveyAdmin(admin.ModelAdmin):
                         r.submitted_at.strftime("%Y-%m-%d") if r.submitted_at else "", "" if r.nps is None else r.nps]
                        + [(r.answers or {}).get(k, "") for k in keys])
         return resp
+
+
+@admin.register(m.SessionPackage)
+class PackageAdmin(admin.ModelAdmin):
+    list_display = ["child", "size", "start_date", "expires_on", "therapist", "is_active"]
+    list_filter = ["is_active", "size", "child__center"]
+    search_fields = ["child__name"]
+
+
+@admin.register(m.Appointment)
+class AppointmentAdmin(admin.ModelAdmin):
+    list_display = ["child", "date", "time", "therapist", "status", "reason", "terms", "counts"]
+    list_filter = ["status", "reason", "terms", "counts", "child__center"]
+    search_fields = ["child__name"]
+    date_hierarchy = "date"

@@ -1,0 +1,21 @@
+<dialog id="attdlg" class="attdlg"><form method="post" id="attform">{% csrf_token %}<input type="hidden" name="action" value="absent">{% if show_child %}<input type="hidden" name="next" value="today">{% endif %}
+  <h3 style="margin-top:0">تسجيل غياب</h3>
+  <p><label>سبب الغياب</label><span class="seg" id="att-reason">{% for k, l in reasons %}<label><input type="radio" name="reason" value="{{ k }}" required><span>{{ l }}</span></label>{% endfor %}</span></p>
+  <div id="att-fam" hidden>
+    <p><label>الاعتذار حسب شروط وأحكام الخدمة</label><span class="seg" id="att-terms">{% for k, l in terms_opts %}<label><input type="radio" name="terms" value="{{ k }}"><span>{{ l }}</span></label>{% endfor %}</span></p>
+    <p><label>قرار الاحتساب</label><span class="seg" id="att-counts"><label><input type="radio" name="counts" value="1"><span>تُحسب من الباقة</span></label><label><input type="radio" name="counts" value="0"><span>لا تُحسب من الباقة</span></label></span>
+    <span class="helptext" id="att-hint">يُقترح تلقائياً: المتوافق مع الشروط لا يُحسب، وغير المتوافق يُحسب.{% if not can_manage %} تغيير المقترح للمشرف أو مدير المركز.{% endif %}</span></p>
+  </div>
+  <p id="att-free" class="helptext" hidden>تعذّر الأخصائي أو المركز لا يُحسب من الباقة، ويبقى رصيده لموعد تعويضي.</p>
+  <p><label>ملاحظة (اختياري)</label><input name="note" maxlength="300"></p>
+  <div class="row"><button class="btn pri">حفظ</button><button type="button" class="btn" onclick="document.getElementById('attdlg').close()">إلغاء</button></div>
+</form></dialog>
+<script>(function(){var d=document.getElementById('attdlg'),f=document.getElementById('attform');
+function sync(){var r=(f.querySelector('[name=reason]:checked')||{}).value,t=(f.querySelector('[name=terms]:checked')||{}).value;
+document.getElementById('att-fam').hidden=r!=='family';document.getElementById('att-free').hidden=!(r==='therapist'||r==='center');
+f.querySelectorAll('[name=terms]').forEach(function(x){x.required=r==='family';});
+if(r==='family'&&t&&!f.dataset.touched){var c=f.querySelector('[name=counts][value="'+(t==='breach'?'1':'0')+'"]');if(c)c.checked=true;}}
+f.addEventListener('change',function(e){if(e.target.name==='counts')f.dataset.touched=1;sync();});
+window.attOpen=function(id,terms,counts){f.reset();delete f.dataset.touched;f.action='/appointments/'+id+'/';
+if(terms){f.querySelector('[name=reason][value=family]').checked=true;var t=f.querySelector('[name=terms][value='+terms+']');if(t)t.checked=true;sync();var c=f.querySelector('[name=counts][value="'+counts+'"]');if(c){c.checked=true;f.dataset.touched=1;}}
+sync();d.showModal();};})();</script>
