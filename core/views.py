@@ -26,7 +26,7 @@ TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النما�
         ("prefs", "تقييم التفضيلات"), ("family", "تدريب الأسرة"), ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات"),
         ("attendance", "الحضور والباقات")]
 # ميزة الباقة التي يحتاجها كل قسم
-TAB_FEATURE = {"assessment": "assessment", "behavior": "behavior", "bip": "behavior", "reports": "reports", "ioa": "ioa", "prefs": "assessment", "family": "parent_portal"}
+TAB_FEATURE = {"attendance": "attendance", "assessment": "assessment", "behavior": "behavior", "bip": "behavior", "reports": "reports", "ioa": "ioa", "prefs": "assessment", "family": "parent_portal"}
 
 
 @login_required
@@ -592,7 +592,8 @@ def live_save(request, pk):
     if n and not data.get("session"):
         try:
             from .attendance import auto_attend
-            auto_attend(sess)
+            if P.has_feature(request.center, "attendance"):
+                auto_attend(sess)
         except Exception:
             pass
     return JsonResponse({"ok": True, "session": sess.pk, "blocks": n, "comm": n_comm,
@@ -1358,6 +1359,23 @@ def platform_exit(request):
 
 
 # ================================================================ الصلاحيات والباقة
+@require_POST
+@staff_required
+def plan_preview(request):
+    """معاينة المنصة كما تظهر في باقة أخرى (للعرض فقط)."""
+    u = request.user
+    if not (u.is_platform or u.role == "center_admin"):
+        raise PermissionDenied
+    plan = request.POST.get("plan") or ""
+    if plan in P.PLANS:
+        request.session["preview_plan"] = plan
+        messages.info(request, f"بدأت معاينة باقة «{P.PLANS[plan]['name']}». القوائم والميزات تظهر كما يراها مشترك هذه الباقة.")
+        return redirect("home")
+    request.session.pop("preview_plan", None)
+    messages.success(request, "انتهت المعاينة وعادت باقتك الفعلية.")
+    return redirect("permissions" if P.can(request, "settings_manage") else "home")
+
+
 @requires("settings_manage")
 def permissions_page(request):
     c = request.center
