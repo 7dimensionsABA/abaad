@@ -1,8 +1,8 @@
 {% load static %}<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}أبعاد{% endblock %} — أبعاد</title><link rel="stylesheet" href="{% static 'core/app.css' %}"></head>
+<title>{% block title %}أبعاد{% endblock %} — أبعاد</title><link rel="icon" type="image/svg+xml" href="{% static 'core/brand/abaad-mark-sm.svg' %}"><link rel="stylesheet" href="{% static 'core/app.css' %}"></head>
 <body><div class="login" style="max-width:460px">
-<div class="brand">أبعاد</div>
+<div class="brand"><img src="{% static 'core/brand/abaad-mark.svg' %}" alt="" width="84" height="84">أبعاد<small>{{ tagline }}</small></div>
 {% if messages %}<ul class="msgs" style="margin-top:12px">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block body %}{% endblock %}
 {% if user.is_authenticated %}<form method="post" action="{% url 'logout' %}" style="text-align:center;margin-top:14px">{% csrf_token %}<button class="btn sm">تسجيل الخروج</button></form>{% endif %}

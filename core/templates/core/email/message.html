@@ -12,8 +12,12 @@
 <tr><td align="center" style="padding:28px 12px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="{{ dir }}" style="max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dde7e5;font-family:'Segoe UI',Tahoma,Arial,sans-serif;">
     <tr><td style="background:#123c36;padding:22px 28px;text-align:{{ align }};" dir="{{ dir }}">
-      <div style="color:#ffffff;font-size:24px;font-weight:800;line-height:1.2;">أبعاد</div>
-      <div style="color:#9cc7be;font-size:13px;margin-top:4px;">{% if center %}{{ center }} · {% endif %}منصة متابعة برامج تحليل السلوك التطبيقي</div>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="{{ align }}"><tr>
+        <td style="padding-{% if dir == 'rtl' %}left{% else %}right{% endif %}:12px;vertical-align:middle;"><img src="{{ app_url }}/static/core/brand/abaad-mark-email.png" width="52" height="52" alt="" style="display:block;border:0;"></td>
+        <td style="vertical-align:middle;text-align:{{ align }};" dir="{{ dir }}">
+          <div style="color:#ffffff;font-size:24px;font-weight:800;line-height:1.2;">أبعاد</div>
+          <div style="color:#9cc7be;font-size:13px;margin-top:4px;">{% if center %}{{ center }} · {% endif %}منصة متابعة التقدم السلوكي والتأهيلي</div>
+        </td></tr></table>
     </td></tr>
     <tr><td style="padding:28px 28px 8px;text-align:{{ align }};color:#1f2d2b;font-size:16px;line-height:1.9;" dir="{{ dir }}">
       {% if greeting %}<p style="margin:0 0 14px;font-size:18px;font-weight:700;color:#123c36;">{{ greeting }}،</p>{% endif %}
@@ -34,7 +38,7 @@
     <tr><td style="padding:18px 28px 24px;" dir="{{ dir }}">
       <div style="border-top:1px solid #e6eeec;padding-top:14px;text-align:{{ align }};color:#8a9a97;font-size:12px;line-height:1.7;">
         وصلتك هذه الرسالة من منصة أبعاد. إن لم تكن تتوقعها فتجاهلها، ولن يتغير شيء.<br>
-        <a href="https://www.abadc.com.sa" style="color:#8a9a97;">abadc.com.sa</a>
+        <a href="{{ app_url }}" style="color:#8a9a97;" dir="ltr">{{ app_host }}</a>
       </div>
     </td></tr>
   </table>

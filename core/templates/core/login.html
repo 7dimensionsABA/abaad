@@ -1,8 +1,7 @@
-{% extends "core/base.html" %}{% block title %}تسجيل الدخول{% endblock %}
+{% extends "core/base.html" %}{% load static %}{% block title %}تسجيل الدخول{% endblock %}
 {% block anon %}
 <div class="login">
-  <div class="brand">أبعاد</div>
-  <p class="mut" style="text-align:center">منصة متابعة برامج تحليل السلوك التطبيقي</p>
+  <div class="brand"><img src="{% static 'core/brand/abaad-mark.svg' %}" alt="" width="96" height="96">أبعاد<small>{{ tagline }}</small></div>
   {% if messages %}<ul class="msgs">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
   {% if form.errors %}<ul class="msgs"><li class="error">بيانات الدخول أو كلمة المرور غير صحيحة</li></ul>{% endif %}
   <form method="post">{% csrf_token %}
@@ -11,5 +10,6 @@
     <button class="btn pri" style="width:100%;justify-content:center">دخول</button>
   </form>
   <p style="text-align:center;margin-top:14px"><a href="{% url 'password_reset' %}">نسيت كلمة المرور؟</a></p>
+  <p class="applink"><a href="{{ app_url }}" dir="ltr">{{ app_host }}</a></p>
 </div>
 {% endblock %}

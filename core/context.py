@@ -1,3 +1,5 @@
+from django.conf import settings
+
 from . import permissions as P
 
 
@@ -17,9 +19,12 @@ def _survey(request):
 def app_context(request):
     center = getattr(request, "center", None)
     u = getattr(request, "user", None)
+    brand = {"app_url": settings.APP_URL, "app_host": settings.APP_URL.split("://")[-1],
+             "tagline": "منصة متابعة التقدم السلوكي والتأهيلي"}
     if not (u and u.is_authenticated):
-        return {"center": center}
+        return {"center": center, **brand}
     return {
+        **brand,
         "center": center,
         "can": P.Gate(lambda k: P.can(request, k)),
         "feat": P.Gate(lambda k: P.has_feature(center, k)),
