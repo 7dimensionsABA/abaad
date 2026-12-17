@@ -1,0 +1,49 @@
+{% extends "core/base.html" %}{% block title %}تحضير جلسة {{ child.name }}{% endblock %}
+{% block content %}
+<div class="row sb prephead">
+  <div><h1 style="margin:0">تحضير الجلسة: {{ child.name }}</h1>
+    <div class="mut">{% if appt %}{{ appt.date|date:"l j/n" }}{% if appt.time %} · <bdi dir="ltr">{{ appt.time|time:"H:i" }}–{{ end|time:"H:i" }}</bdi>{% endif %}{% if service %} · <i class="svdot" style="background:{{ service.color }}"></i>{{ service }}{% endif %}{% if appt.therapist %} · {{ appt.therapist.name }}{% endif %}{% else %}لا يوجد موعد قادم مسجل{% endif %}</div></div>
+  <div class="row noprint">{% if can_live %}<a class="btn pri" href="{% url 'live' child.pk %}">▶ بدء الجلسة</a>{% endif %}
+    <a class="btn" href="/children/{{ child.pk }}/">ملف الطفل</a><button class="btn" onclick="window.print()">طباعة</button></div>
+</div>
+
+<div class="grid g3 prepkpi">
+  <div class="card kpi"><div class="mut">أهداف نشطة</div><b>{{ goals|length }}</b></div>
+  <div class="card kpi"><div class="mut">تحتاج قراراً</div><b {% if decisions %}style="color:#b45309"{% endif %}>{{ decisions }}</b></div>
+  <div class="card kpi"><div class="mut">آخر جلسة</div><b>{% if last %}{% if last.days == 0 %}اليوم{% elif last.days == 1 %}أمس{% else %}قبل {{ last.days }} يوماً{% endif %}{% else %}—{% endif %}</b></div>
+</div>
+
+<div class="prepgrid">
+<div>
+  <div class="card"><h2 style="margin-top:0">🎯 أهداف اليوم</h2>
+  {% for x in goals %}<div class="prepgoal {{ x.key }}">
+    <div class="row sb" style="align-items:flex-start;gap:10px"><b>{{ x.g.title }}</b><span class="tag">{{ x.phase }}</span></div>
+    <div class="mut">{% if x.last is not None %}آخر نسبة {{ x.last|floatformat:0 }}%{% if x.trend == "up" %} ↑ يتحسن{% elif x.trend == "down" %} ↓ يتراجع{% endif %}{% else %}لا بيانات بعد{% endif %}{% if x.planned %} · {{ x.planned }} محاولات مخططة{% endif %}</div>
+    {% if x.flag %}<div class="prepflag">{{ x.flag }}</div>{% endif %}
+  </div>{% empty %}<p class="mut">لا أهداف نشطة. أضف أهدافاً من خطة اكتساب المهارات.</p>{% endfor %}
+  </div>
+</div>
+<div>
+  <div class="card"><h2 style="margin-top:0">⏮ أين توقفنا</h2>
+  {% if last %}<p class="mut" style="margin-top:0">{{ last.s.started_at|date:"l j/n" }}{% if last.s.therapist %} · {{ last.s.therapist.name }}{% endif %}</p>
+    {% for r in last.rows %}<div class="ls-row"><span>{{ r.goal }}{% if r.target %} <span class="mut">({{ r.target }})</span>{% endif %}</span><span class="ls-pct">{{ r.pct }}%</span></div>{% endfor %}
+    {% if last.note %}<p class="prepnote">📝 {{ last.note }}</p>{% endif %}
+  {% else %}<p class="mut">هذه أول جلسة مسجلة لهذا الطفل.</p>{% endif %}</div>
+
+  {% if behaviors %}<div class="card"><h2 style="margin-top:0">⚠️ خطة السلوك</h2>
+  {% for b in behaviors %}<div class="prepbeh"><b>{{ b.behavior }}</b>{% if b.replacement %} ← البديل: {{ b.replacement }}{% endif %}
+    {% if b.prevent %}<div><span class="mut">وقاية:</span> {{ b.prevent }}</div>{% endif %}
+    {% if b.respond %}<div><span class="mut">عند حدوثه:</span> {{ b.respond }}</div>{% endif %}
+    {% if b.crisis %}<div class="prepflag">لديه خطة أزمات: راجعها في خطة خفض السلوك.</div>{% endif %}</div>{% endfor %}</div>{% endif %}
+
+  <div class="card"><h2 style="margin-top:0">🧰 أدوات الجلسة</h2>
+    {% if prefs and prefs.top %}<p style="margin-top:0"><b>المعززات المفضلة:</b> {{ prefs.top|join:"، " }} <span class="mut">(تقييم {{ prefs.date }})</span></p>{% else %}<p class="mut" style="margin-top:0">لا يوجد تقييم تفضيلات. يُقترح إجراؤه لاختيار المعززات.</p>{% endif %}
+    {% for b in behaviors %}{% if b.reinforcers %}<p><b>جدول التعزيز ({{ b.behavior }}):</b> {{ b.reinforcers }}</p>{% endif %}{% endfor %}
+    {% if board %}<p>💬 لوحة التواصل جاهزة في الجلسة الحية.</p>{% endif %}</div>
+
+  {% if family %}<div class="card"><h2 style="margin-top:0">🏠 البيت هذا الأسبوع</h2>
+  {% for f in family %}<div class="ls-row"><span>{{ f.title }}</span><span class="ls-pct">{{ f.done }} من {{ f.target }}</span></div>{% if f.note %}<p class="mut" style="margin:4px 0">«{{ f.note }}»</p>{% endif %}{% endfor %}
+  <p class="helptext">اسأل الأسرة عن الممارسة في البيت، وامدح ما أنجزوه.</p></div>{% endif %}
+</div>
+</div>
+{% endblock %}

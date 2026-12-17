@@ -13,4 +13,5 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         r = N.send_reminders()
         d = N.send_daily()
-        self.stdout.write(f"reminders={r} daily={d}")
+        pr = N.send_prep()
+        self.stdout.write(f"reminders={r} daily={d} prep={pr}")

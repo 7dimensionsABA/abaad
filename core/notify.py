@@ -66,6 +66,10 @@ TEMPLATES.insert(5, {"key": "session_summary_parent", "label": "ملخص ما ب
                      "vars": ["الطفل", "المركز", "ولي_الأمر", "رابط_البوابة", "التاريخ", "اليوم", "الأخصائي", "الأهداف", "الإنجاز", "نشاط_البيت"],
                      "subject": "ماذا تعلّم {الطفل} اليوم؟",
                      "body": "مرحباً {ولي_الأمر}،\n\nعمل {الطفل} اليوم ({اليوم} {التاريخ}) مع {الأخصائي} على:\n{الأهداف}\n\n{الإنجاز}\n\nنشاط للبيت:\n{نشاط_البيت}\n\nتابعوا تقدّم {الطفل} من البوابة:\n{رابط_البوابة}"})
+TEMPLATES.append({"key": "prep_staff", "label": "تحضير الجلسة قبل موعدها", "group": STAFF, "channel": APP,
+                  "vars": ["الطفل", "الوقت", "الخدمة"],
+                  "subject": "", "body": "جلسة {الطفل} الساعة {الوقت} ({الخدمة}) بعد قليل. التحضير جاهز: الأهداف وأين توقفتم."})
+PREP_MINUTES = 45
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 LOW_LEFT = 2
@@ -350,6 +354,26 @@ def send_reminders(now=None):
             if now < at <= horizon and once("reminder", f"{a.pk}:{a.date}:{a.time}"):
                 sent += _email(center, "reminder_parent", parent_recipients(a.child), {**child_vars(a.child), **appt_vars(a)})
     return sent
+
+
+def send_prep(now=None):
+    """قبل الموعد بـ45 دقيقة: إشعار للأخصائي برابط تحضير الجلسة. مرة واحدة لكل موعد بوقته."""
+    from . import attendance as A
+    from .models import Appointment, Center
+    now = now or timezone.now()
+    soon = now + timedelta(minutes=PREP_MINUTES)
+    n = 0
+    for center in Center.objects.filter(is_active=True):
+        if not _feature(center):
+            continue
+        for a in (Appointment.objects.filter(child__center=center, status="scheduled", therapist__isnull=False, time__isnull=False,
+                                             date=timezone.localtime(now).date())
+                  .select_related("child", "therapist", "service", "package__service")):
+            if now < A.appt_dt(a) <= soon and once("prep", f"{a.pk}:{a.date}:{a.time}"):
+                v = appt_vars(a)
+                n += _app(center, "prep_staff", [a.therapist], {"الطفل": first_name(a.child), "الوقت": _hm(a.time), "الخدمة": v["الخدمة"]},
+                          f"/children/{a.child_id}/prep/?a={a.pk}")
+    return n
 
 
 def send_daily(now=None):

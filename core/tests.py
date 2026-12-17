@@ -4217,3 +4217,57 @@ class SessionSummaryTests(Base):
         self.save_session(["+", "+", "+", "+", "+"])
         self.save_session(["+", "+", "+", "+", "-"])
         self.assertIn("🎉 حقق ريم معيار الإتقان في: يطلب بكلمة", mail.outbox[-1].body)
+
+
+class SessionPrepTests(Base):
+    def setUp(self):
+        super().setUp()
+        from .models import BehaviorPlan, FamilyGoal, FamilyPractice
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.goal.title, self.goal.phase, self.goal.mastery_sessions = "يطلب بكلمة", "training", 2
+        self.goal.save()
+        self.g2 = Goal.objects.create(child=self.kid, title="يتبع تعليمة", phase="training")
+        BehaviorPlan.objects.create(child=self.kid, behavior="الصراخ", replacement_name="طلب استراحة",
+                                    antecedent_strategies="جدول بصري قبل الانتقال\nسطر آخر", crisis_plan="خطة")
+        fg = FamilyGoal.objects.create(child=self.kid, title="الطلب وقت الوجبة", target_per_week=5)
+        FamilyPractice.objects.create(family_goal=fg, result="ind", notes="طلبت الماء")
+        self.login("th")
+        for seq in (["+", "+", "+", "+", "+"], ["+", "+", "+", "+", "-"]):
+            body = {"location": "center", "notes": "توقفنا عند الخطوة الثالثة", "blocks": [{"goal": self.goal.pk, "phase": "training", "seq": seq}]}
+            self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps(body), content_type="application/json")
+
+    def test_prep_page(self):
+        from datetime import time as T
+        from .models import Appointment
+        a = Appointment.objects.create(child=self.kid, therapist=self.th, date=timezone.localdate() + timedelta(days=1), time=T(9))
+        r = self.client.get(f"/children/{self.kid.pk}/prep/?a={a.pk}")
+        self.assertEqual(r.status_code, 200)
+        c = r.content.decode()
+        self.assertIn("حقق معيار الإتقان: قرّر نقله للمحافظة", c)
+        self.assertLess(c.index("يطلب بكلمة"), c.index("يتبع تعليمة"))  # ما يحتاج قراراً أولاً
+        self.assertIn("توقفنا عند الخطوة الثالثة", c)
+        self.assertIn("جدول بصري قبل الانتقال", c)
+        self.assertNotIn("سطر آخر", c)
+        self.assertIn("لديه خطة أزمات", c)
+        self.assertIn("«طلبت الماء»", c)
+        self.assertIn("1 من 5", c)
+        self.assertIn("بدء الجلسة", c)
+        # بدون موعد محدد: أقرب موعد قادم
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/prep/"), "09:00")
+        # طفل مركز آخر
+        self.assertEqual(self.client.get(f"/children/{self.kid2.pk}/prep/").status_code, 404)
+
+    def test_prep_notification_before_session(self):
+        from datetime import datetime, time as T
+        from . import notify as N
+        from .models import Appointment, Notification
+        d = timezone.localdate() + timedelta(days=2)
+        a = Appointment.objects.create(child=self.kid, therapist=self.th, date=d, time=T(10))
+        early = timezone.make_aware(datetime.combine(d, T(9)))
+        self.assertEqual(N.send_prep(early), 0)
+        at = timezone.make_aware(datetime.combine(d, T(9, 20)))
+        self.assertEqual(N.send_prep(at), 1)
+        n = Notification.objects.filter(user=self.th, url__contains="/prep/").get()
+        self.assertIn(f"?a={a.pk}", n.url)
+        self.assertEqual(N.send_prep(at + timedelta(minutes=15)), 0)
