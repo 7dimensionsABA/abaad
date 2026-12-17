@@ -4111,3 +4111,42 @@ class NotificationTests(Base):
         self.assertFalse(NotifyTemplate.objects.filter(key="unknown_key").exists())
         self.login("th")
         self.assertEqual(self.client.get("/schedule/notifications/").status_code, 403)
+# ------------------------------------------------------------------ الدليل العلمي
+class EvidenceTests(Base):
+    def test_free_plan_gets_short_version(self):
+        Center.objects.filter(pk=self.c1.pk).update(plan="free")
+        self.login("th")
+        r = self.client.get("/evidence/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "نسخة مختصرة")
+        self.assertContains(r, "المرجع الرئيسي")
+        self.assertContains(r, "🔒")
+        self.assertNotContains(r, "قائمة المراجع")
+        self.assertNotContains(r, "كيف تطبّقها أبعاد</h3>")
+
+    def test_paid_plans_get_full_version(self):
+        for plan in ("trial", "pro", "center"):
+            Center.objects.filter(pk=self.c1.pk).update(plan=plan)
+            self.login("sup")
+            r = self.client.get("/evidence/")
+            self.assertContains(r, "قائمة المراجع")
+            self.assertContains(r, "كيف تطبّقها أبعاد</h3>")
+            self.assertContains(r, "Baer, D. M.")
+            self.assertNotContains(r, "🔒")
+
+    def test_parent_is_redirected(self):
+        self.login("par")
+        self.assertRedirects(self.client.get("/evidence/"), "/parent/", fetch_redirect_response=False)
+
+    def test_content_is_consistent(self):
+        from . import evidence as E
+        keys = [t["key"] for t in E.TOPICS]
+        self.assertEqual(len(keys), len(set(keys)))
+        for t in E.TOPICS:
+            self.assertIn(t["key_ref"], E.REFS)
+            for k in t["refs"]:
+                self.assertIn(k, E.REFS, f"{t['key']}: مرجع غير معرّف {k}")
+            if t["feature"]:
+                self.assertIn(t["feature"], P.FEATURES)
+            self.assertTrue(t["brief"] and t["principles"] and t["in_abaad"])
+        self.assertEqual(set(E.all_ref_keys()), set(E.REFS), "مرجع معرّف لا يستخدمه أي محور")

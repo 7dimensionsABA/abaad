@@ -25,6 +25,7 @@ from core import views_signup as vsign
 from core import views_bip as vbip
 from core import views_guide as vg
 from core import views_obm as vo
+from core import views_evidence as vev
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -206,6 +207,7 @@ urlpatterns = [
     path("r/<str:code>/", vsign.signup, name="referral_landing"),
     path("signup/", vsign.signup, name="signup"),
     path("signup/verify/<str:token>/", vsign.verify, name="signup_verify"),
+    path("evidence/", vev.evidence, name="evidence"),
     path("help/", vg.help_home, name="help"),
     path("help/new/", vg.help_new, name="help_new"),
     path("help/print/", vg.help_print, name="help_print"),

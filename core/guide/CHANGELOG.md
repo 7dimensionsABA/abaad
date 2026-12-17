@@ -13,6 +13,12 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · الدليل العلمي لأدوات أبعاد
+roles: therapist, supervisor, center_admin
+article: evidence
+
+صفحة جديدة في القائمة: **الدليل العلمي**. تشرح الأساس البحثي لكل أداة مع مراجعها؛ مختصرة في باقة انطلاقة، ومفصّلة بالمبادئ والتطبيق والمعايير وقائمة المراجع في باقي الباقات.
+
 ## 2026-12-17 · الإشعارات والتذكيرات وقوالب البريد
 roles: supervisor, center_admin
 feature: attendance

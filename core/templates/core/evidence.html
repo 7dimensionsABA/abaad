@@ -1,0 +1,66 @@
+{% extends "core/base.html" %}{% block title %}الدليل العلمي{% endblock %}
+{% block head %}<style>
+.evhead h1{margin:0 0 6px}.evhead p{margin:4px 0}
+.evtoc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.evtoc a{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--ink)}
+.evtoc a:hover{border-color:var(--p);color:var(--p)}
+.evtopic h2{margin-top:0}.evtopic .evbrief{font-size:15.5px;line-height:1.9}
+.evtopic h3{font-size:15px;color:#123c36;margin:14px 0 4px}.evtopic ul{margin:4px 0;padding-inline-start:20px;line-height:1.85}
+.evref{font-size:13.5px;color:#3b4b59;line-height:1.7;direction:ltr;text-align:left;unicode-bidi:plaintext}
+.evref a{font-size:12px;margin-inline-start:6px;white-space:nowrap}
+.evkey{background:#f6f8f9;border-radius:10px;padding:8px 12px;margin-top:10px}
+.evlock{position:relative;margin-top:12px;border-radius:12px;overflow:hidden;border:1px dashed var(--line)}
+.evlock .evblur{filter:blur(5px);user-select:none;pointer-events:none;padding:12px 16px;opacity:.7;line-height:1.9}
+.evlock .evover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  background:rgba(255,255,255,.55);text-align:center;padding:10px}
+.evrefs ol{direction:ltr;text-align:left;padding-left:22px;line-height:1.7}
+.evrefs li{margin-bottom:8px;font-size:14px}
+@media print{.side,.top,.pagehelp,.evtoc,.noprint{display:none!important}.main{padding:0}.card{break-inside:avoid;border:0}}
+</style>{% endblock %}
+{% block content %}
+<div class="card evhead">
+  <div class="row sb"><h1>🔬 الدليل العلمي لأبعاد</h1>
+  {% if full %}<button type="button" class="btn sm noprint" onclick="window.print()">🖨 طباعة / PDF</button>{% else %}<span class="tag">نسخة مختصرة</span>{% endif %}</div>
+  <p>الأساس البحثي لكل أداة في المنصة: لماذا نقيس بهذه الطريقة، وكيف تطبّق أبعاد ما تقوله الأبحاث، مع المراجع.</p>
+  {% if full %}<p class="mut">{{ topics|length }} محوراً · {{ n_refs }} مرجعاً محكّماً بصيغة APA، ولكل مرجع رابط للتحقق منه في Google Scholar.</p>
+  {% else %}<p class="mut">في باقتك: فكرة كل محور ومرجعه الرئيسي. التفاصيل الكاملة ({{ n_refs }} مرجعاً) متاحة من باقة «{{ plan_needed }}».</p>{% endif %}
+  <nav class="evtoc" aria-label="محاور الدليل">{% for t in topics %}<a href="#{{ t.key }}">{{ t.icon }} {{ t.title }}</a>{% endfor %}{% if full %}<a href="#refs">📚 المراجع</a>{% endif %}</nav>
+</div>
+
+{% for t in topics %}
+<section class="card evtopic" id="{{ t.key }}">
+  <h2>{{ t.icon }} {{ t.title }}
+    {% if t.tool_label %}{% if t.tool_on %}<span class="tag ok">الأداة في باقتك: {{ t.tool_label }}</span>{% elif t.tool_plan %}<span class="tag">الأداة من باقة «{{ t.tool_plan }}»</span>{% endif %}{% endif %}</h2>
+  <p class="evbrief">{{ t.brief }}</p>
+
+  {% if full %}
+    <h3>ماذا تقول الأبحاث</h3>
+    <ul>{% for x in t.principles %}<li>{{ x }}</li>{% endfor %}</ul>
+    <h3>كيف تطبّقها أبعاد</h3>
+    <ul>{% for x in t.in_abaad %}<li>{{ x }}</li>{% endfor %}</ul>
+    {% if t.standards %}<h3>معايير عملية</h3><ul>{% for x in t.standards %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    <h3>المراجع</h3>
+    {% for r, url in t.refs_html %}<div class="evref">{{ r }} <a href="{{ url }}" target="_blank" rel="noopener">تحقق ↗</a></div>{% endfor %}
+  {% else %}
+    <div class="evkey"><span class="mut">المرجع الرئيسي</span><div class="evref">{{ t.key_ref_html }}</div></div>
+    <div class="evlock">
+      <div class="evblur" aria-hidden="true"><b>ماذا تقول الأبحاث</b><br>{% for x in t.principles|slice:":2" %}• {{ x|truncatewords:9 }}<br>{% endfor %}<b>كيف تطبّقها أبعاد</b><br>{% for x in t.in_abaad|slice:":1" %}• {{ x|truncatewords:7 }}{% endfor %}</div>
+      <div class="evover"><b>🔒 المبادئ والتطبيق والمعايير و{{ t.refs|length }} مراجع</b>
+        <span class="mut">متاحة من باقة «{{ plan_needed }}»</span>
+        {% if can.settings_manage %}<a class="btn sm pri" href="{% url 'permissions' %}">مقارنة الباقات</a>{% endif %}</div>
+    </div>
+  {% endif %}
+</section>
+{% endfor %}
+
+{% if full %}
+<section class="card evrefs" id="refs"><h2>📚 قائمة المراجع</h2>
+<ol>{% for r, url in refs %}<li>{{ r }} <a href="{{ url }}" target="_blank" rel="noopener">verify ↗</a></li>{% endfor %}</ol>
+</section>
+{% else %}
+<div class="card" style="text-align:center"><h2 style="justify-content:center">احصل على الدليل العلمي الكامل</h2>
+<p>المبادئ البحثية لكل أداة، وكيف تطبّقها أبعاد، والمعايير العملية، و{{ n_refs }} مرجعاً بصيغة APA جاهزة للطباعة وملفات الاعتماد.</p>
+{% if can.settings_manage %}<a class="btn pri" href="{% url 'permissions' %}">مقارنة الباقات</a>{% else %}<p class="mut">اطلب من مدير المركز ترقية الباقة.</p>{% endif %}</div>
+{% endif %}
+
+<p class="mut">⚖️ {{ disclaimer }}</p>
+{% endblock %}
