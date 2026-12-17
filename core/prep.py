@@ -78,6 +78,11 @@ def family_week(child):
         pr = list(fg.practices.filter(date__gte=since))
         out.append({"title": fg.title, "done": len(pr), "target": fg.target_per_week,
                     "ind": sum(1 for x in pr if x.result == "ind"), "note": next((x.notes for x in pr if x.notes), "")})
+    from . import challenge as C
+    ch = C.current(child)
+    if ch:
+        st = C.state(ch)
+        out.insert(0, {"title": "تحدي الأسبوع: " + ch.title, "done": st["done"], "target": st["target"], "ind": st["ind"], "note": ""})
     return out
 
 

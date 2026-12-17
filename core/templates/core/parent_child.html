@@ -37,6 +37,12 @@
 <div class="card"><h2>الأهداف</h2>
 {% for x in goals %}<div class="goal"><div class="row sb"><div class="gt">{{ x.g.title }}</div><span class="tag {% if x.g.status == 'mastered' %}ok{% else %}p{% endif %}">{% if x.g.status == 'mastered' %}تم الإتقان{% else %}قيد التدريب{% endif %}</span></div>
 {% if x.explain %}<p class="famx">💬 {{ x.explain }}</p>{% endif %}{% if x.chart.values and charts_on %}<div class="chartbox"><canvas data-goal="{{ x.chart|tojson }}"></canvas></div>{% endif %}</div>{% empty %}<p class="mut">لا توجد أهداف بعد.</p>{% endfor %}</div>
+{% if chal %}<div class="card chcard" id="challenge"><h2 style="margin-top:0">🏠 تحدي هذا الأسبوع</h2>
+<div class="chtitle">{{ chal.ch.title }}</div>
+{% if chal.ch.how_to %}<div class="help">{{ chal.ch.how_to|linebreaksbr }}</div>{% endif %}
+<p class="mut" style="margin:6px 0">بعد كل يوم مارستموه اضغطوا على اليوم: مرة لـ⭐ بنفسه، ومرتين لـ🤝 بمساعدة، وثلاثاً للإلغاء.</p>
+{% include "core/_challenge_days.html" with parent=True %}
+</div>{% endif %}
 {% if fam_goals %}<div class="card" id="fam"><h2>🏠 التدريب المنزلي</h2>
 <p class="help">أهداف أسندها الأخصائي لكم للتدريب في البيت. بعد كل مرة تمارسونها، سجّلوا كيف أداها الطفل.</p>
 {% for x in fam_goals %}<div class="goal"><div class="row sb"><div class="gt">{{ x.fg.title }}</div><span class="tag {% if x.week >= x.fg.target_per_week %}ok{% else %}p{% endif %}">{{ x.week }} من {{ x.fg.target_per_week }} هذا الأسبوع</span></div>

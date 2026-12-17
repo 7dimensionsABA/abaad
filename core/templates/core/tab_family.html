@@ -6,6 +6,25 @@
 </div>
 <p class="help">المؤشر = متوسط ثلاثة: المشاركة، وتطبيق الواجبات (من تقييم الأخصائي بعد الجلسات في آخر 30 يوماً)، والالتزام بعدد مرات الممارسة المطلوبة هذا الأسبوع. 75% فأكثر مرتفع، و50–74% متوسط، وأقل من 50% منخفض.{% if fam.attended is not None %} حضرت الأسرة {{ fam.attended }}% من الجلسات المقيّمة.{% endif %}</p>
 
+<div class="card chcard" id="challenge"><div class="row sb"><h2 style="margin:0">🏠 تحدي البيت الأسبوعي</h2>{% if chal_streak and not chal %}<span class="tag ok">🔥 {{ chal_streak|streak }}</span>{% endif %}</div>
+<p class="help">مهارة واحدة من المركز تطبقها الأسرة في البيت أياماً محددة من الأحد إلى السبت. تصلها رسالة عند الإطلاق، وتسجل كل يوم بضغطة من البوابة، ويصلك إشعار عند اكتماله.</p>
+{% if chal %}<div class="chtitle">{{ chal.ch.title }}</div>{% if chal.ch.goal %}<div class="mut">مرتبط بهدف: {{ chal.ch.goal.title }}</div>{% endif %}
+{% include "core/_challenge_days.html" with parent=False %}
+{% if can.goals_manage %}<form method="post" action="{% url 'challenge_save' child.pk %}" class="noprint" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="id" value="{{ chal.ch.pk }}"><button class="btn sm danger" name="action" value="delete" onclick="return confirm('حذف تحدي هذا الأسبوع وتسجيلات الأسرة فيه؟')">حذف التحدي</button></form>{% endif %}
+{% elif can.goals_manage %}
+{% if chal_suggest %}<p style="margin-bottom:4px"><b>مقترحات:</b></p>{% for x in chal_suggest %}<form method="post" action="{% url 'challenge_save' child.pk %}" class="chsug">{% csrf_token %}<input type="hidden" name="goal" value="{{ x.goal.pk }}">
+<div><b>{{ x.goal.title }}</b><div class="mut">{{ x.why }}</div></div><button class="btn sm pri">أطلقه بخمسة أيام</button></form>{% endfor %}{% endif %}
+<details class="noprint" style="margin-top:8px" {% if not chal_suggest %}open{% endif %}><summary><b>+ تحدٍّ مخصص</b></summary>
+<form method="post" action="{% url 'challenge_save' child.pk %}">{% csrf_token %}
+<p><label>التحدي</label><input name="title" maxlength="200" placeholder="مثال: يطلب الماء بكلمة «ماء» في كل وجبة"></p>
+<p><label>كيف تطبقونه في البيت</label><textarea name="how_to" rows="3">{{ chal_how }}</textarea><span class="helptext">{الطفل} يُستبدل باسمه الأول في الرسالة.</span></p>
+<div class="grid g2"><p><label>عدد الأيام المطلوبة</label><input type="number" name="target_days" value="5" min="1" max="7"></p>
+<p><label>مرتبط بهدف (اختياري)</label><select name="goal"><option value="">—</option>{% for g in chal_goals %}<option value="{{ g.pk }}">{{ g.title|truncatechars:60 }}</option>{% endfor %}</select></p></div>
+<button class="btn pri">إطلاق التحدي</button></form></details>
+{% else %}<p class="mut">لا يوجد تحدٍّ هذا الأسبوع.</p>{% endif %}
+{% if chal_hist %}<div class="chhist">{% for h in chal_hist %}<span class="tag {% if h.complete %}ok{% else %}p{% endif %}" title="{{ h.ch.title }}">أسبوع <bdi dir="ltr">{{ h.ch.week_start|date:"j/n" }}</bdi> · {{ h.done }} من {{ h.ch.target_days }}{% if h.complete %} 🏆{% endif %}</span>{% endfor %}</div>{% endif %}
+</div>
+
 <div class="grid g2">
 <div class="card"><h2>الأهداف المنزلية للأسرة</h2>
 {% for x in fam.goals %}<div class="goal"><div class="row sb"><div class="gt">{{ x.fg.title }}</div>

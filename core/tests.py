@@ -4463,3 +4463,67 @@ class OccupancyTests(Base):
         self.assertContains(self.client.get("/schedule/occupancy/?p=month"), "أوقات فارغة قادمة")
         self.login("th")
         self.assertEqual(self.client.get("/schedule/occupancy/").status_code, 403)
+
+
+class HomeChallengeTests(Base):
+    def setUp(self):
+        super().setUp()
+        from .models import Goal
+        self.c1.features_override = {"parent_portal": True}
+        self.c1.save()
+        self.parent = User.objects.create_user("par_ch", password="x", role="parent", center=self.c1, email="p@example.com")
+        self.kid.parents.add(self.parent)
+        self.kid.therapists.add(self.th)
+        self.g = Goal.objects.create(child=self.kid, title="يطلب الماء", status="mastered", mastered_at=timezone.localdate())
+
+    def test_launch_mark_complete_streak(self):
+        from django.core import mail
+        from . import challenge as C
+        from .models import HomeChallenge, Notification
+        self.login("sup")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=family")
+        self.assertContains(r, "أتقنها في المركز حديثاً")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/children/{self.kid.pk}/family/challenge/", {"goal": self.g.pk, "target_days": "2"})
+        ch = HomeChallenge.objects.get()
+        self.assertIn("يطلب الماء", ch.title)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("تحدي هذا الأسبوع", mail.outbox[0].subject)
+        # تحدٍّ ثانٍ لنفس الأسبوع مرفوض
+        self.client.post(f"/children/{self.kid.pk}/family/challenge/", {"title": "آخر"})
+        self.assertEqual(HomeChallenge.objects.count(), 1)
+
+        self.client.force_login(self.parent)
+        today = timezone.localdate()
+        url = f"/parent/child/{self.kid.pk}/challenge/"
+        self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "تحدي هذا الأسبوع")
+        # الدورة: بنفسه ← بمساعدة ← إلغاء
+        self.client.post(url, {"id": ch.pk, "date": f"{today:%Y-%m-%d}"})
+        self.assertEqual(ch.days.get().result, "ind")
+        self.client.post(url, {"id": ch.pk, "date": f"{today:%Y-%m-%d}"})
+        self.assertEqual(ch.days.get().result, "help")
+        self.client.post(url, {"id": ch.pk, "date": f"{today:%Y-%m-%d}"})
+        self.assertFalse(ch.days.exists())
+        # المستقبل مرفوض
+        self.client.post(url, {"id": ch.pk, "date": f"{today + timedelta(days=1):%Y-%m-%d}"})
+        self.assertFalse(ch.days.exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            for d in [ch.week_start + timedelta(days=i) for i in range(7)]:
+                if d <= today and ch.days.count() < 2:
+                    self.client.post(url, {"id": ch.pk, "date": f"{d:%Y-%m-%d}"})
+        if ch.days.count() >= 2:  # الأحد يتيح يوماً واحداً فقط
+            self.assertTrue(Notification.objects.filter(user=self.th, text__contains="أكملت أسرة").exists())
+            self.assertEqual(C.streak(self.kid), 1)
+        # سلسلة: الأسبوعان الماضيان مكتملان
+        for k in (1, 2):
+            old = HomeChallenge.objects.create(child=self.kid, title="قديم", week_start=ch.week_start - timedelta(days=7 * k), target_days=1)
+            old.days.create(date=old.week_start)
+        self.assertEqual(C.streak(self.kid), 3 if ch.days.count() >= 2 else 2)
+
+    def test_parent_of_other_child_denied(self):
+        from .models import HomeChallenge
+        ch = HomeChallenge.objects.create(child=self.kid, title="x", week_start=timezone.localdate() - timedelta(days=(timezone.localdate().weekday() + 1) % 7))
+        other = User.objects.create_user("par_x", password="x", role="parent", center=self.c1)
+        self.client.force_login(other)
+        r = self.client.post(f"/parent/child/{self.kid.pk}/challenge/", {"id": ch.pk, "date": f"{timezone.localdate():%Y-%m-%d}"})
+        self.assertEqual(r.status_code, 404)
