@@ -30,6 +30,13 @@ function pref(cv,data){
     options:{animation:false,maintainAspectRatio:false,plugins:{legend:{display:false},annotation:{annotations:{h:{type:'line',scaleID:'y',value:80,borderColor:'#1f9d55',borderDash:[5,4],borderWidth:1.5,label:{display:true,content:'80% تفضيل عالٍ',position:'end',font:{size:10}}}}}},
       scales:{y:{min:0,max:100,title:{display:true,text:d.measure||'% مرات الاختيار من مرات العرض'}},x:{ticks:{font:{size:13},maxRotation:45,autoSkip:false}}}}});
 }
+function reg(cv){
+  var d=JSON.parse(cv.getAttribute('data-reg'));
+  new Chart(cv,{data:{labels:d.labels,datasets:[
+    {type:'bar',label:'نسبة الحضور %',data:d.rate,backgroundColor:d.rate.map(function(v){return v===null?'rgba(31,157,85,.35)':(v>=80?'rgba(31,157,85,.35)':(v>=50?'rgba(217,154,30,.4)':'rgba(214,69,69,.35)'))}),borderRadius:5,order:2},
+    {type:'line',label:'متوسط الأداء المستقل %',data:d.perf,borderColor:'#1f7a6d',backgroundColor:'#1f7a6d',pointRadius:4,spanGaps:true,tension:.2,order:1}]},
+    options:{animation:false,plugins:{legend:{position:'bottom'}},scales:{y:{min:0,max:100,title:{display:true,text:'%'}}}}});
+}
 function draw(cv){if(cv._drawn||!window.Chart)return;cv._drawn=true;if(cv.hasAttribute('data-goal'))goal(cv);}
 var SKEY='abaad_charts_open';
 function opened(){try{return JSON.parse(localStorage.getItem(SKEY)||'{}')}catch(e){return{}}}
@@ -49,6 +56,6 @@ window.AbaadCharts={
   pref:function(cv,data){return pref(cv,data);},
   toggleAll:function(){var ds=[].slice.call(document.querySelectorAll('details.chartdet'));var open=!ds.every(function(d){return d.open});ds.forEach(function(d){d.open=open;});}
 };
-function init(){if(!window.Chart)return;Chart.defaults.maintainAspectRatio=false;document.querySelectorAll('canvas[data-goal]:not([data-lazy])').forEach(draw);setupDetails();document.querySelectorAll('canvas[data-beh]').forEach(beh);document.querySelectorAll('canvas[data-plan]').forEach(plan);document.querySelectorAll('canvas[data-pref]').forEach(function(c){pref(c)});}
+function init(){if(!window.Chart)return;Chart.defaults.maintainAspectRatio=false;document.querySelectorAll('canvas[data-goal]:not([data-lazy])').forEach(draw);setupDetails();document.querySelectorAll('canvas[data-beh]').forEach(beh);document.querySelectorAll('canvas[data-plan]').forEach(plan);document.querySelectorAll('canvas[data-pref]').forEach(function(c){pref(c)});document.querySelectorAll('canvas[data-reg]').forEach(reg);}
 if(document.readyState!=='loading')init();else document.addEventListener('DOMContentLoaded',init);
 })();

@@ -58,6 +58,10 @@ def tab_ctx(request, child):
                 "services": Service.objects.filter(center=request.center, is_active=True).prefetch_related("providers"),
                 "can_manage": P.can(request, "attendance_manage"), "rate": A.attendance_rate(child),
                 "edit_days": A.EDIT_DAYS})
+    from . import regularity as R
+    reg = R.build(child)
+    ctx.update(reg=reg, reg_text=R.sentence(reg, child.name.split()[0] if child.name else "الطفل"),
+               reg_chart=P.has_feature(request.center, "charts"))
     return ctx
 
 
@@ -329,7 +333,10 @@ def parent_ctx(child, user=None, host=None):
                    .order_by("-date", "-time")[:12])
     for a in history:
         a.sv = SC.service_of(a)
-    ctx = {"att_pkgs": [{"p": p, "b": A.balance(p)} for p in pkgs], "att_upcoming": upcoming, "att_weeks": weeks,
+    from . import regularity as R
+    reg = R.build(child)
+    ctx = {"reg": reg, "reg_text": R.sentence(reg, child.name.split()[0] if child.name else "طفلكم"),
+           "att_pkgs": [{"p": p, "b": A.balance(p)} for p in pkgs], "att_upcoming": upcoming, "att_weeks": weeks,
            "att_history": history, "att_terms_url": child.center.terms_url, "att_notice": child.center.notice_hours}
     if user is not None and getattr(user, "is_parent", False) and host:
         from urllib.parse import quote

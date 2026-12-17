@@ -24,6 +24,10 @@
 {% else %}{% if att_pkgs %}<p class="mut">لا توجد مواعيد قادمة خلال الأسابيع الثمانية القادمة.</p>{% endif %}{% endif %}
 {% if att_history %}<details style="margin-top:8px"><summary>سجل الحضور</summary>{% for a in att_history %}<div style="padding:4px 0">{{ a.date|date:"Y-m-d" }}{% if a.sv %} · {{ a.sv }}{% endif %} — {% if a.status == "attended" %}✓ حضر{% else %}✗ لم يحضر ({{ a.get_reason_display }}) — {% if a.counts %}تُحسب من الباقة{% else %}لا تُحسب{% endif %}{% endif %}</div>{% endfor %}</details>{% endif %}
 </div>{% endif %}
+{% if reg and reg.enough %}<div class="card regcard" id="reg"><h2 style="margin-top:0">📈 الانتظام والتقدّم</h2>
+<p style="margin-top:0">{{ reg_text }}</p>
+{% if charts_on %}<div class="chartbox"><canvas data-reg="{{ reg|tojson }}" aria-label="نسبة الحضور الأسبوعية ومتوسط الأداء المستقل"></canvas></div>{% endif %}
+<p class="helptext">الأعمدة: نسبة حضور كل أسبوع (غياب الأخصائي أو المركز لا يُحسب). الخط: متوسط النسب في جلسات الأسبوع. ملاحظة لمساعدتكم على المتابعة، لا حكماً على السبب.</p></div>{% endif %}
 {% if last_summary and last_summary.rows %}<div class="card lastsess" id="last"><h2>✨ آخر جلسة <span class="mut" style="font-size:14px;font-weight:600">{{ last_summary.sess.started_at|date:"l j/n" }}{% if last_summary.sess.therapist %} · {{ last_summary.sess.therapist.name }}{% endif %}</span></h2>
 {% for x in last_summary.rows %}<div class="ls-row"><span>{{ x.goal }}</span><span class="ls-pct">{{ x.pct }}%{% if x.arrow == "↑" %} <b class="up">↑</b>{% elif x.arrow == "↓" %} <b class="down">↓</b>{% endif %}</span></div>{% endfor %}
 <p class="helptext" style="margin-top:6px">النسبة = ما أداه طفلكم بنفسه بدون مساعدة. السهم مقارنةً بالجلسة السابقة.</p>

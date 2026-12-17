@@ -1,6 +1,10 @@
-<div class="row sb noprint"><div>{% if rate is not None %}<span class="tag {% if rate >= 85 %}ok{% elif rate >= 70 %}warn{% else %}bad{% endif %}">نسبة الحضور {{ rate }}%</span>{% endif %}</div>
+{% load abaad %}<div class="row sb noprint"><div>{% if rate is not None %}<span class="tag {% if rate >= 85 %}ok{% elif rate >= 70 %}warn{% else %}bad{% endif %}">نسبة الحضور {{ rate }}%</span>{% endif %}</div>
 <div class="row"><a class="btn sm" href="{% url 'attendance_today' %}">حضور اليوم</a><button class="btn sm" onclick="window.print()">طباعة السجل</button></div></div>
 
+{% if reg and reg.enough %}<div class="card regcard" id="reg"><h2 style="margin-top:0">📈 الانتظام والتقدّم</h2>
+<p style="margin-top:0">{{ reg_text }}</p>
+{% if reg_chart %}<div class="chartbox"><canvas data-reg="{{ reg|tojson }}" aria-label="نسبة الحضور الأسبوعية ومتوسط الأداء المستقل"></canvas></div>{% endif %}
+<p class="helptext">الأعمدة: نسبة حضور كل أسبوع (غياب الأخصائي أو المركز لا يُحسب). الخط: متوسط النسب في جلسات الأسبوع. ملاحظة لمساعدتكم على المتابعة، لا حكماً على السبب.</p></div>{% endif %}
 {% for x in packages %}{% with p=x.p b=x.b %}
 <div class="card" id="pkg{{ p.pk }}">
   <div class="row sb"><h2 style="margin:0">باقة {{ p.size }} جلسة{% if p.service %} <span class="tag"><i class="svdot" style="background:{{ p.service.color }}"></i>{{ p.service }}</span>{% endif %} {% if not p.is_active %}<span class="tag">مغلقة</span>{% endif %}{% if b.expired %}<span class="tag bad">انتهت صلاحيتها</span>{% elif b.low %}<span class="tag warn">قاربت على الانتهاء</span>{% elif b.done %}<span class="tag ok">مكتملة</span>{% endif %}</h2>
