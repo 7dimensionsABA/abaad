@@ -1228,3 +1228,62 @@ class TimeOff(models.Model):
         ordering = ["start_date"]
         verbose_name = "إجازة"
         verbose_name_plural = "الإجازات"
+class ProProfile(models.Model):
+    """الملف المهني للأخصائي في الشبكة المهنية. ملك الأخصائي، ولا يحوي أي بيانات أطفال."""
+    VISIBILITY = [("public", "عام: يظهر لأي زائر"), ("members", "للأعضاء المسجلين في أبعاد فقط"), ("hidden", "مخفي: لا يظهر لأحد")]
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="pro")
+    slug = models.SlugField("رابط الملف", max_length=40, unique=True)
+    headline = models.CharField("المسمى المهني", max_length=150, blank=True,
+                                help_text="مثل: أخصائي تحليل سلوك تطبيقي · مشرف سريري")
+    discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, default="aba")
+    bio = models.TextField("نبذة", max_length=1500, blank=True)
+    country = models.CharField("الدولة", max_length=2, default="SA")
+    city = models.CharField("المدينة", max_length=100, blank=True)
+    years = models.PositiveSmallIntegerField("سنوات الخبرة", null=True, blank=True)
+    languages = models.CharField("اللغات", max_length=100, blank=True, default="العربية")
+    visibility = models.CharField("من يرى ملفي", max_length=8, choices=VISIBILITY, default="members")
+    show_stats = models.BooleanField("إظهار سجل الإنجاز للأعضاء", default=True,
+                                     help_text="أرقام مجمّعة من عملك في أبعاد (جلسات، ساعات، أهداف متقنة) دون أي بيانات أطفال.")
+    show_contact = models.BooleanField("السماح للمراكز بمعرفة وسيلة التواصل", default=True)
+    open_to_work = models.BooleanField("متاح لفرص عمل", default=False)
+    offers_supervision = models.BooleanField("أقدّم إشرافاً مهنياً", default=False)
+    founder_no = models.PositiveIntegerField("رقم العضو المؤسس", null=True, blank=True, unique=True)
+    is_featured = models.BooleanField("ملف مميز", default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "ملف مهني"
+        verbose_name_plural = "الملفات المهنية"
+
+    def __str__(self):
+        return self.user.name
+
+    @property
+    def verified(self):
+        return self.credentials.filter(status="verified", kind__in=("cert", "license", "degree")).exists()
+
+
+class Credential(models.Model):
+    KINDS = [("cert", "شهادة مهنية"), ("license", "ترخيص مزاولة"), ("degree", "مؤهل علمي"), ("course", "دورة تدريبية")]
+    STATUSES = [("pending", "قيد المراجعة"), ("verified", "موثّقة"), ("rejected", "لم تُوثَّق")]
+    profile = models.ForeignKey(ProProfile, on_delete=models.CASCADE, related_name="credentials")
+    kind = models.CharField("النوع", max_length=8, choices=KINDS, default="cert")
+    title = models.CharField("اسم الشهادة", max_length=200, help_text="مثل: BCBA، RBT، بكالوريوس تربية خاصة")
+    issuer = models.CharField("الجهة المانحة", max_length=200, blank=True)
+    year = models.PositiveSmallIntegerField("سنة الحصول", null=True, blank=True)
+    number = models.CharField("رقم الشهادة", max_length=100, blank=True)
+    verify_url = models.URLField("رابط التحقق", blank=True, help_text="رابط سجل الجهة المانحة أو صفحة الشهادة، يسرّع التوثيق.")
+    status = models.CharField("الحالة", max_length=9, choices=STATUSES, default="pending")
+    review_note = models.CharField("ملاحظة المراجعة", max_length=300, blank=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-year", "-id"]
+        verbose_name = "شهادة مهنية"
+        verbose_name_plural = "الشهادات المهنية"
+
+    def __str__(self):
+        return self.title

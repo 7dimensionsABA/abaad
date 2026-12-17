@@ -19,6 +19,7 @@ from core import views_ai as vai
 from core import views_survey as vsv
 from core import views_attendance as vatt
 from core import views_schedule as vsch
+from core import views_network as vnet
 from core import views_referrals as vref
 from core import views_signup as vsign
 from core import views_bip as vbip
@@ -158,6 +159,10 @@ urlpatterns = [
     path("schedule/book/", vsch.book, name="schedule_book"),
     path("schedule/move/", vsch.move_api, name="schedule_move"),
     path("schedule/hours/", vsch.hours, name="schedule_hours"),
+    path("network/", vnet.home, name="network_home"),
+    path("network/me/", vnet.edit, name="network_edit"),
+    path("p/<slug:slug>/", vnet.profile, name="network_profile"),
+    path("platform/network/verify/", vnet.verify_queue, name="platform_network_verify"),
     path("plan-preview/", v.plan_preview, name="plan_preview"),
     path("children/<int:pk>/packages/new/", vatt.package_create, name="package_create"),
     path("packages/<int:pid>/", vatt.package_action, name="package_action"),

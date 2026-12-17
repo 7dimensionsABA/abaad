@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}{% block title %}توثيق الشهادات{% endblock %}
+{% block content %}
+<h1>توثيق الشهادات المهنية</h1>
+<p class="mut">بقي {{ founders_left }} مقعداً في برنامج الأعضاء المؤسسين. أول شهادة مهنية أو مؤهل يُوثَّق للأخصائي يمنحه رقم عضو مؤسس تلقائياً.</p>
+<div class="card"><h2 style="margin-top:0">بانتظار المراجعة ({{ pending|length }})</h2>
+{% for c in pending %}<div class="credrow" style="align-items:flex-start"><div>
+  <b>{{ c.title }}</b> · {{ c.get_kind_display }}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}
+  <div class="mut" style="font-size:13px">{{ c.profile.user.name }} · {{ c.profile.user.center.name|default:"" }} · <a href="{% url 'network_profile' c.profile.slug %}">الملف</a></div>
+  {% if c.number %}<div style="font-size:13px">الرقم: <code dir="ltr">{{ c.number }}</code></div>{% endif %}
+  {% if c.verify_url %}<div style="font-size:13px"><a href="{{ c.verify_url }}" target="_blank" rel="noopener noreferrer" dir="ltr">{{ c.verify_url|truncatechars:60 }}</a></div>{% endif %}</div>
+  <form method="post" class="row">{% csrf_token %}<input type="hidden" name="cid" value="{{ c.pk }}"><input name="note" placeholder="ملاحظة (عند الرفض)" style="max-width:200px">
+  <button class="btn sm pri" name="action" value="verify">توثيق</button><button class="btn sm" name="action" value="reject">رفض</button></form></div>
+{% empty %}<p class="mut">لا توجد شهادات بانتظار المراجعة.</p>{% endfor %}</div>
+{% if recent %}<div class="card"><h2 style="margin-top:0">آخر المراجعات</h2>{% for c in recent %}<div style="font-size:13px;padding:3px 0">{{ c.reviewed_at|date:"Y-m-d" }} · {{ c.profile.user.name }} · {{ c.title }} — <b>{{ c.get_status_display }}</b>{% if c.reviewed_by %} ({{ c.reviewed_by.name }}){% endif %}</div>{% endfor %}</div>{% endif %}
+{% endblock %}

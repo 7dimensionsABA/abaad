@@ -3391,3 +3391,83 @@ class GuidePagesTests(Base):
         nested = G.render("1. أولاً\n2. اختر:\n   - أ\n   - ب\n3. ثالثاً")
         self.assertEqual(nested.count("<ol>"), 1)
         self.assertIn("<li>اختر:<ul><li>أ</li><li>ب</li></ul></li><li>ثالثاً</li>", nested)
+
+
+class ProNetworkTests(Base):
+    def test_profile_edit_credentials_verify_founder(self):
+        from .models import Credential, ProProfile
+        self.login("th")
+        r = self.client.get("/network/")
+        self.assertContains(r, "الشبكة المهنية")
+        p = ProProfile.objects.get(user=self.th)
+        self.client.post("/network/me/", {"action": "profile", "headline": "أخصائي تحليل سلوك", "discipline": "aba",
+                                          "bio": "خبرة في التدخل المبكر وبرامج التواصل للأطفال ذوي التوحد.", "country": "SA",
+                                          "city": "الرياض", "years": "6", "languages": "العربية", "visibility": "public",
+                                          "show_stats": "on", "show_contact": "on", "offers_supervision": "on"})
+        p.refresh_from_db()
+        self.assertEqual((p.headline, p.city, p.years, p.visibility, p.offers_supervision), ("أخصائي تحليل سلوك", "الرياض", 6, "public", True))
+        self.client.post("/network/me/", {"action": "cred", "c-kind": "cert", "c-title": "BCBA", "c-issuer": "BACB", "c-year": "2022"})
+        c = Credential.objects.get()
+        self.assertEqual(c.status, "pending")
+        self.assertFalse(p.verified)
+        # غير مدير المنصة لا يوثّق
+        self.assertNotEqual(self.client.get("/platform/network/verify/").status_code, 200)
+        plat = User.objects.create_user("platn", password=PW, role="platform")
+        self.client.force_login(plat)
+        self.assertContains(self.client.get("/platform/network/verify/"), "BCBA")
+        self.client.post("/platform/network/verify/", {"cid": c.pk, "action": "verify"})
+        p.refresh_from_db()
+        self.assertTrue(p.verified)
+        self.assertEqual((p.founder_no, p.is_featured), (1, True))
+        self.assertTrue(self.th.notifications.filter(text__contains="العضو المؤسس رقم 1").exists())
+
+    def test_public_profile_privacy_and_contact_by_plan(self):
+        from . import network as N
+        p = N.profile_for(self.th)
+        p.visibility = "members"
+        p.save()
+        self.th.email, self.th.phone = "th@x.sa", "+966501234567"
+        self.th.save()
+        # زائر غير مسجّل: ملف للأعضاء فقط ← صفحة الدخول
+        r = self.client.get(f"/p/{p.slug}/")
+        self.assertEqual(r.status_code, 302)
+        p.visibility = "public"
+        p.save()
+        r = self.client.get(f"/p/{p.slug}/")
+        self.assertContains(r, self.th.name)
+        self.assertNotContains(r, "th@x.sa")
+        self.assertContains(r, "سجّل الدخول")
+        # مركز بباقة انطلاقة: لا يرى وسيلة التواصل
+        self.c2.plan = "free"
+        self.c2.save()
+        self.client.force_login(self.c2.users.get(username="other"))
+        r = self.client.get(f"/p/{p.slug}/")
+        self.assertNotContains(r, "th@x.sa")
+        self.assertContains(r, "باقة المحترف والمؤسسات")
+        # مركز بباقة المحترف: يرى التواصل
+        self.c2.plan = "pro"
+        self.c2.save()
+        self.assertContains(self.client.get(f"/p/{p.slug}/"), "th@x.sa")
+        # مخفي: لا يظهر لغير صاحبه
+        p.visibility = "hidden"
+        p.save()
+        self.assertEqual(self.client.get(f"/p/{p.slug}/").status_code, 404)
+        self.client.force_login(self.th)
+        self.assertEqual(self.client.get(f"/p/{p.slug}/").status_code, 200)
+
+    def test_stats_no_child_data_and_parent_blocked(self):
+        from . import network as N
+        self.login("th")
+        body = {"location": "center", "blocks": [{"goal": self.goal.pk, "phase": "training", "seq": ["+", "-", "+"]}]}
+        self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps(body), content_type="application/json")
+        st = N.stats(self.th)
+        self.assertEqual((st["sessions"], st["children"], st["trials"]), (1, 1, 3))
+        p = N.profile_for(self.th)
+        p.visibility = "members"
+        p.save()
+        self.login("sup")
+        r = self.client.get(f"/p/{p.slug}/")
+        self.assertContains(r, "سجل الإنجاز")
+        self.assertNotContains(r, self.kid.name)
+        self.login("par")
+        self.assertEqual(self.client.get("/network/").status_code, 403)

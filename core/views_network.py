@@ -1,0 +1,149 @@
+"""الشبكة المهنية لأخصائيي التأهيل."""
+from django import forms
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from . import geo
+from . import network as N
+from . import permissions as P
+from .access import audit, platform_required
+from .models import DISCIPLINES, Credential, ProProfile
+
+
+class ProfileForm(forms.ModelForm):
+    class Meta:
+        model = ProProfile
+        fields = ["headline", "discipline", "bio", "country", "city", "years", "languages", "open_to_work",
+                  "offers_supervision", "visibility", "show_stats", "show_contact"]
+        widgets = {"bio": forms.Textarea(attrs={"rows": 5, "maxlength": 1500,
+                                                "placeholder": "خبرتك، والفئات التي تعمل معها، وأساليبك، وما يميزك."}),
+                   "visibility": forms.RadioSelect}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        from .forms import set_country
+        self.fields["country"].widget = forms.Select(choices=geo.country_choices(), attrs={"data-country": "1"})
+        set_country(self, (self.data.get("country") if self.is_bound else None) or self.instance.country)
+        self.fields["city"].required = False
+
+    def clean(self):
+        from .forms import clean_geo
+        d = super().clean()
+        if d.get("country") not in geo.COUNTRIES:
+            d["country"] = geo.DEFAULT
+        return clean_geo(self, d)
+
+
+class CredentialForm(forms.ModelForm):
+    class Meta:
+        model = Credential
+        fields = ["kind", "title", "issuer", "year", "number", "verify_url"]
+        widgets = {"verify_url": forms.URLInput(attrs={"dir": "ltr", "placeholder": "https://"}),
+                   "number": forms.TextInput(attrs={"dir": "ltr"})}
+
+
+def _staff(request):
+    if not N.eligible(request.user):
+        raise PermissionDenied("الشبكة المهنية للأخصائيين والمشرفين ومديري المراكز.")
+
+
+def _can_contact(request):
+    return request.user.is_authenticated and (request.user.is_platform or P.has_feature(request.center, "network_hire"))
+
+
+@login_required
+def home(request):
+    _staff(request)
+    me = N.profile_for(request.user)
+    qs = (ProProfile.objects.filter(user__is_active=True).exclude(visibility="hidden").exclude(pk=me.pk)
+          .select_related("user", "user__center").prefetch_related("credentials"))
+    f = request.GET
+    if f.get("q"):
+        q = f["q"].strip()
+        qs = qs.filter(Q(user__display_name__icontains=q) | Q(headline__icontains=q) | Q(bio__icontains=q) | Q(city__icontains=q))
+    if f.get("discipline") in dict(DISCIPLINES):
+        qs = qs.filter(discipline=f["discipline"])
+    if f.get("city"):
+        qs = qs.filter(city=f["city"])
+    if f.get("verified"):
+        qs = qs.filter(credentials__status="verified", credentials__kind__in=("cert", "license", "degree"))
+    if f.get("work"):
+        qs = qs.filter(open_to_work=True)
+    if f.get("supervision"):
+        qs = qs.filter(offers_supervision=True)
+    people = list(qs.distinct().order_by("-is_featured", "founder_no", "-updated_at")[:60])
+    cities = sorted(set(ProProfile.objects.exclude(visibility="hidden").exclude(city="").values_list("city", flat=True)))
+    return render(request, "core/network_home.html", {
+        "me": me, "done": N.completion(me), "my_stats": N.stats(request.user), "people": people, "f": f,
+        "disciplines": DISCIPLINES, "cities": cities, "founders_left": N.founders_left(), "nav": "network",
+        "founders_limit": N.FOUNDERS_LIMIT, "can_contact": _can_contact(request)})
+
+
+@login_required
+def edit(request):
+    _staff(request)
+    me = N.profile_for(request.user)
+    form = ProfileForm(request.POST or None, instance=me)
+    cform = CredentialForm(request.POST or None if request.POST.get("action") == "cred" else None, prefix="c")
+    if request.method == "POST":
+        act = request.POST.get("action")
+        if act == "profile" and form.is_valid():
+            form.save()
+            messages.success(request, "حُفظ ملفك المهني.")
+            return redirect("network_edit")
+        if act == "cred" and cform.is_valid():
+            c = cform.save(commit=False)
+            c.profile = me
+            c.save()
+            audit(request, "credential_add", me.user, c.title)
+            messages.success(request, "أُضيفت الشهادة، وستظهر شارة «موثّق» بعد مراجعتها.")
+            return redirect("/network/me/#creds")
+        if act == "cred_delete":
+            me.credentials.filter(pk=request.POST.get("cid")).delete()
+            messages.success(request, "حُذفت الشهادة.")
+            return redirect("/network/me/#creds")
+    from .geo import js_data
+    return render(request, "core/network_edit.html", {"form": form, "cform": cform, "me": me, "done": N.completion(me),
+                                                      "creds": me.credentials.all(), "geo_json": js_data(), "nav": "network"})
+
+
+def profile(request, slug):
+    p = get_object_or_404(ProProfile.objects.select_related("user", "user__center"), slug=slug)
+    if not N.can_view(p, request.user):
+        if not request.user.is_authenticated and p.visibility == "members":
+            return redirect(f"/login/?next=/p/{slug}/")
+        raise Http404
+    member = request.user.is_authenticated and (request.user.is_platform or N.eligible(request.user))
+    own = request.user.is_authenticated and request.user.pk == p.user_id
+    st = N.stats(p.user) if (p.show_stats and member) or own else None
+    contact = own or (p.show_contact and _can_contact(request))
+    return render(request, "core/network_profile.html", {
+        "p": p, "creds": p.credentials.exclude(status="rejected"), "st": st, "member": member, "own": own,
+        "contact": contact, "nav": "network", "public_view": not request.user.is_authenticated,
+        "abs_url": request.build_absolute_uri(f"/p/{p.slug}/")})
+
+
+@platform_required
+def verify_queue(request):
+    if request.method == "POST":
+        c = get_object_or_404(Credential, pk=request.POST.get("cid"))
+        ok = request.POST.get("action") == "verify"
+        founder = N.verify(c, request.user, ok, request.POST.get("note", ""))
+        messages.success(request, ("وُثّقت الشهادة" if ok else "رُفض التوثيق") + (" · أصبح عضواً مؤسساً" if founder else "") + ".")
+        try:
+            from .services import notify
+            notify(c.profile.user, (f"وُثّقت شهادتك «{c.title}» وظهرت شارة «موثّق» في ملفك المهني."
+                                    + (f" 🎉 أنت العضو المؤسس رقم {c.profile.founder_no}." if founder else "")) if ok else
+                   f"لم نتمكن من توثيق «{c.title}»." + (f" {c.review_note}" if c.review_note else ""), "/network/me/#creds")
+        except Exception:
+            pass
+        return redirect("platform_network_verify")
+    pending = Credential.objects.filter(status="pending").select_related("profile__user", "profile__user__center")
+    recent = Credential.objects.exclude(status="pending").select_related("profile__user", "reviewed_by").order_by("-reviewed_at")[:30]
+    return render(request, "core/network_verify.html", {"pending": pending, "recent": recent, "nav": "platform",
+                                                        "founders_left": N.founders_left()})
