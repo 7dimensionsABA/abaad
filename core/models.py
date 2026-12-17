@@ -56,7 +56,7 @@ class Center(models.Model):
     rights_text = models.CharField("حقوق المنشأة", max_length=300, blank=True)
     logo = models.TextField("الشعار", blank=True, help_text="صورة الشعار (data URL) تظهر في رأس التقارير")
     plan = models.CharField("الباقة", max_length=12, choices=PLAN_CHOICES, default="trial")
-    account_type = models.CharField("نوع الحساب", max_length=8, choices=ACCOUNT_TYPES, default="center",
+    account_type = models.CharField("نوع الحساب", max_length=12, choices=ACCOUNT_TYPES, default="center",
                                     help_text="يحدد الباقات المعروضة له. الأخصائي المستقل لا تظهر له باقة المؤسسات.")
     max_children = models.PositiveIntegerField("حد الأطفال (استثناء)", null=True, blank=True, help_text="فارغ = حد الباقة")
     max_staff = models.PositiveIntegerField("حد الحسابات (استثناء)", null=True, blank=True, help_text="فارغ = حد الباقة. أولياء الأمور لا يُحسبون")
@@ -140,7 +140,7 @@ class PendingSignup(models.Model):
     """تسجيل ذاتي ينتظر تأكيد البريد. لا يُنشأ المركز ولا الحساب قبل التأكيد."""
     token = models.CharField(max_length=64, unique=True)
     center_name = models.CharField("اسم المركز", max_length=200)
-    account_type = models.CharField("نوع الحساب", max_length=8, choices=ACCOUNT_TYPES, default="center")
+    account_type = models.CharField("نوع الحساب", max_length=12, choices=ACCOUNT_TYPES, default="center")
     plan = models.CharField("الباقة التي يبدأ بها", max_length=12, choices=PLAN_CHOICES, default="trial")
     name = models.CharField("الاسم", max_length=150)
     email = models.EmailField("البريد الإلكتروني")

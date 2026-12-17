@@ -48,7 +48,7 @@ def signup(request, code=None):
     from . import permissions as P
     referrer = _referrer(code or request.GET.get("ref") or request.POST.get("ref"))
     # روابط التسويق تختار النوع والباقة مسبقاً: /signup/?type=solo&plan=pro
-    kind = request.GET.get("type") if request.GET.get("type") in dict(P.ACCOUNT_TYPES) else ""
+    kind = request.GET.get("type") if request.GET.get("type") in dict(P.SIGNUP_ACCOUNT_TYPES) else ""
     initial = {}
     if kind:
         plan = request.GET.get("plan")
@@ -83,8 +83,8 @@ def signup(request, code=None):
     from .geo import js_data
     return render(request, "core/signup.html", {"form": form, "referrer": referrer, "geo_json": js_data(),
                                                 "trial_days": P.PLANS["trial"]["days"],
-                                                "account_types": P.ACCOUNT_TYPES,
-                                                "plans_by_type": {k: P.signup_plans(k) for k, _ in P.ACCOUNT_TYPES},
+                                                "account_types": P.SIGNUP_ACCOUNT_TYPES,
+                                                "plans_by_type": {k: P.signup_plans(k) for k, _ in P.SIGNUP_ACCOUNT_TYPES},
                                                 "sel_type": form["account_type"].value() or "",
                                                 "sel_plan": form["plan"].value() or "",
                                                 "terms_url": getattr(settings, "TERMS_URL", ""),

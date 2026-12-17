@@ -366,7 +366,7 @@ class SignupForm(forms.Form):
         super().__init__(*a, **kw)
         from . import geo
         from . import permissions as P
-        self.fields["account_type"].choices = P.ACCOUNT_TYPES
+        self.fields["account_type"].choices = P.SIGNUP_ACCOUNT_TYPES
         self.fields["plan"].choices = [(k, v["name"]) for k, v in P.PLANS.items() if v.get("for")]
         kind = (self.data.get("account_type") if self.is_bound else self.initial.get("account_type")) or ""
         if kind == "solo":

@@ -2712,6 +2712,18 @@ class SignupTests(TestCase):
         self.assertTrue(c.expire_trial_if_due())
         self.assertEqual(c.plan, "free")
 
+    def test_staff_limits_by_account_type(self):
+        from core import permissions as P
+        for kind, plan, n in [("solo", "pro", 2), ("center", "pro", 7), ("supervision", "pro", 1), ("solo", "trial", 2),
+                              ("center", "trial", 7), ("supervision", "free", 1), ("center", "center", None)]:
+            self.assertEqual(P.limit_staff(Center(name="x", account_type=kind, plan=plan)), n, (kind, plan))
+        self.assertEqual(P.limit_staff(Center(name="x", account_type="solo", plan="pro", max_staff=4)), 4)  # استثناء المنصة يبقى
+
+    def test_supervision_type_not_offered_at_signup(self):
+        self.assertNotContains(self.client.get("/signup/"), 'value="supervision"')
+        r = self.client.post("/signup/", dict(self.DATA, account_type="supervision"))
+        self.assertTrue(r.context["form"].errors.get("account_type"))
+
     def test_free_plan_starts_free_without_end_date(self):
         c = self._verify(account_type="solo", plan="free")
         self.assertEqual((c.plan, c.subscription_ends), ("free", None))
