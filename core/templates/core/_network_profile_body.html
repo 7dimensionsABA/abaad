@@ -11,7 +11,7 @@
   <div class="grid g2 netgrid">
     <div>{% if p.bio %}<div class="card"><h2 style="margin-top:0">نبذة</h2><p style="white-space:pre-line;margin:0">{{ p.bio }}</p></div>{% endif %}
       <div class="card"><h2 style="margin-top:0">الشهادات والدورات</h2>
-      {% for c in creds %}<div class="credrow"><div><b>{{ c.title }}</b> <span class="mut">· {{ c.get_kind_display }}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}</span></div>
+      {% for c in creds %}<div class="credrow"><div><b>{{ c.title }}</b> <span class="mut">· {{ c.get_kind_display }}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}{% if c.expires_on %} · ساري حتى {{ c.expires_on|date:"Y-m" }}{% endif %}</span></div>
         {% if c.status == "verified" %}<span class="pbadge ok">✓ موثّقة</span>{% elif own %}<span class="pbadge">قيد المراجعة</span>{% endif %}</div>
       {% empty %}<p class="mut">لا توجد شهادات مضافة.</p>{% endfor %}</div></div>
     <div>

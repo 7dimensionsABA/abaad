@@ -38,6 +38,7 @@
     <label class="chk"><input type="checkbox" name="verified" value="1" {% if f.verified %}checked{% endif %}> موثّق</label>
     <label class="chk"><input type="checkbox" name="supervision" value="1" {% if f.supervision %}checked{% endif %}> يقدّم إشرافاً</label>
     <label class="chk"><input type="checkbox" name="work" value="1" {% if f.work %}checked{% endif %}> متاح لعمل</label>
+    {% include "core/_aba_filter.html" %}
     <button class="btn sm pri">بحث</button>
   </form>
   {% if not can_contact %}<p class="hint">🔒 معرفة وسيلة تواصل الأخصائيين للتوظيف والتعاون متاحة للمراكز في باقة المحترف والمؤسسات.</p>{% endif %}

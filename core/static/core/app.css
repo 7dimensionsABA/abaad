@@ -556,3 +556,6 @@ button.chday{cursor:pointer}.chday i{font-style:normal;font-size:22px;height:28p
 .achwrap{max-width:540px;margin:0 auto;border-radius:24px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.12)}.achwrap svg{width:100%;height:auto;display:block}
 a.achlink{display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit;border-color:#f0d79a;background:linear-gradient(90deg,#fff7e3,#fff)}
 a.achlink:hover{border-color:#e0a23b}
+.pbadge.aba{background:#0f766e;color:#fff;letter-spacing:.3px}
+.abaf{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.abaf select{max-width:230px}
+.abachips{margin-bottom:8px}.abachips .pchip{background:#0f766e;color:#fff;font-weight:600}.abachips .pchip.on{background:#064e47;border-color:#064e47}

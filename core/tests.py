@@ -4575,3 +4575,39 @@ class AchievementCardTests(Base):
         self.assertIn("بطاقة إنجاز", mail.outbox[0].subject)
         self.assertEqual(N.send_achievements(now), 0)
         self.assertEqual(N.send_achievements(now + timedelta(days=1)), 0)
+class AbaCredentialFilterTests(Base):
+    def test_filter_by_aba_credential_verified_and_valid(self):
+        from datetime import date
+        from . import network as N
+        from .models import Credential
+        self.th.display_name, self.sup.display_name = "ريم الحربي", "خالد الزهراني"
+        self.th.save()
+        self.sup.save()
+        a, b = N.profile_for(self.th), N.profile_for(self.sup)
+        for p in (a, b):
+            p.visibility = "public"
+            p.save()
+        self.login("th")
+        self.client.post("/network/me/", {"action": "cred", "c-kind": "cert", "c-aba_code": "BCBA", "c-title": "",
+                                          "c-expires_on": "2030-01-01", "c-number": "1-23-45678"})
+        c = Credential.objects.get(profile=a)
+        self.assertEqual((c.title, c.issuer, c.aba_code), ("BCBA", "BACB", "BCBA"))
+        Credential.objects.create(profile=b, kind="cert", title="RBT", aba_code="RBT", status="verified",
+                                  expires_on=date(2020, 1, 1))
+        self.client.logout()  # الزائر: لا يظهر اسم المستخدم في رأس الصفحة
+        r = self.client.get("/pro/?aba=BCBA")
+        self.assertContains(r, "ريم الحربي")
+        self.assertNotContains(r, "خالد الزهراني")
+        self.assertContains(r, "حاملو اعتماد BCBA")
+        # غير موثّق بعد
+        self.assertNotContains(self.client.get("/pro/?aba=BCBA&aba_verified=1"), "ريم الحربي")
+        # مؤهَّل للإشراف: BCBA نعم، RBT لا
+        r = self.client.get("/pro/?aba=supervisor")
+        self.assertContains(r, "ريم الحربي")
+        self.assertNotContains(r, "خالد الزهراني")
+        # RBT منتهٍ: يظهر بلا «ساري» ويختفي معه
+        self.assertContains(self.client.get("/pro/?aba=BACB"), "خالد الزهراني")
+        self.assertNotContains(self.client.get("/pro/?aba=BACB&aba_valid=1"), "خالد الزهراني")
+        # الشارة تظهر بعد التوثيق
+        N.verify(c, self.sup, True)
+        self.assertContains(self.client.get("/pro/?aba=BCBA&aba_verified=1"), "BCBA ✓")
