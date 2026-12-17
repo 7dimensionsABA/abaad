@@ -1311,7 +1311,11 @@ def _parent_challenge(child):
     if not P.has_feature(child.center, "parent_portal"):
         return {}
     cur = C.current(child)
-    return {"chal": C.state(cur) if cur else None, "chal_streak": C.streak(child) if cur else 0}
+    from . import achievement as AC
+    m = AC.default_month()
+    ach = AC.build(child, m)
+    return {"chal": C.state(cur) if cur else None, "chal_streak": C.streak(child) if cur else 0,
+            "ach_ok": not ach["empty"], "ach_label": ach["month_label"]}
 
 
 @require_POST

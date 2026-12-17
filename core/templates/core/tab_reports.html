@@ -1,3 +1,4 @@
+{% if feat.parent_portal %}<div class="card row sb" style="gap:8px"><div><h2 style="margin:0">🏅 بطاقة الإنجاز الشهرية</h2><p class="mut" style="margin:4px 0 0">صورة احتفالية بإنجازات الشهر تصل للأسرة وتظهر في البوابة.</p></div><a class="btn sm" href="{% url 'achievement' child.pk %}">عرض البطاقة</a></div>{% endif %}
 <div class="card"><h2>التقرير الأولي</h2>
 <p class="help">يُولَّد من بيانات الطفل: التشخيصات، والخدمات السابقة والحالية بساعاتها الأسبوعية، ونتائج التقييم، والسلوك، والمعززات، مع أهداف مقترحة. يعدّله الأخصائي ويعتمده المشرف، ثم يظهر لولي الأمر. لا تخرج أي بيانات من المنصة لصياغته.</p>
 {% if can.reports_edit %}<form method="post" action="{% url 'initial_new' child.pk %}">{% csrf_token %}<button class="btn pri">توليد تقرير أولي جديد</button></form>{% endif %}

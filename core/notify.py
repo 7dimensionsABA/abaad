@@ -85,6 +85,12 @@ TEMPLATES.insert(6, {"key": "challenge_parent", "label": "تحدي البيت ا
 TEMPLATES.append({"key": "challenge_done_staff", "label": "اكتمال تحدي البيت", "group": STAFF, "channel": APP,
                   "vars": ["الطفل", "التحدي", "الأيام"],
                   "subject": "", "body": "🏆 أكملت أسرة {الطفل} تحدي البيت: {التحدي} ({الأيام} أيام)"})
+TEMPLATES.insert(7, {"key": "achievement_parent", "label": "بطاقة الإنجاز الشهرية", "group": PARENT, "channel": EMAIL,
+                     "button": "عرض بطاقة {الطفل}", "feature": "parent_portal",
+                     "vars": ["الطفل", "المركز", "ولي_الأمر", "رابط_البوابة", "الشهر", "الإنجاز"],
+                     "subject": "🏅 بطاقة إنجاز {الطفل} لشهر {الشهر}",
+                     "body": "مرحباً {ولي_الأمر}،\n\nانتهى شهر {الشهر}، وهذه حصيلة {الطفل}: {الإنجاز}\n\n"
+                             "جهزنا لكم بطاقة إنجاز بصورة جميلة تشاركونها مع العائلة:\n{رابط_البوابة}"})
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 LOW_LEFT = 2
@@ -451,6 +457,32 @@ def send_continuity(now=None):
     return n
 
 
+def send_achievements(now=None):
+    """في اليوم الأول من الشهر بعد ساعة المركز: رسالة بطاقة إنجاز الشهر الماضي لكل أسرة، مرة لكل طفل وشهر."""
+    from datetime import timedelta
+    from . import achievement as AC
+    from . import permissions as P
+    from .models import Center
+    now = now or timezone.now()
+    local = timezone.localtime(now)
+    if local.day != 1:
+        return 0
+    m = (local.date() - timedelta(days=1)).replace(day=1)
+    n = 0
+    for center in Center.objects.filter(is_active=True):
+        if not P.has_feature(center, "parent_portal") or local.hour < center.daily_hour \
+                or not once("achievement_run", f"{center.pk}:{m:%Y-%m}"):
+            continue
+        for child in center.children.filter(is_active=True, parents__isnull=False).distinct():
+            card = AC.build(child, m)
+            if card["empty"] or not once("achievement", f"{child.pk}:{m:%Y-%m}"):
+                continue
+            ctx = {**child_vars(child), "الشهر": card["month_label"], "الإنجاز": card["headline"],
+                   "رابط_البوابة": f"{settings.APP_URL}/parent/child/{child.pk}/achievement/?m={m:%Y-%m}"}
+            n += _email(center, "achievement_parent", parent_recipients(child), ctx)
+    return n
+
+
 def send_daily(now=None):
     """ملخص يومي لكل أخصائي له مواعيد اليوم وبريد، بعد ساعة المركز المحددة. مرة واحدة في اليوم."""
     from collections import defaultdict
@@ -485,4 +517,6 @@ SAMPLE = {"الطفل": "ريم", "المركز": "المركز", "ولي_الأ
           "المواعيد_مختصرة": "الأحد 21/12 09:00، الثلاثاء 23/12 09:00", "رابط_الجدول": f"{settings.APP_URL}/schedule/",
           "الأهداف": "• يطلب ما يريد بكلمة: 80% بدون مساعدة ↑\n• يتبع تعليمة من خطوتين: 60% بدون مساعدة",
           "الإنجاز": "🎉 حقق ريم معيار الإتقان في: يطلب ما يريد بكلمة",
-          "نشاط_البيت": "اطلبوا منها اختيار الفاكهة بالكلمة قبل إعطائها لها"}
+          "نشاط_البيت": "اطلبوا منها اختيار الفاكهة بالكلمة قبل إعطائها لها",
+          "التحدي": "تطلب الماء بكلمة «ماء» في كل وجبة", "الطريقة": "ضعوا الكوب قريباً، وانتظروا 5 ثوانٍ لتطلب، وامدحوها فوراً.",
+          "الأيام": 5, "الشهر": "ديسمبر 2026"}

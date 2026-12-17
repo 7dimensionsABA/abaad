@@ -553,3 +553,6 @@ button.chday{cursor:pointer}.chday i{font-style:normal;font-size:22px;height:28p
 .chbar{height:8px;background:#f1ece0;border-radius:4px;overflow:hidden}.chbar i{display:block;height:100%;background:#e0a23b}
 .chstat{margin-top:6px;gap:8px;flex-wrap:wrap}.chsug{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f3ecdc}
 .chhist{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.achwrap{max-width:540px;margin:0 auto;border-radius:24px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.12)}.achwrap svg{width:100%;height:auto;display:block}
+a.achlink{display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit;border-color:#f0d79a;background:linear-gradient(90deg,#fff7e3,#fff)}
+a.achlink:hover{border-color:#e0a23b}

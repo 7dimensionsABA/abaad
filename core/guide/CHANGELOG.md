@@ -13,6 +13,20 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · بطاقة الإنجاز الشهرية
+roles: parent
+feature: parent_portal
+article: parent-portal
+
+في صفحة طفلكم: **🏅 بطاقة إنجاز** الشهر، صورة جميلة بإنجازاته تشاركونها مع العائلة بضغطة، وتصلكم رسالة بها أول كل شهر.
+
+## 2026-12-17 · بطاقة الإنجاز الشهرية
+roles: therapist, supervisor, center_admin
+feature: parent_portal
+article: reports
+
+من تبويب التقارير ← **🏅 بطاقة الإنجاز الشهرية**: صورة احتفالية بإنجازات الطفل تُولَّد تلقائياً، وتصل الأسرة أول كل شهر وتظهر في البوابة.
+
 ## 2026-12-17 · تحدي البيت الأسبوعي
 roles: therapist, supervisor, center_admin
 feature: parent_portal

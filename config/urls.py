@@ -20,6 +20,7 @@ from core import views_survey as vsv
 from core import views_attendance as vatt
 from core import views_schedule as vsch
 from core import views_challenge as vch
+from core import views_achievement as vach
 from core import views_network as vnet
 from core import views_referrals as vref
 from core import views_signup as vsign
@@ -142,6 +143,7 @@ urlpatterns = [
     path("preferences/<int:aid>/delete/", v.pref_delete, name="pref_delete"),
     path("children/<int:pk>/family/goals/", v.family_goal_save, name="family_goal_save"),
     path("children/<int:pk>/family/challenge/", vch.challenge_save, name="challenge_save"),
+    path("children/<int:pk>/achievement/", vach.achievement, name="achievement"),
     path("children/<int:pk>/family/engagement/", v.family_engagement_save, name="family_engagement_save"),
     path("children/<int:pk>/notes/", v.note_add, name="note_add"),
     path("settings/", v.center_settings, name="settings"),
@@ -180,6 +182,7 @@ urlpatterns = [
     path("parent/child/<int:pk>/family-report/", v.parent_family_report, name="parent_family_report"),
     path("parent/child/<int:pk>/practice/", v.parent_practice, name="parent_practice"),
     path("parent/child/<int:pk>/challenge/", vch.parent_challenge, name="parent_challenge"),
+    path("parent/child/<int:pk>/achievement/", vach.parent_achievement, name="parent_achievement"),
     path("platform/", v.platform_home, name="platform_home"),
     path("platform/survey/", vsv.platform_survey, name="platform_survey"),
     path("survey/", vsv.survey, name="survey"),
