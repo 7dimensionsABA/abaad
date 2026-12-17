@@ -60,6 +60,7 @@
   <a href="/admin/">الإدارة المتقدمة</a>
   {% endif %}
   {% if center and not user.is_parent %}<a href="{% url 'notifications' %}" class="{% if nav == 'notifs' %}on{% endif %}">الإشعارات{% if unread_notifs %} <span class="nbadge">{{ unread_notifs }}</span>{% endif %}</a>{% endif %}
+  {% if center and not user.is_parent %}<a href="{% url 'evidence' %}" class="{% if nav == 'evidence' %}on{% endif %}">الدليل العلمي</a>{% endif %}
   {% if user.is_parent %}<a href="{% url 'parent_home' %}" class="{% if nav != 'help' %}on{% endif %}">أطفالي</a>{% endif %}
   <a href="{% url 'help' %}" class="{% if nav == 'help' %}on{% endif %}">دليل الاستخدام{% if guide_new %} <span class="nbadge" title="إضافات جديدة">{{ guide_new|length }}</span>{% endif %}</a>
   <div class="sp"></div>
