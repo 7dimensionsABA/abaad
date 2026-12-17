@@ -2,8 +2,8 @@
   <div><h1>{{ title|default:"دليل الاستخدام" }}</h1>
   <div class="mut">{% if role == own_role %}الدليل كما يخص دورك: <b>{{ role_label }}</b>{% else %}تعاين الدليل بعين: <b>{{ role_label }}</b>{% endif %}</div></div>
   <div class="row">
-    <a class="btn sm" href="{% url 'help_new' %}{% if role != own_role %}?role={{ role }}{% endif %}">✨ ما الجديد{% if guide_new and role == own_role %} <span class="nbadge">{{ guide_new|length }}</span>{% endif %}</a>
-    <a class="btn sm" href="{% url 'help_print' %}?role={{ role }}" target="_blank" rel="noopener">🖨 دليل {{ role_label }} للطباعة</a>
+    {% if show_news %}    <a class="btn sm" href="{% url 'help_new' %}{% if role != own_role %}?role={{ role }}{% endif %}">✨ ما الجديد{% if guide_new and role == own_role %} <span class="nbadge">{{ guide_new|length }}</span>{% endif %}</a>
+    {% endif %}    <a class="btn sm" href="{% url 'help_print' %}?role={{ role }}" target="_blank" rel="noopener">🖨 دليل {{ role_label }} للطباعة</a>
   </div>
 </div>
 {% if role_tabs %}<div class="tabs gtabs" role="tablist" aria-label="الدليل حسب الدور">{% for k, l in role_tabs %}<a href="?role={{ k }}" class="{% if role == k %}on{% endif %}">{{ l }}{% if k == own_role %} (دوري){% endif %}</a>{% endfor %}</div>{% endif %}

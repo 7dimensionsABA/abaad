@@ -1,5 +1,6 @@
 import json
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -3350,6 +3351,16 @@ class GuidePagesTests(Base):
         self.c1.save()
         self.assertEqual(self.client.get("/help/attendance/").status_code, 200)
 
+    def test_whats_new_is_hidden_for_now(self):
+        from . import guide as G
+        self.assertFalse(G.SHOW_NEWS)
+        User.objects.filter(username="th").update(date_joined=timezone.now() - timedelta(days=3650))
+        self.login("th")
+        self.assertNotContains(self.client.get("/children/"), "جديد في أبعاد")
+        self.assertNotContains(self.client.get("/help/"), "ما الجديد")
+        self.assertRedirects(self.client.get("/help/new/"), "/help/")
+
+    @patch("core.guide.SHOW_NEWS", True)
     def test_whats_new_badge_until_visited(self):
         User.objects.filter(username="th").update(date_joined=timezone.now() - timedelta(days=3650))
         self.login("th")
@@ -3360,6 +3371,7 @@ class GuidePagesTests(Base):
         self.assertGreaterEqual(th.guide_seen, timezone.localdate())
         self.assertNotContains(self.client.get("/children/"), "جديد في أبعاد")
 
+    @patch("core.guide.SHOW_NEWS", True)
     def test_new_account_is_not_flooded_with_old_news(self):
         self.login("th2")  # أُنشئ الآن: لا يرى إضافات أقدم من انضمامه
         User.objects.filter(username="th2").update(date_joined=timezone.now() + timedelta(days=1))

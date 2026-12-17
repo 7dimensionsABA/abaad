@@ -406,6 +406,7 @@ p.has-err .err{color:#b91c1c;font-weight:600;display:block}
 /* دليل الاستخدام */
 .pagehelp{float:inline-end;margin:0 0 8px 0;margin-inline-start:12px;display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;color:var(--p)}
 .pagehelp:hover{border-color:var(--p);background:var(--p2)}
+.pagehelp .pq{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--p);color:#fff;font-size:13px;line-height:1}
 .gstrip{background:linear-gradient(90deg,#eef7f5,#fff);border:1px solid #cfe6e1;border-radius:12px;padding:8px 14px;margin-bottom:12px;font-size:14px}
 .ghead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .ghead h1{margin-bottom:2px}.ghead .row{display:flex;gap:8px;flex-wrap:wrap}
