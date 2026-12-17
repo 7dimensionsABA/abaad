@@ -213,6 +213,9 @@ def staff_invite_accept(request, token):
             u.save()
             for ch in inv.children.filter(is_active=True, center=inv.center):
                 ch.therapists.add(u)
+            if P.has_feature(inv.center, "bst"):
+                from .obm import assign_required
+                assign_required(inv.center, u, inv.created_by)
             inv.status, inv.accepted_at, inv.user, inv.token_hash = "accepted", timezone.now(), u, ""
             inv.save(update_fields=["status", "accepted_at", "user", "token_hash"])
             AuditLog.objects.create(center=inv.center, user=u, action="staff_invite_accept", target=inv.name[:200],

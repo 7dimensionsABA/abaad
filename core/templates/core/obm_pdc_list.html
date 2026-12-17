@@ -1,0 +1,10 @@
+{% extends "core/base.html" %}{% block title %}تشخيص أسباب الأداء{% endblock %}
+{% block content %}
+<div class="row sb"><h1>تشخيص أسباب الأداء</h1><a class="btn pri" href="{% url 'pdc_new' %}">+ تشخيص جديد</a></div>
+<p class="help">قبل اختيار التدخل، حدد لماذا لا يحدث الأداء المطلوب. يغطي التشخيص أربعة مجالات (مستوحاة من أداة PDC-HS): التدريب، ووضوح المهمة، والموارد والإجراءات، والعواقب. التدخل المبني على السبب أنجح من التدريب المتكرر أو اللوم.</p>
+<div class="card"><table class="t"><tr><th>التاريخ</th><th>الموظف</th><th>الأداء المستهدف</th><th>السبب الأرجح</th><th>المتابعة</th><th>الحالة</th></tr>
+{% for d in items %}<tr><td><a href="{% url 'pdc_detail' d.pk %}">{{ d.date|date:"Y-m-d" }}</a></td><td>{{ d.staff.name }}</td><td>{{ d.pinpoint }}</td>
+<td>{% for k, s in d.scores.items %}{% if s.issues %}<span class="tag">{{ s.name }} {{ s.pct }}%</span> {% endif %}{% endfor %}</td>
+<td>{{ d.follow_up|date:"Y-m-d"|default:"-" }}</td><td><span class="tag {% if d.status == 'resolved' %}ok{% elif d.status == 'open' %}warn{% endif %}">{{ d.get_status_display }}</span></td></tr>
+{% empty %}<tr><td colspan="6" class="mut">لا توجد تشخيصات.</td></tr>{% endfor %}</table></div>
+{% endblock %}

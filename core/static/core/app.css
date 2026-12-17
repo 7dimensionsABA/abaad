@@ -474,3 +474,25 @@ details.svc.off{opacity:.65}
 .pubempty{grid-column:1/-1;text-align:center;padding:24px;border:1px dashed var(--line);border-radius:14px}
 .pubcta ul{margin:0 0 12px;padding-inline-start:18px;line-height:1.9;color:#374151}.pubcta h2{margin-top:0}
 .pubfoot{text-align:center;font-size:12.5px;margin:6px 0 20px}
+/* ---------------------------------------------------------------- إدارة الأداء (OBM) */
+.score{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.score .big{font-size:44px;font-weight:800;color:var(--p);line-height:1}
+.mrow{display:grid;grid-template-columns:minmax(150px,1.3fr) 2fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eef2f5}
+.mrow:last-child{border-bottom:0}
+.meter{position:relative;height:10px;background:#eef3f6;border-radius:999px;overflow:hidden}
+.meter i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:999px;background:var(--p)}
+.meter i.ok{background:var(--ok)}.meter i.warn{background:#d99a1e}.meter i.bad{background:var(--bad)}
+.feed{border-inline-start:3px solid var(--line);padding:6px 12px;margin:0 0 10px}
+.feed.praise{border-color:var(--ok)}.feed.corrective{border-color:#d99a1e}.feed.both{border-color:var(--p)}
+.feed .ft{white-space:pre-line}
+.bsa{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:10px;align-items:stretch}
+.bsa .arrow{align-self:center;font-size:26px;color:var(--mut);font-weight:800}
+.bsa .card{margin:0}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed #e8eef3;font-size:14px}
+.kv:last-child{border-bottom:0}
+.kv b.ok{color:var(--ok)}.kv b.bad{color:var(--bad)}
+.bstep{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #eef2f5}
+.bstep .n{width:30px;height:30px;border-radius:50%;background:#eef3f6;color:var(--mut);display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0}
+.bstep.done .n{background:var(--ok);color:#fff}
+.kudo{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fffdf7}
+@media (max-width:900px){.bsa{grid-template-columns:1fr}.bsa .arrow{transform:rotate(90deg);justify-self:center}.mrow{grid-template-columns:1fr auto}.mrow .meter{grid-column:1/-1;order:3}}

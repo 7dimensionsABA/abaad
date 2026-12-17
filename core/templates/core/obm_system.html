@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}{% block title %}نظام الأداء في المركز{% endblock %}
+{% block content %}
+<h1>نظام الأداء في المركز</h1>
+<p class="help">المركز كنظام سلوكي: <b>المدخلات</b> (الفريق وتأهيله) تمر عبر <b>العمليات</b> (جودة التطبيق والإشراف والتوثيق) لتنتج <b>المخرجات</b> (الخدمة المقدمة)، و<b>التغذية الراجعة</b> تعيد ضبط النظام. ابحث عن الخلل في المرحلة الأبكر قبل لوم المخرجات. مخرجات الأطفال هنا على مستوى المركز فقط، ولا تُستخدم لتقييم الأفراد.</p>
+{% if o.flags %}<div class="card"><h2>ما يحتاج انتباهك</h2>{% for f in o.flags %}<div class="feed {% if f.level == 'bad' %}corrective{% else %}both{% endif %}"><b>{{ f.text }}</b><div class="mut">{{ f.fix }}</div>{% if f.url %}<a href="{% url f.url %}">فتح ←</a>{% endif %}</div>{% endfor %}</div>
+{% else %}<div class="card"><b>✓ لا توجد تنبيهات حالياً.</b></div>{% endif %}
+<div class="bsa">
+<div class="card"><h2>المدخلات</h2>{% for x in o.inputs %}{% include "core/obm_kv.html" %}{% endfor %}</div><div class="arrow">←</div>
+<div class="card"><h2>العمليات</h2>{% for x in o.processes %}{% include "core/obm_kv.html" %}{% empty %}<p class="mut">فعّل سلامة التطبيق والإشراف لقياس العمليات.</p>{% endfor %}</div><div class="arrow">←</div>
+<div class="card"><h2>المخرجات</h2>{% for x in o.outputs %}{% include "core/obm_kv.html" %}{% endfor %}</div>
+</div>
+<div class="card" style="margin-top:12px"><h2>↺ حلقات التغذية الراجعة</h2><div class="grid g3">{% for x in o.loops %}<div class="kpi"><b>{% if x.value is not None %}{{ x.value }}{% else %}—{% endif %}</b><span>{{ x.label }}</span></div>{% endfor %}</div></div>
+<div class="row"><a class="btn" href="{% url 'performance_team' %}">أداء الفريق</a>{% if feat.pdc %}<a class="btn" href="{% url 'pdc_list' %}">تشخيص أسباب الأداء</a>{% endif %}</div>
+{% endblock %}

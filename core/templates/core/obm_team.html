@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% block title %}أداء الفريق{% endblock %}
+{% block content %}
+<div class="row sb"><h1>أداء الفريق</h1><div class="row">
+<form method="get"><select name="month" onchange="this.form.submit()" style="width:auto">{% for m in months %}<option value="{{ m|date:'Y-m' }}" {% if m == month %}selected{% endif %}>{{ m|date:"Y-m" }}</option>{% endfor %}</select></form>
+{% if feat.export and can.export %}<a class="btn sm" href="?month={{ month|date:'Y-m' }}&export=xlsx">⬇ Excel</a>{% endif %}
+<a class="btn sm" href="{% url 'performance_settings' %}">⚙ المؤشرات والمعايير</a></div></div>
+<p class="help">بطاقة أداء لكل موظف تُحسب تلقائياً من بيانات أبعاد (مصفوفة الأداء): لكل مؤشر حد أدنى وهدف ووزن. تقيس سلوك الموظف لا تقدّم الأطفال. هذه الصفحة للإدارة فقط، والموظف يرى بطاقته وحده في «أدائي» دون مقارنة بزملائه.</p>
+<div class="card"><table class="t"><tr><th>الموظف</th>{% for c in cols %}<th title="{{ c.help }}">{{ c.label }}</th>{% endfor %}<th>النتيجة</th><th></th></tr>
+{% for r in rows %}<tr><td><b>{{ r.user.name }}</b><div class="mut">{{ r.user.get_role_display }}</div></td>
+{% for x in r.card.rows %}<td>{% if x.value is not None %}<span class="tag {{ x.tag }}">{{ x.value|floatformat:"-1" }}%</span>{% else %}<span class="mut">—</span>{% endif %}</td>{% endfor %}
+<td>{% if r.card.overall is not None %}<b>{{ r.card.overall }}</b> <span class="tag {{ r.card.level.1 }}">{{ r.card.level.0 }}</span>{% else %}<span class="mut">لا بيانات</span>{% endif %}</td>
+<td><a class="btn sm pri" href="{% url 'performance_staff' r.user.pk %}?month={{ month|date:'Y-m' }}">فتح</a></td></tr>
+{% empty %}<tr><td colspan="{{ cols|length|add:3 }}" class="mut">لا يوجد أعضاء في الفريق.</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>كيف تستخدم البطاقة</h2><ul>
+<li>اجلس مع كل موظف أسبوعياً أو كل أسبوعين، وابدأ بما تحسّن مقارنةً بشهره السابق.</li>
+<li>المؤشر المنخفض لا يعني تقصيراً بالضرورة: شخّص السبب أولاً{% if feat.pdc %} من <a href="{% url 'pdc_list' %}">تشخيص أسباب الأداء</a>{% endif %} (تدريب، وضوح، موارد، عواقب).</li>
+<li>اتفق على هدف أداء واحد أو اثنين فقط في المرة، بقيمة وتاريخ واضحين.</li>
+<li>للحوافز: صدّر الشهر إلى Excel وقرّر وفق سياسة المركز؛ المنصة تعرض البيانات والقرار للإدارة.</li></ul></div>
+{% endblock %}

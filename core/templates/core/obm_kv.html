@@ -1,0 +1,1 @@
+<div class="kv"><span>{{ x.label }}</span><b class="{% if x.pct and x.goal and x.value is not None %}{% if x.value >= x.goal %}ok{% else %}bad{% endif %}{% endif %}">{% if x.value is None %}—{% else %}{{ x.value }}{% if x.pct %}%{% endif %}{% endif %}</b></div>

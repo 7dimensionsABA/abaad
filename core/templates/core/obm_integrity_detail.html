@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}{% block title %}ملاحظة سلامة التطبيق{% endblock %}
+{% block content %}
+<h1>ملاحظة سلامة التطبيق: {{ c.procedure_title }}</h1>
+<div class="grid g4"><div class="kpi"><b>{{ c.pct }}%</b><span>{% if c.pct >= goal %}يحقق المعيار{% else %}أقل من المعيار {{ goal }}%{% endif %}</span></div>
+<div class="kpi"><b style="font-size:18px">{{ c.staff.name }}</b><span>الأخصائي</span></div><div class="kpi"><b style="font-size:18px">{{ c.observer.name|default:"-" }}</b><span>الملاحِظ</span></div>
+<div class="kpi"><b style="font-size:18px">{{ c.date|date:"Y-m-d" }}</b><span>{{ c.child.name|default:"" }}</span></div></div>
+{% if c.praise or c.corrective %}<div class="card"><h2>التغذية الراجعة</h2>{% if c.praise %}<div class="feed praise"><b>ما أُحسن تطبيقه</b><div class="ft">{{ c.praise }}</div></div>{% endif %}
+{% if c.corrective %}<div class="feed corrective"><b>ما يحتاج تعديلاً</b><div class="ft">{{ c.corrective }}</div></div>{% endif %}</div>{% endif %}
+<div class="card"><h2>البنود</h2><table class="t">{% for i in c.items %}<tr><td>{{ i.t }}</td><td>{% if i.v == 1 %}<span class="tag ok">✓ صحيح</span>{% elif i.v == 0 %}<span class="tag bad">✗ خطأ</span>{% else %}<span class="mut">لا ينطبق</span>{% endif %}</td></tr>{% endfor %}</table></div>
+{% if chart.data|length > 1 %}<div class="card"><h2>تطور تطبيق هذا الإجراء</h2><div class="chartbox"><canvas id="c-h"></canvas></div></div>{{ chart|json_script:"h-data" }}{{ goal|json_script:"h-goal" }}{% endif %}
+{% if modules %}<div class="card"><h2>وحدات تدريب على هذا الإجراء</h2>{% for m in modules %}<div class="kv">{{ m.title }}{% if not is_staff and can.training_manage %}<a class="btn sm" href="{% url 'training_list' %}">إسناد</a>{% endif %}</div>{% endfor %}</div>{% endif %}
+{% if is_staff %}{% if c.acknowledged_at %}<p class="mut">✓ اطّلعت عليها {{ c.acknowledged_at|date:"Y-m-d" }}</p>{% else %}<form method="post">{% csrf_token %}<button class="btn pri">اطّلعت على الملاحظة</button></form>{% endif %}
+{% else %}<div class="row"><a class="btn" href="{% url 'integrity_list' %}">رجوع</a>{% if can.performance_manage %}<a class="btn" href="{% url 'performance_staff' c.staff_id %}">ملف أداء {{ c.staff.name }}</a>{% endif %}</div>{% endif %}
+{% endblock %}
+{% block js %}<script>(function(){var e=document.getElementById('h-data');if(!e||!window.Chart)return;var d=JSON.parse(e.textContent),g=JSON.parse(document.getElementById('h-goal').textContent);
+new Chart(document.getElementById('c-h'),{type:'line',data:{labels:d.labels,datasets:[{label:'%',data:d.data,borderColor:'#1f7a6d',backgroundColor:'#1f7a6d',tension:.2}]},
+options:{animation:false,plugins:{legend:{display:false},annotation:{annotations:{g:{type:'line',yMin:g,yMax:g,borderColor:'#d64545',borderDash:[6,4]}}}},scales:{y:{min:0,max:100}}}});})();</script>{% endblock %}

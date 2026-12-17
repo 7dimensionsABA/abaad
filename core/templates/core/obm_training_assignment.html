@@ -1,0 +1,27 @@
+{% extends "core/base.html" %}{% block title %}{{ m.title }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>{{ m.title }}{% if not is_staff %} · {{ a.staff.name }}{% endif %}</h1><span class="tag {% if a.status == 'passed' %}ok{% elif a.status == 'in_progress' %}warn{% endif %}">{{ a.get_status_display }}</span></div>
+<p class="help">المعيار: {{ m.mastery_pct }}% في {{ m.mastery_runs }} محاولة متتالية{% if a.due_date %} · الموعد {{ a.due_date|date:"Y-m-d" }}{% endif %}</p>
+<div class="card">
+<div class="bstep {% if a.instructions_read_at %}done{% endif %}"><span class="n">1</span><div style="flex:1"><b>التعليمات</b>
+{% if m.instructions %}<div class="ft" style="white-space:pre-line;margin:6px 0">{{ m.instructions }}</div>{% endif %}
+{% if m.resource_url %}<a href="{{ m.resource_url }}" target="_blank" rel="noopener">فتح مادة التدريب ↗</a>{% endif %}
+<div>{% if a.instructions_read_at %}<span class="mut">✓ {{ a.instructions_read_at|date:"Y-m-d" }}</span>{% elif is_staff %}<form method="post">{% csrf_token %}<button class="btn sm pri" name="action" value="read">قرأت التعليمات</button></form>{% else %}<span class="mut">لم يقرأها بعد</span>{% endif %}</div></div></div>
+<div class="bstep {% if a.modeled_at %}done{% endif %}"><span class="n">2</span><div style="flex:1"><b>النمذجة</b><div class="mut">يعرض المدرب الإجراء كاملاً أمام المتدرب (مباشرة أو بالفيديو).</div>
+{% if a.modeled_at %}<span class="mut">✓ {{ a.modeled_at|date:"Y-m-d" }}</span>{% elif trainer %}<form method="post">{% csrf_token %}<button class="btn sm pri" name="action" value="modeled">تمت النمذجة</button></form>{% endif %}</div></div>
+<div class="bstep {% if attempts %}done{% endif %}"><span class="n">3</span><div style="flex:1"><b>التمرين</b><div class="mut">لعب أدوار ثم تطبيق مع طفل، ويُقيَّم بالبنود.</div></div></div>
+<div class="bstep {% if a.status == 'passed' %}done{% endif %}"><span class="n">4</span><div style="flex:1"><b>التغذية الراجعة حتى الإتقان</b>{% if a.passed_at %}<div class="mut">🎉 أتقن {{ a.passed_at|date:"Y-m-d" }}</div>{% endif %}</div></div>
+</div>
+{% if attempts %}<div class="card"><h2>المحاولات</h2>{% if attempts|length > 1 %}<div class="chartbox"><canvas id="c-a"></canvas></div>{{ chart|json_script:"a-data" }}{% endif %}
+{% for x in attempts %}<div class="feed {% if x.pct >= m.mastery_pct %}praise{% else %}corrective{% endif %}"><div class="row sb"><b>{{ x.get_kind_display }} · {{ x.pct }}%</b><span class="mut">{{ x.date|date:"Y-m-d" }} · {{ x.assessor.name|default:"" }}</span></div>
+{% if x.feedback %}<div class="ft">{{ x.feedback }}</div>{% endif %}
+<details><summary class="mut">البنود</summary>{% for i in x.items %}<div class="kv">{{ i.t }}<span>{% if i.v == 1 %}✓{% elif i.v == 0 %}✗{% else %}—{% endif %}</span></div>{% endfor %}</details></div>{% endfor %}</div>{% endif %}
+{% if trainer %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="attempt"><h2>+ تسجيل محاولة</h2>
+<div class="grid g2"><p><label>النوع</label><select name="kind">{% for k, l in kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p><p><label>التاريخ</label><input type="date" name="date" value="{{ today|date:'Y-m-d' }}"></p></div>
+{% for t in checklist %}<div class="citem"><div>{{ t }}</div><div class="cscale"><label><input type="radio" name="i{{ forloop.counter0 }}" value="1"> ✓</label><label><input type="radio" name="i{{ forloop.counter0 }}" value="0"> ✗</label><label><input type="radio" name="i{{ forloop.counter0 }}" value="" checked> لا ينطبق</label></div></div>{% endfor %}
+<p style="margin-top:10px"><label>التغذية الراجعة (ابدأ بما أُحسن، ثم بند واحد للتحسين)</label><textarea name="feedback" rows="3"></textarea></p>
+<button class="btn pri">حفظ المحاولة</button></form>{% endif %}
+{% endblock %}
+{% block js %}<script>(function(){var e=document.getElementById('a-data');if(!e||!window.Chart)return;var d=JSON.parse(e.textContent);
+new Chart(document.getElementById('c-a'),{type:'line',data:{labels:d.labels,datasets:[{label:'%',data:d.data,borderColor:'#1f7a6d',backgroundColor:'#1f7a6d',tension:.2}]},
+options:{animation:false,plugins:{legend:{display:false},annotation:{annotations:{g:{type:'line',yMin:d.goal,yMax:d.goal,borderColor:'#d64545',borderDash:[6,4]}}}},scales:{y:{min:0,max:100}}}});})();</script>{% endblock %}

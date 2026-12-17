@@ -18,7 +18,7 @@
       <div class="row sb" style="border-bottom:1px solid #eef2f5;padding:6px 0"><div><a href="{% url 'child' g.child_id %}?tab=skills#g{{ g.pk }}">{{ g.child.name }}</a> — {{ g.title|truncatechars:70 }}</div><span class="tag {% if kind == 'ok' %}ok{% else %}warn{% endif %}">{{ txt }}</span></div>
     {% empty %}<p class="mut">لا توجد تنبيهات الآن.</p>{% endfor %}
   </div>
-  <div class="card"><h3>نشاط الفريق هذا الشهر</h3>
+  <div class="card"><h3>نشاط الفريق هذا الشهر{% if feat.obm_dashboard and can.performance_manage %} <a class="btn sm" href="{% url 'obm_system' %}">نظام الأداء في المركز</a>{% endif %}</h3>
     <table class="t"><tr><th>الأخصائي</th><th>الدور</th><th>الجلسات</th></tr>
     {% for t in k.therapists %}<tr><td>{{ t.name }}</td><td>{{ t.get_role_display }}</td><td>{{ t.n }}</td></tr>{% empty %}<tr><td colspan="3" class="mut">لا يوجد فريق بعد</td></tr>{% endfor %}</table>
     {% if k.pref_due and feat.assessment %}<h3 style="margin-top:16px">يحتاجون تقييم تفضيلات (آخر تقييم قبل أكثر من شهر)</h3>

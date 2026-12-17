@@ -22,6 +22,10 @@ PERMS = OrderedDict([
     ("reports_edit", ("إعداد التقارير الشهرية", "التقارير")),
     ("approve", ("اعتماد الخطط والتقارير", "التقارير")),
     ("competency_assess", ("تقييم كفاءة الأخصائيين", "الإدارة")),
+    ("integrity_observe", ("ملاحظة سلامة التطبيق وتقديم التغذية الراجعة", "إدارة الأداء")),
+    ("supervision_log", ("تسجيل الإشراف ومتابعة نسبته", "إدارة الأداء")),
+    ("training_manage", ("إعداد وحدات التدريب وتقييم المتدربين", "إدارة الأداء")),
+    ("performance_manage", ("بطاقات الأداء وأهدافه وتشخيص أسبابه", "إدارة الأداء")),
     ("export", ("تصدير البيانات إلى Excel", "التقارير")),
     ("notes_add", ("إضافة التوصيات", "التقارير")),
     ("records_delete_any", ("حذف تسجيلات الآخرين", "الإدارة")),
@@ -71,6 +75,15 @@ FEATURES = OrderedDict([
     ("decision_rules", "قواعد القرار المبنية على البيانات"),
     ("attendance", "سجل الحضور والباقات (تجريبية — بتفعيل خاص)"),
     ("network_hire", "الشبكة المهنية: معرفة وسيلة تواصل الأخصائيين للتوظيف والتعاون"),
+    # إدارة السلوك التنظيمي (OBM)
+    ("integrity", "سلامة تطبيق الإجراءات والتغذية الراجعة"),
+    ("supervision", "سجل الإشراف ونسبته من ساعات الخدمة"),
+    ("bst", "التدريب على المهارات السلوكية (BST)"),
+    ("recognition", "الشكر والتقدير بين الفريق"),
+    ("scorecard", "بطاقة الأداء الوظيفي والتغذية الراجعة البيانية"),
+    ("perf_goals", "أهداف الأداء المتفق عليها"),
+    ("pdc", "تشخيص أسباب الأداء (PDC-HS)"),
+    ("obm_dashboard", "نظام الأداء في المركز (تحليل الأنظمة السلوكية)"),
 ])
 
 # انطلاقة (مجانية): جمع البيانات الأساسي فقط
@@ -78,9 +91,10 @@ _FREE = {"live_session", "behavior"}
 # المحترف: كل الأدوات السريرية وفريق صغير
 _PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa", "reports", "family_report",
                 "parent_portal", "export", "team", "approvals", "maintenance", "competency", "session_notes", "decision_rules",
-                "network_hire"}
+                "network_hire", "integrity", "supervision", "bst", "recognition"}
 # المؤسسات: المحترف + الإدارة والفروع
-_CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch"}
+_CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch",
+                  "scorecard", "perf_goals", "pdc", "obm_dashboard"}
 
 # الأسعار بالريال لكل طفل نشط، غير شاملة ضريبة القيمة المضافة
 PLANS = OrderedDict([

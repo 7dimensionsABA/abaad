@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}{% block title %}سلامة التطبيق{% endblock %}
+{% block content %}
+<div class="row sb"><h1>سلامة التطبيق</h1><div class="row"><a class="btn pri" href="{% url 'integrity_new' %}">👁 ملاحظة جديدة</a>
+<a class="btn sm" href="{% url 'integrity_procedures' %}">⚙ الإجراءات وبنودها</a>{% if can.performance_manage %}<a class="btn sm" href="{% url 'performance_settings' %}">المعيار: {{ st.integrity_goal }}%</a>{% endif %}</div></div>
+<p class="help">لاحظ الأخصائي أثناء الجلسة بقائمة بنود الإجراء، وقدّم له تغذية راجعة فورية: ما أُحسن تطبيقه، ثم ما يحتاج تعديلاً. يُنصح بملاحظة كل أخصائي مرة شهرياً على الأقل، وأكثر لمن نتيجته أقل من المعيار. نتائج خطط خفض السلوك تدخل في المتوسط أيضاً.</p>
+<div class="card"><table class="t"><tr><th>الأخصائي</th><th>آخر ملاحظة</th><th>متوسط 90 يوماً</th><th>عدد الملاحظات</th><th></th></tr>
+{% for r in rows %}<tr><td><b>{{ r.user.name }}</b><div class="mut">{{ r.user.get_role_display }}</div></td>
+<td>{% if r.last %}<a href="{% url 'integrity_detail' r.last.pk %}">{{ r.last.date|date:"Y-m-d" }}</a> <span class="mut">{{ r.last.procedure_title }}</span>{% else %}<span class="mut">لم يُلاحَظ</span>{% endif %}
+{% if r.due %} <span class="tag warn">مستحقة</span>{% endif %}</td>
+<td>{% if r.avg is not None %}<span class="tag {{ r.tag }}">{{ r.avg }}%</span>{% else %}-{% endif %}</td><td>{{ r.n }}</td>
+<td><a class="btn sm pri" href="{% url 'integrity_new' %}?staff={{ r.user.pk }}">ملاحظة</a></td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا يوجد أخصائيون في الفريق.</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>آخر الملاحظات</h2><table class="t"><tr><th>التاريخ</th><th>الأخصائي</th><th>الإجراء</th><th>الطفل</th><th>النسبة</th><th>اطّلع</th></tr>
+{% for x in recent %}<tr><td><a href="{% url 'integrity_detail' x.pk %}">{{ x.date|date:"Y-m-d" }}</a></td><td>{{ x.staff.name }}</td><td>{{ x.procedure_title }}</td><td>{{ x.child.name|default:"-" }}</td>
+<td><span class="tag {% if x.pct >= st.integrity_goal %}ok{% else %}bad{% endif %}">{{ x.pct }}%</span></td><td>{% if x.acknowledged_at %}✓{% else %}<span class="tag warn">لا</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="mut">لا توجد ملاحظات بعد.</td></tr>{% endfor %}</table></div>
+{% endblock %}
