@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}الفعاليات · الشبكة المهنية{% endblock %}
+{% block head %}<meta name="description" content="محاضرات وورش ولقاءات مهنية في مجالات التأهيل والتربية الخاصة وتحليل السلوك.">{% endblock %}
+{% block content %}{% include "core/_events_public_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_events_public_body.html" %}</div>{% endblock %}

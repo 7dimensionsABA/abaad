@@ -1,0 +1,11 @@
+<div class="pubnet">{% include "core/_pubnav.html" with pubtab="jobs" %}
+<div class="card"><h1 style="margin:0">{{ job.title }}</h1><div class="mut"><a href="{% url 'org_page' job.org.slug %}">{{ job.org.name }}</a> · {{ job.get_discipline_display }} · {{ job.get_employment_display }}{% if job.city %} · {{ job.city }}{% endif %}{% if job.expires_on %} · آخر موعد {{ job.expires_on|date:"Y-m-d" }}{% endif %}</div>
+{% if job.aba_required %}<div style="margin-top:6px">الاعتماد المطلوب: <span class="pbadge aba">{{ job.aba_required }}</span> <span class="mut" style="font-size:12.5px">{{ job.get_aba_required_display }}</span></div>{% endif %}</div>
+<div class="grid g2 netgrid"><div><div class="card"><h2 style="margin-top:0">الوصف والمهام</h2><p style="white-space:pre-line;margin:0">{{ job.description }}</p></div>
+{% if job.requirements %}<div class="card"><h2 style="margin-top:0">المتطلبات</h2><p style="white-space:pre-line;margin:0">{{ job.requirements }}</p></div>{% endif %}</div>
+<div><div class="card"><h2 style="margin-top:0">التقديم</h2>
+{% if not job.accepting %}<p class="mut">انتهى التقديم على هذه الوظيفة.</p>
+{% elif admin %}<p class="mut">أنت تدير هذه الجهة. تجد المتقدمين في <a href="{% url 'org_manage' job.org.slug %}#jobs">إدارة الصفحة</a>.</p>
+{% elif applied %}<p><span class="pbadge ok">✓ قدّمت على هذه الوظيفة</span></p><p class="mut" style="font-size:13px">ترى الجهة ملفك المهني. <a href="{% url 'network_edit' %}">أكمل ملفك</a> ليزيد حظك.</p>
+{% elif member %}<form method="post">{% csrf_token %}<p><label for="note">رسالة للجهة (اختياري)</label><textarea id="note" name="note" rows="4" maxlength="1500" placeholder="لماذا تناسبك هذه الوظيفة؟"></textarea></p><button class="btn pri">قدّم بملفي المهني</button></form>
+{% else %}<p>التقديم بملفك المهني الموثّق، مجاناً.</p><a class="btn pri" href="/login/?next={{ request.path|urlencode }}">دخول للتقديم</a> <a class="btn" href="{% url 'signup' %}">أنشئ حساباً</a>{% endif %}</div></div></div></div>

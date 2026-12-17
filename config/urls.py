@@ -22,6 +22,7 @@ from core import views_schedule as vsch
 from core import views_challenge as vch
 from core import views_achievement as vach
 from core import views_network as vnet
+from core import views_orgs as vorg
 from core import views_referrals as vref
 from core import views_signup as vsign
 from core import views_bip as vbip
@@ -198,6 +199,18 @@ urlpatterns = [
     path("schedule/occupancy/", vsch.occupancy, name="schedule_occupancy"),
     path("children/<int:pk>/prep/", vsch.prep, name="session_prep"),
     path("pro/", vnet.public_home, name="network_public"),
+    path("pro/orgs/", vorg.orgs_public, name="orgs_public"),
+    path("pro/o/<slug:slug>/", vorg.org_page, name="org_page"),
+    path("pro/o/<slug:slug>/join/", vorg.org_join, name="org_join"),
+    path("pro/jobs/", vorg.jobs_public, name="jobs_public"),
+    path("pro/jobs/<int:pk>/", vorg.job_page, name="job_page"),
+    path("pro/events/", vorg.events_public, name="events_public"),
+    path("pro/events/<int:pk>/", vorg.event_page, name="event_page"),
+    path("network/orgs/", vorg.my_orgs, name="my_orgs"),
+    path("network/orgs/<slug:slug>/", vorg.org_manage, name="org_manage"),
+    path("network/orgs/<slug:slug>/doc/<int:did>/", vorg.org_doc, name="org_doc"),
+    path("platform/network/orgs/", vorg.orgs_review, name="platform_orgs_review"),
+    path("platform/network/doc/<int:did>/", vorg.platform_org_doc, name="platform_org_doc"),
     path("network/", vnet.home, name="network_home"),
     path("network/me/", vnet.edit, name="network_edit"),
     path("p/<slug:slug>/", vnet.profile, name="network_profile"),

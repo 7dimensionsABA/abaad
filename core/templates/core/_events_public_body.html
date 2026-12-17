@@ -1,0 +1,6 @@
+<div class="pubnet">{% include "core/_pubnav.html" with pubtab="events" %}
+<section class="pubhero"><h1>الفعاليات المهنية</h1><p>محاضرات وورش ولقاءات من الجهات والأخصائيين في الشبكة.</p></section>
+<section class="card"><form method="get" class="row pubfilter"><select name="kind" aria-label="النوع"><option value="">كل الأنواع</option>{% for k, l in kinds %}<option value="{{ k }}" {% if f.kind == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<label class="chk"><input type="checkbox" name="online" value="1" {% if f.online %}checked{% endif %}> عن بُعد فقط</label><button class="btn sm">تصفية</button></form>
+<div style="margin-top:10px">{% for e in events %}<a class="jobrow" href="{% url 'event_page' e.pk %}"><div class="evdate"><b>{{ e.starts_at|date:"d" }}</b><span>{{ e.starts_at|date:"M" }}</span></div><div style="flex:1"><b>{{ e.title }}</b><div class="mut" style="font-size:13px">{{ e.get_kind_display }} · {% if e.org %}{{ e.org.name }}{% else %}{{ e.organizer.name }}{% endif %} · {{ e.starts_at|date:"l H:i" }} · {% if e.online %}عن بُعد{% else %}{{ e.city }}{% endif %}{% if e.is_free %} · مجانية{% endif %}</div></div></a>
+{% empty %}<div class="pubempty"><b>لا توجد فعاليات قادمة</b><p class="mut" style="margin:6px 0 0">الجهات المميزة والأخصائيون أصحاب الملف المميز ينشرون فعالياتهم هنا.</p></div>{% endfor %}</div></section></div>

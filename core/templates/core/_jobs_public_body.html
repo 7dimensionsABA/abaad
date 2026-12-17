@@ -1,0 +1,12 @@
+<div class="pubnet">{% include "core/_pubnav.html" with pubtab="jobs" %}
+<section class="pubhero"><h1>وظائف التأهيل</h1><p>وظائف من جهات معتمدة في الشبكة. التقديم مجاني بملفك المهني.</p>
+<form method="get" class="pubsearch" role="search"><input name="q" value="{{ f.q|default:'' }}" placeholder="محلل سلوك، أخصائي تخاطب…" aria-label="ابحث في الوظائف"><button class="btn pri">بحث</button></form></section>
+<section class="card"><form method="get" class="row pubfilter">{% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
+<select name="discipline" aria-label="التخصص"><option value="">كل التخصصات</option>{% for k, l in disciplines %}<option value="{{ k }}" {% if f.discipline == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="employment" aria-label="نوع الوظيفة"><option value="">كل الأنواع</option>{% for k, l in types %}<option value="{{ k }}" {% if f.employment == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="country" aria-label="الدولة"><option value="">كل الدول</option>{% for k, l in countries %}<option value="{{ k }}" {% if f.country == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="city" aria-label="المدينة"><option value="">كل المدن</option>{% for c in cities %}<option {% if f.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+<select name="aba" aria-label="الاعتماد المطلوب"><option value="">أي اعتماد</option>{% for k, l in aba_codes %}<option value="{{ k }}" {% if f.aba == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select>
+<button class="btn sm">تصفية</button>{% if filtered %}<a class="btn sm" href="{% url 'jobs_public' %}">مسح</a>{% endif %}</form>
+<div style="margin-top:10px">{% for j in jobs %}<a class="jobrow" href="{% url 'job_page' j.pk %}"><div><b>{{ j.title }}</b><div class="mut" style="font-size:13px">{{ j.org.name }} · {{ j.get_discipline_display }} · {{ j.get_employment_display }}{% if j.city %} · {{ j.city }}{% endif %}</div></div><div>{% if j.aba_required %}<span class="pbadge aba">{{ j.aba_required }}</span>{% endif %}<span class="mut" style="font-size:12px">{{ j.created_at|date:"Y-m-d" }}</span></div></a>
+{% empty %}<div class="pubempty"><b>لا توجد وظائف {% if filtered %}مطابقة{% else %}منشورة بعد{% endif %}</b><p class="mut" style="margin:6px 0 0">الجهات المعتمدة تنشر وظائفها من صفحة إدارة الجهة.</p></div>{% endfor %}</div></section></div>

@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}{% block title %}مراجعة الجهات{% endblock %}
+{% block content %}
+<h1>مراجعة الجهات</h1>
+<div class="card"><h2 style="margin-top:0">بانتظار الموافقة ({{ pending|length }})</h2>
+{% for o in pending %}<div class="jobadm"><div class="row sb"><div><b>{{ o.name }}</b> <span class="mut">· {{ o.get_kind_display }} · {{ o.get_sector_display }} · {{ o.city }} · المالك: {{ o.owner.name }} ({{ o.owner.email }})</span>
+<div class="mut" style="font-size:13px">{% if o.phone %}☎ {{ o.phone }} {% endif %}{% if o.website %}· {{ o.website }} {% endif %}{% if o.address %}· {{ o.address }}{% endif %}</div>
+<div style="font-size:13px">الوثائق: {% for d in o.documents.all %}<a href="{% url 'platform_org_doc' d.pk %}" target="_blank" rel="noopener">{{ d.title }}</a>{% if not forloop.last %} · {% endif %}{% empty %}<span class="mut">لا توجد</span>{% endfor %} · <a href="{% url 'org_page' o.slug %}">الصفحة</a></div></div>
+<form method="post" class="row">{% csrf_token %}<input type="hidden" name="oid" value="{{ o.pk }}"><input name="note" placeholder="ملاحظة (عند الرفض)" style="max-width:200px"><button class="btn sm pri" name="action" value="approve">اعتماد</button><button class="btn sm" name="action" value="reject">رفض</button></form></div></div>
+{% empty %}<p class="mut">لا توجد جهات بانتظار المراجعة.</p>{% endfor %}</div>
+<div class="card"><h2 style="margin-top:0">الجهات</h2>{% for o in others %}<div class="credrow"><div><a href="{% url 'org_page' o.slug %}">{{ o.name }}</a> <span class="mut">· {{ o.get_status_display }}{% if o.prem %} · ★ مميزة{% if o.premium_until %} حتى {{ o.premium_until|date:"Y-m-d" }}{% endif %}{% endif %}</span></div>
+<form method="post" class="row">{% csrf_token %}<input type="hidden" name="oid" value="{{ o.pk }}"><select name="months"><option value="12">سنة</option><option value="6">6 أشهر</option><option value="1">شهر</option><option value="0">بلا نهاية</option></select><button class="btn sm" name="action" value="premium_grant">منح المميزة</button>{% if o.is_featured %}<button class="btn sm" name="action" value="premium_revoke">إلغاء</button>{% endif %}</form></div>{% empty %}<p class="mut">—</p>{% endfor %}</div>
+{% endblock %}

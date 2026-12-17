@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}الجهات · الشبكة المهنية{% endblock %}
+{% block head %}<meta name="description" content="مراكز التأهيل والمدارس والجمعيات والجهات العاملة مع الأشخاص ذوي الإعاقة في الشبكة المهنية بأبعاد.">{% if f.q %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block content %}{% include "core/_orgs_public_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_orgs_public_body.html" %}</div>{% endblock %}

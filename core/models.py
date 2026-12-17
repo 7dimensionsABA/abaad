@@ -1687,3 +1687,139 @@ class ChallengeDay(models.Model):
     class Meta:
         ordering = ["date"]
         unique_together = [("challenge", "date")]
+
+
+class Organization(models.Model):
+    """صفحة جهة في الشبكة المهنية: يُنشئها أي عضو، وتظهر للعموم بعد موافقة فريق أبعاد."""
+    KINDS = [("center", "مركز تأهيل"), ("school", "مدرسة"), ("charity", "جمعية خيرية"), ("science", "جمعية علمية"),
+             ("training", "مركز تدريب مهني"), ("hospital", "مستشفى أو عيادة"), ("platform", "منصة"), ("other", "أخرى")]
+    SECTORS = [("private", "خاص"), ("government", "حكومي"), ("nonprofit", "غير ربحي")]
+    SIZES = [("1-10", "1–10"), ("11-50", "11–50"), ("51-200", "51–200"), ("200+", "أكثر من 200")]
+    STATUSES = [("pending", "قيد المراجعة"), ("approved", "معتمدة"), ("rejected", "مرفوضة")]
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="owned_orgs")
+    name = models.CharField("اسم الجهة", max_length=200)
+    slug = models.SlugField(max_length=40, unique=True)
+    kind = models.CharField("نوع الجهة", max_length=10, choices=KINDS, default="center")
+    sector = models.CharField("القطاع", max_length=10, choices=SECTORS, default="private")
+    populations = models.JSONField("الفئات المستهدفة", default=list, blank=True)
+    country = models.CharField("الدولة", max_length=2, default="SA")
+    city = models.CharField("المدينة", max_length=100, blank=True)
+    address = models.CharField("العنوان", max_length=300, blank=True)
+    phone = models.CharField("رقم التواصل", max_length=40, blank=True)
+    email = models.EmailField("البريد الإلكتروني", blank=True)
+    website = models.URLField("الموقع الإلكتروني", blank=True)
+    founded = models.PositiveSmallIntegerField("سنة التأسيس", null=True, blank=True)
+    size = models.CharField("حجم الجهة (عدد الموظفين)", max_length=8, choices=SIZES, blank=True)
+    about = models.TextField("نبذة عن الجهة", max_length=2000, blank=True)
+    status = models.CharField("الحالة", max_length=9, choices=STATUSES, default="pending")
+    review_note = models.CharField("ملاحظة المراجعة", max_length=300, blank=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    is_featured = models.BooleanField("صفحة مميزة", default=False)
+    premium_until = models.DateField("المميزة حتى", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-is_featured", "name"]
+        verbose_name = "جهة"
+        verbose_name_plural = "الجهات"
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_premium(self):
+        from django.utils import timezone
+        return self.is_featured and (self.premium_until is None or self.premium_until >= timezone.localdate())
+
+
+class OrgDocument(models.Model):
+    """وثيقة تثبت رسمية الجهة (سجل تجاري، ترخيص…). تُحفظ في قاعدة البيانات ولا يراها إلا مالك الصفحة وفريق أبعاد."""
+    org = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="documents")
+    title = models.CharField("اسم الوثيقة", max_length=150)
+    filename = models.CharField(max_length=200)
+    mime = models.CharField(max_length=60)
+    size = models.PositiveIntegerField(default=0)
+    data = models.BinaryField()
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+
+class OrgMember(models.Model):
+    STATUSES = [("requested", "طلب انضمام"), ("approved", "عضو في الفريق")]
+    org = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="members")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="org_memberships")
+    title = models.CharField("المسمى في الجهة", max_length=120, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="requested")
+    is_admin = models.BooleanField("يدير الصفحة", default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("org", "user")]
+
+
+class Job(models.Model):
+    TYPES = [("full", "دوام كامل"), ("part", "دوام جزئي"), ("contract", "عقد مؤقت"), ("remote", "عن بُعد"), ("training", "تدريب ميداني")]
+    org = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="jobs")
+    title = models.CharField("المسمى الوظيفي", max_length=150)
+    discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, default="aba")
+    employment = models.CharField("نوع الوظيفة", max_length=10, choices=TYPES, default="full")
+    country = models.CharField("الدولة", max_length=2, default="SA")
+    city = models.CharField("المدينة", max_length=100, blank=True)
+    aba_required = models.CharField("اعتماد تحليل السلوك المطلوب", max_length=8, choices=ABA_CREDENTIALS, blank=True)
+    description = models.TextField("الوصف والمهام", max_length=4000)
+    requirements = models.TextField("المتطلبات", max_length=3000, blank=True)
+    is_open = models.BooleanField("مفتوحة للتقديم", default=True)
+    expires_on = models.DateField("آخر موعد للتقديم", null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "وظيفة"
+        verbose_name_plural = "الوظائف"
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def accepting(self):
+        from django.utils import timezone
+        return self.is_open and (self.expires_on is None or self.expires_on >= timezone.localdate())
+
+
+class JobApplication(models.Model):
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="applications")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="job_applications")
+    note = models.TextField("رسالة للجهة", max_length=1500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("job", "user")]
+        ordering = ["-created_at"]
+
+
+class Event(models.Model):
+    KINDS = [("lecture", "محاضرة"), ("workshop", "ورشة عمل"), ("webinar", "لقاء عن بُعد"), ("course", "دورة"),
+             ("conference", "مؤتمر أو ملتقى"), ("activity", "فعالية مجتمعية")]
+    org = models.ForeignKey(Organization, null=True, blank=True, on_delete=models.CASCADE, related_name="events")
+    organizer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="organized_events")
+    title = models.CharField("عنوان الفعالية", max_length=200)
+    kind = models.CharField("النوع", max_length=10, choices=KINDS, default="lecture")
+    starts_at = models.DateTimeField("الموعد")
+    online = models.BooleanField("عن بُعد", default=False)
+    country = models.CharField("الدولة", max_length=2, default="SA")
+    city = models.CharField("المدينة", max_length=100, blank=True)
+    location = models.CharField("المكان", max_length=300, blank=True)
+    link = models.URLField("رابط التسجيل أو البث", blank=True)
+    description = models.TextField("التفاصيل", max_length=3000, blank=True)
+    is_free = models.BooleanField("مجانية", default=True)
+    cancelled = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["starts_at"]
+        verbose_name = "فعالية"
+        verbose_name_plural = "الفعاليات"
+
+    def __str__(self):
+        return self.title

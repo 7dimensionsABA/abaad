@@ -148,3 +148,24 @@ class ProProfileAdmin(admin.ModelAdmin):
     list_filter = ["discipline", "visibility", "is_featured", "open_to_work", "offers_supervision"]
     search_fields = ["user__username", "user__display_name", "headline", "city"]
     inlines = [CredentialInline]
+
+
+@admin.register(m.Organization)
+class OrganizationAdmin(admin.ModelAdmin):
+    list_display = ["name", "kind", "sector", "city", "status", "is_featured", "premium_until", "owner", "created_at"]
+    list_filter = ["status", "kind", "sector", "is_featured"]
+    search_fields = ["name", "city", "owner__username", "owner__email"]
+
+
+@admin.register(m.Job)
+class JobAdmin(admin.ModelAdmin):
+    list_display = ["title", "org", "discipline", "employment", "city", "is_open", "created_at"]
+    list_filter = ["is_open", "discipline", "employment"]
+    search_fields = ["title", "org__name"]
+
+
+@admin.register(m.Event)
+class EventAdmin(admin.ModelAdmin):
+    list_display = ["title", "kind", "starts_at", "org", "organizer", "cancelled"]
+    list_filter = ["kind", "cancelled", "online"]
+    search_fields = ["title"]
