@@ -13,6 +13,20 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · ماذا تعلّم طفلكم اليوم؟
+roles: parent
+feature: parent_portal
+article: parent-portal
+
+بعد كل جلسة تصلكم رسالة قصيرة بما عمل عليه طفلكم ونسبة ما أداه بنفسه، وما أتقنه، ونشاط للبيت. وتجدونها في صفحة طفلكم تحت **✨ آخر جلسة**.
+
+## 2026-12-17 · ملخص تلقائي للأسرة بعد كل جلسة
+roles: therapist, supervisor, center_admin
+feature: parent_portal
+article: schedule
+
+عند حفظ الجلسة الحية تصل الأسرة رسالة بما عمل عليه الطفل ونسبه، والإتقان، ونشاط منزلي من التدريب المنزلي النشط. يمكن تعديل نصها أو إيقافها من الجدول ← **الإشعارات** ← **ملخص ما بعد الجلسة**.
+
 ## 2026-12-17 · الدليل العلمي لأدوات أبعاد
 roles: therapist, supervisor, center_admin
 article: evidence
