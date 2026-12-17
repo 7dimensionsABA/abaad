@@ -1,0 +1,9 @@
+<details class="card composer" {% if form.errors %}open{% endif %}><summary><span class="pavatar sm" aria-hidden="true">{{ user.name|slice:":1" }}</span><span class="composer-fake">{{ composer_hint|default:"شارك خبرة، أو حالة تعليمية، أو سؤالاً مهنياً…" }}</span></summary>
+<form method="post" {% if composer_action %}action="{{ composer_action }}"{% endif %} style="margin-top:10px">{% csrf_token %}{% if in_group %}<input type="hidden" name="action" value="post">{% endif %}
+{% if form.non_field_errors %}<div class="errsum">{{ form.non_field_errors }}</div>{% endif %}
+<div class="row" style="gap:8px">{{ form.kind }}{{ form.visibility }}{% if orgs %}<select name="as_org" aria-label="النشر باسم"><option value="">باسمي</option>{% for o in orgs %}<option value="{{ o.pk }}">باسم {{ o.name }}</option>{% endfor %}</select>{% endif %}</div>
+<p>{{ form.title }}</p><p>{{ form.body }}{{ form.body.errors }}</p><p>{{ form.link }}{{ form.link.errors }}</p>
+<p class="deid" {% if form.kind.value != "case" %}hidden{% endif %}><label>{{ form.deid }} {{ form.deid.label }}</label>{{ form.deid.errors }}</p>
+<p class="mut" style="font-size:12px">لا تنشر أسماء الأطفال أو صورهم أو أي بيانات تعرّف بهم أو بأسرهم. المحتوى المخالف يُخفى بعد البلاغ.</p>
+<button class="btn pri">نشر</button></form></details>
+<script>document.querySelectorAll('.composer select[name$="kind"]').forEach(function(s){var d=s.form.querySelector('.deid');s.addEventListener('change',function(){d.hidden=s.value!=='case'})})</script>

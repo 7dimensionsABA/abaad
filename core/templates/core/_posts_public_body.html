@@ -1,0 +1,12 @@
+<div class="pubnet">{% include "core/_pubnav.html" with pubtab="posts" %}
+<section class="pubhero"><h1>المنشورات</h1><p>خبرات وحالات تعليمية وأسئلة ومصادر يشاركها الأخصائيون والجهات في الشبكة المهنية.</p>
+<form method="get" class="pubsearch" role="search">{% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}<input name="q" value="{{ f.q|default:'' }}" placeholder="ابحث في المنشورات" aria-label="ابحث في المنشورات"><button class="btn pri">بحث</button></form></section>
+<div class="grid g2 netgrid feedgrid"><div>
+{% if can_post %}{% include "core/_composer.html" %}{% endif %}
+<div class="row pubfilter" style="margin-bottom:10px">{% if is_member %}<a class="pchip {% if not tab %}on{% endif %}" href="?{% if f.kind %}kind={{ f.kind }}{% endif %}">الكل</a><a class="pchip {% if tab == 'following' %}on{% endif %}" href="?tab=following{% if f.kind %}&kind={{ f.kind }}{% endif %}">من أتابعهم ومجموعاتي</a><span class="mut">|</span>{% endif %}
+{% for k, l in kinds %}<a class="pchip {% if f.kind == k %}on{% endif %}" href="?kind={{ k }}{% if tab %}&tab={{ tab }}{% endif %}">{{ l }}</a>{% endfor %}{% if f.kind or f.q %}<a class="pchip" href="?{% if tab %}tab={{ tab }}{% endif %}">مسح</a>{% endif %}</div>
+{% for p in posts %}{% include "core/_post_card.html" %}{% empty %}<div class="pubempty card"><b>{% if tab == "following" %}لا منشورات ممن تتابعهم بعد{% elif f.kind or f.q %}لا توجد منشورات مطابقة{% else %}كن أول من ينشر{% endif %}</b><p class="mut" style="margin:6px 0 0">{% if tab == "following" %}تابع أخصائيين وجهات، وانضم لمجموعات، لتظهر منشوراتهم هنا.{% else %}شارك خبرة أو سؤالاً مهنياً مع زملائك.{% endif %}</p>{% if not user.is_authenticated %}<p><a class="btn pri" href="{% url 'signup' %}">انضم مجاناً</a></p>{% endif %}</div>{% endfor %}
+</div><div>
+{% if is_member %}<div class="card"><h2 style="margin-top:0">مجموعاتي</h2>{% for g in groups %}<div class="credrow"><a href="{% url 'group_page' g.slug %}">{{ g.name }}</a></div>{% empty %}<p class="mut">لم تنضم لمجموعة بعد.</p>{% endfor %}<a class="btn sm" href="{% url 'groups_public' %}">تصفّح المجموعات</a></div>{% endif %}
+<div class="card"><h2 style="margin-top:0">آداب النشر</h2><ul class="mut" style="font-size:13px;padding-inline-start:18px;margin:0"><li>لا أسماء ولا صور ولا تفاصيل تعرّف بطفل أو أسرة.</li><li>الحالة التعليمية للتعلم المهني، لا للتشخيص أو الفتوى العلاجية لحالة بعينها.</li><li>احترم الزملاء، واذكر المصدر عند النقل.</li><li>زر «إبلاغ» يرسل المحتوى المخالف لفريق أبعاد.</li></ul></div>
+</div></div></div>

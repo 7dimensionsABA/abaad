@@ -1823,3 +1823,113 @@ class Event(models.Model):
 
     def __str__(self):
         return self.title
+
+
+# ----------------------------------------------------------------- الشبكة المهنية: التفاعل
+class ProGroup(models.Model):
+    """مجموعة مهنية حسب التخصص أو المدينة؛ المفتوحة يراها الجميع، والخاصة لأعضائها."""
+    PRIVACY = [("open", "مفتوحة: يراها الجميع ويُنضم إليها مباشرة"), ("closed", "خاصة: الانضمام بموافقة، والمنشورات للأعضاء")]
+    owner = models.ForeignKey("User", on_delete=models.CASCADE, related_name="owned_groups")
+    name = models.CharField("اسم المجموعة", max_length=120)
+    slug = models.SlugField(unique=True)
+    about = models.TextField("وصف المجموعة", blank=True, max_length=1500)
+    discipline = models.CharField("التخصص", max_length=20, choices=DISCIPLINES, blank=True)
+    country = models.CharField("الدولة", max_length=2, blank=True)
+    city = models.CharField("المدينة", max_length=100, blank=True)
+    privacy = models.CharField("الخصوصية", max_length=10, choices=PRIVACY, default="open")
+    hidden = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class GroupMember(models.Model):
+    STATUS = [("requested", "طلب انضمام"), ("approved", "عضو")]
+    group = models.ForeignKey(ProGroup, on_delete=models.CASCADE, related_name="members")
+    user = models.ForeignKey("User", on_delete=models.CASCADE, related_name="group_memberships")
+    status = models.CharField(max_length=10, choices=STATUS, default="approved")
+    is_admin = models.BooleanField(default=False)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("group", "user")]
+
+
+class Post(models.Model):
+    KINDS = [("article", "مقالة"), ("case", "حالة تعليمية"), ("question", "سؤال"), ("resource", "مصدر أو أداة"), ("news", "خبر")]
+    VIS = [("public", "الجميع"), ("members", "أعضاء أبعاد فقط")]
+    author = models.ForeignKey("User", on_delete=models.CASCADE, related_name="posts")
+    org = models.ForeignKey("Organization", on_delete=models.CASCADE, null=True, blank=True, related_name="posts")
+    group = models.ForeignKey(ProGroup, on_delete=models.CASCADE, null=True, blank=True, related_name="posts")
+    kind = models.CharField("النوع", max_length=10, choices=KINDS, default="article")
+    title = models.CharField("العنوان", max_length=160, blank=True)
+    body = models.TextField("النص", max_length=6000)
+    link = models.URLField("رابط (اختياري)", blank=True)
+    visibility = models.CharField("من يرى المنشور", max_length=10, choices=VIS, default="public")
+    hidden = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class PostLike(models.Model):
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="likes")
+    user = models.ForeignKey("User", on_delete=models.CASCADE, related_name="post_likes")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("post", "user")]
+
+
+class PostComment(models.Model):
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="comments")
+    user = models.ForeignKey("User", on_delete=models.CASCADE, related_name="post_comments")
+    body = models.TextField(max_length=1500)
+    hidden = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+
+class ContentReport(models.Model):
+    """بلاغ عن منشور أو تعليق يراجعه فريق أبعاد."""
+    reporter = models.ForeignKey("User", on_delete=models.CASCADE, related_name="content_reports")
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, null=True, blank=True, related_name="reports")
+    comment = models.ForeignKey(PostComment, on_delete=models.CASCADE, null=True, blank=True, related_name="reports")
+    reason = models.CharField(max_length=300, blank=True)
+    resolved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class Follow(models.Model):
+    follower = models.ForeignKey("User", on_delete=models.CASCADE, related_name="following")
+    profile = models.ForeignKey("ProProfile", on_delete=models.CASCADE, null=True, blank=True, related_name="followers")
+    org = models.ForeignKey("Organization", on_delete=models.CASCADE, null=True, blank=True, related_name="followers")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["follower", "profile"], name="uniq_follow_profile"),
+            models.UniqueConstraint(fields=["follower", "org"], name="uniq_follow_org"),
+        ]
+
+
+class Endorsement(models.Model):
+    """تزكية مهارة في ملف مهني من عضو آخر."""
+    profile = models.ForeignKey("ProProfile", on_delete=models.CASCADE, related_name="endorsements")
+    by = models.ForeignKey("User", on_delete=models.CASCADE, related_name="endorsements_given")
+    skill = models.CharField(max_length=20)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("profile", "by", "skill")]

@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}{% block title %}بلاغات المحتوى{% endblock %}
+{% block content %}<h1>بلاغات المحتوى</h1>
+<div class="card"><h2 style="margin-top:0">بلاغات مفتوحة ({{ open|length }})</h2>
+{% for r in open %}<div class="jobadm"><div class="row sb"><div>{% if r.comment %}<b>تعليق</b> من {{ r.comment.user.name }} على <a href="{% url 'post_page' r.comment.post_id %}#comments">منشور</a><div style="white-space:pre-line;font-size:14px">{{ r.comment.body|truncatechars:300 }}</div>{% else %}<b>منشور</b> من {{ r.post.author.name }} · <a href="{% url 'post_page' r.post_id %}">فتح</a><div style="white-space:pre-line;font-size:14px">{{ r.post.title }} {{ r.post.body|truncatechars:300 }}</div>{% endif %}
+<div class="mut" style="font-size:12px">أبلغ {{ r.reporter.name }} · {{ r.created_at|date:"Y-m-d H:i" }}{% if r.reason %} · السبب: {{ r.reason }}{% endif %}</div></div>
+<form method="post" class="row">{% csrf_token %}<input type="hidden" name="rid" value="{{ r.pk }}"><button class="btn sm pri" name="action" value="hide">إخفاء المحتوى</button><button class="btn sm" name="action" value="dismiss">لا مخالفة</button></form></div></div>
+{% empty %}<p class="mut">لا توجد بلاغات مفتوحة.</p>{% endfor %}</div>
+<div class="card"><h2 style="margin-top:0">منشورات مخفية</h2>{% for p in hidden_posts %}<div class="credrow"><a href="{% url 'post_page' p.pk %}">{{ p.title|default:p.body|truncatechars:70 }}</a><span class="mut">{{ p.author.name }}</span></div>{% empty %}<p class="mut">—</p>{% endfor %}</div>
+{% endblock %}

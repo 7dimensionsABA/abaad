@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}{{ g.name }} · المجموعات{% endblock %}
+{% block head %}<meta name="description" content="{{ g.about|default:g.name|truncatechars:160 }}">{% if g.privacy == "closed" %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block content %}{% include "core/_group_page_body.html" %}{% include "core/_geo_js.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_group_page_body.html" %}</div>{% endblock %}

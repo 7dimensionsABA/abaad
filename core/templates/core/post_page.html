@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}{{ post.title|default:post.body|truncatechars:60 }} · الشبكة المهنية{% endblock %}
+{% block head %}<meta name="description" content="{{ post.body|truncatechars:160 }}">{% if post.visibility != "public" or post.group %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block content %}{% include "core/_post_page_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_post_page_body.html" %}</div>{% endblock %}

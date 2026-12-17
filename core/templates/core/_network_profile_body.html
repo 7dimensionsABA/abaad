@@ -5,7 +5,7 @@
       <div style="font-size:16px">{{ p.headline|default:p.get_discipline_display }}</div>
       <div class="mut">{{ p.get_discipline_display }}{% if p.city %} · {{ p.city }}{% endif %}{% if p.years %} · {{ p.years }} سنوات خبرة{% endif %}{% if p.languages %} · {{ p.languages }}{% endif %}</div>
       <div style="margin-top:6px">{% include "core/_pro_badges.html" %}</div></div>
-    {% if own %}<div class="row"><a class="btn sm pri" href="{% url 'network_edit' %}">تعديل</a></div>{% endif %}
+    <div class="row" style="align-items:center"><span class="mut" style="font-size:13px">{{ followers }} متابِع</span>{% if own %}<a class="btn sm pri" href="{% url 'network_edit' %}">تعديل</a>{% elif can_follow %}<form method="post" action="{% url 'network_follow' %}">{% csrf_token %}<input type="hidden" name="kind" value="profile"><input type="hidden" name="slug" value="{{ p.slug }}">{% if following %}<button class="btn sm on" name="action" value="unfollow">✓ تتابعه</button>{% else %}<button class="btn sm pri" name="action" value="follow">+ متابعة</button>{% endif %}</form>{% endif %}</div>
   </div>
   {% if own and p.visibility == "hidden" %}<div class="hint">ملفك مخفي حالياً ولا يراه غيرك. غيّر «من يرى ملفي» لإظهاره.</div>{% endif %}
   <div class="grid g2 netgrid">
@@ -18,6 +18,10 @@
         {% if int_labels %}<div><span class="mut">الاهتمامات</span>{% for l in int_labels %}<span class="tchip">{{ l }}</span>{% endfor %}</div>{% endif %}
         {% if p.link_list %}<div><span class="mut">روابط</span>{% for u in p.link_list %}<a class="tchip" href="{{ u }}" target="_blank" rel="noopener nofollow" dir="ltr">{{ u|truncatechars:40 }}</a>{% endfor %}</div>{% endif %}
       </div>{% endif %}
+      {% if skills %}<div class="card" id="skills"><h2 style="margin-top:0">المهارات والتزكيات</h2>
+      {% for s in skills %}<div class="credrow"><div>{{ s.label }} {% if s.n %}<span class="pbadge ok">{{ s.n }} تزكية</span>{% endif %}</div>{% if can_follow %}<form method="post" action="{% url 'network_endorse' p.slug %}">{% csrf_token %}<input type="hidden" name="skill" value="{{ s.code }}"><button class="btn sm{% if s.mine %} on{% endif %}">{% if s.mine %}✓ زكّيته{% else %}+ تزكية{% endif %}</button></form>{% endif %}</div>{% endfor %}
+      {% if can_follow %}<p class="mut" style="font-size:12px;margin-bottom:0">زكِّ زميلك فقط في مهارة رأيتها في عمله.</p>{% elif own %}<p class="mut" style="font-size:12px;margin-bottom:0">تظهر هنا اهتماماتك ومجالات عملك، ويزكّيك فيها زملاؤك.</p>{% endif %}</div>{% endif %}
+      {% if recent_posts %}<div class="card"><h2 style="margin-top:0">آخر المنشورات</h2>{% for rp in recent_posts %}<div class="credrow"><a href="{% url 'post_page' rp.pk %}">{{ rp.title|default:rp.body|truncatechars:70 }}</a><span class="mut" style="font-size:12px">👍 {{ rp.n_likes }} · 💬 {{ rp.n_comments }}</span></div>{% endfor %}</div>{% endif %}
       <div class="card"><h2 style="margin-top:0">الشهادات والدورات</h2>
       {% for c in creds %}<div class="credrow"><div><b>{{ c.title }}</b> <span class="mut">· {{ c.get_kind_display }}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}{% if c.expires_on %} · ساري حتى {{ c.expires_on|date:"Y-m" }}{% endif %}</span></div>
         {% if c.status == "verified" %}<span class="pbadge ok">✓ موثّقة</span>{% elif own %}<span class="pbadge">قيد المراجعة</span>{% endif %}</div>
