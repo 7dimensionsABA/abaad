@@ -1,0 +1,1 @@
+{% if fld %}<p class="ff{% if fld.errors %} has-err{% endif %}"><label for="{{ fld.id_for_label }}">{{ fld.label }}</label>{{ fld }}{% if fld.help_text %}<span class="helptext">{{ fld.help_text }}</span>{% endif %}{% for e in fld.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>{% endif %}

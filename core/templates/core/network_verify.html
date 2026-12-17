@@ -12,4 +12,12 @@
   <button class="btn sm pri" name="action" value="verify">توثيق</button><button class="btn sm" name="action" value="reject">رفض</button></form></div>
 {% empty %}<p class="mut">لا توجد شهادات بانتظار المراجعة.</p>{% endfor %}</div>
 {% if recent %}<div class="card"><h2 style="margin-top:0">آخر المراجعات</h2>{% for c in recent %}<div style="font-size:13px;padding:3px 0">{{ c.reviewed_at|date:"Y-m-d" }} · {{ c.profile.user.name }} · {{ c.title }} — <b>{{ c.get_status_display }}</b>{% if c.reviewed_by %} ({{ c.reviewed_by.name }}){% endif %}</div>{% endfor %}</div>{% endif %}
+<div class="card" id="premium"><h2 style="margin-top:0">الملف المميز</h2>
+{% if requests %}<h3>طلبات الترقية</h3>{% for p in requests %}<div class="credrow"><div><b>{{ p.user.name }}</b> <span class="mut">· {{ p.premium_requested_at|date:"Y-m-d" }} · <a href="{% url 'network_profile' p.slug %}">الملف</a></span></div>
+<form method="post" class="row">{% csrf_token %}<input type="hidden" name="slug" value="{{ p.slug }}"><select name="months"><option value="12">سنة</option><option value="6">6 أشهر</option><option value="1">شهر</option><option value="0">بلا نهاية</option></select><button class="btn sm pri" name="action" value="premium_grant">منح المميز</button></form></div>{% endfor %}{% endif %}
+<h3>منح أو إلغاء يدوياً</h3><form method="post" class="row">{% csrf_token %}<input name="slug" placeholder="رابط الملف أو رمزه p1a2b3c4" dir="ltr" required style="max-width:280px">
+<select name="months"><option value="12">سنة</option><option value="6">6 أشهر</option><option value="1">شهر</option><option value="0">بلا نهاية</option></select>
+<button class="btn sm pri" name="action" value="premium_grant">منح</button><button class="btn sm" name="action" value="premium_revoke">إلغاء</button></form>
+{% if premiums %}<h3>الملفات المميزة</h3>{% for p in premiums %}<div style="font-size:13px;padding:2px 0">{{ p.user.name }} · {% if p.founder_no %}مؤسس #{{ p.founder_no }}{% elif p.premium_until %}حتى {{ p.premium_until|date:"Y-m-d" }}{% else %}بلا نهاية{% endif %}{% if not p.prem %} <span class="pbadge bad">منتهٍ</span>{% endif %}</div>{% endfor %}{% endif %}
+</div>
 {% endblock %}

@@ -25,7 +25,7 @@
         <select name="city" aria-label="المدينة"><option value="">كل المدن</option>{% for c in cities %}<option {% if city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
         <label class="chk"><input type="checkbox" name="verified" value="1" {% if f.verified %}checked{% endif %}> موثّق</label>
         <label class="chk"><input type="checkbox" name="supervision" value="1" {% if f.supervision %}checked{% endif %}> يقدّم إشرافاً</label>
-        {% include "core/_aba_filter.html" %}
+        {% include "core/_adv_filter.html" %}
         <button class="btn sm">تصفية</button>{% if filtered %}<a class="btn sm" href="{% url 'network_public' %}">مسح</a>{% endif %}
       </form></div>
     <div class="pgrid" style="margin-top:12px">

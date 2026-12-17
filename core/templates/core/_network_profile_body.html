@@ -10,6 +10,14 @@
   {% if own and p.visibility == "hidden" %}<div class="hint">ملفك مخفي حالياً ولا يراه غيرك. غيّر «من يرى ملفي» لإظهاره.</div>{% endif %}
   <div class="grid g2 netgrid">
     <div>{% if p.bio %}<div class="card"><h2 style="margin-top:0">نبذة</h2><p style="white-space:pre-line;margin:0">{{ p.bio }}</p></div>{% endif %}
+      {% if p.employer_list or deg_labels or major_labels or scope_labels or pop_labels or int_labels or p.link_list %}<div class="card pfacts">
+        {% if p.employer_list %}<div><span class="mut">جهات العمل</span>{% for e in p.employer_list %}<span class="tchip">{{ e }}</span>{% endfor %}</div>{% endif %}
+        {% if deg_labels or major_labels %}<div><span class="mut">المؤهل والتخصص</span>{% for l in deg_labels %}<span class="tchip">{{ l }}</span>{% endfor %}{% for l in major_labels %}<span class="tchip">{{ l }}</span>{% endfor %}</div>{% endif %}
+        {% if scope_labels %}<div><span class="mut">مجال العمل</span>{% for l in scope_labels %}<span class="tchip">{{ l }}</span>{% endfor %}</div>{% endif %}
+        {% if pop_labels %}<div><span class="mut">الفئات</span>{% for l in pop_labels %}<span class="tchip">{{ l }}</span>{% endfor %}</div>{% endif %}
+        {% if int_labels %}<div><span class="mut">الاهتمامات</span>{% for l in int_labels %}<span class="tchip">{{ l }}</span>{% endfor %}</div>{% endif %}
+        {% if p.link_list %}<div><span class="mut">روابط</span>{% for u in p.link_list %}<a class="tchip" href="{{ u }}" target="_blank" rel="noopener nofollow" dir="ltr">{{ u|truncatechars:40 }}</a>{% endfor %}</div>{% endif %}
+      </div>{% endif %}
       <div class="card"><h2 style="margin-top:0">الشهادات والدورات</h2>
       {% for c in creds %}<div class="credrow"><div><b>{{ c.title }}</b> <span class="mut">· {{ c.get_kind_display }}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}{% if c.expires_on %} · ساري حتى {{ c.expires_on|date:"Y-m" }}{% endif %}</span></div>
         {% if c.status == "verified" %}<span class="pbadge ok">✓ موثّقة</span>{% elif own %}<span class="pbadge">قيد المراجعة</span>{% endif %}</div>
