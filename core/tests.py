@@ -4271,3 +4271,56 @@ class SessionPrepTests(Base):
         n = Notification.objects.filter(user=self.th, url__contains="/prep/").get()
         self.assertIn(f"?a={a.pk}", n.url)
         self.assertEqual(N.send_prep(at + timedelta(minutes=15)), 0)
+
+
+class RegularityTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+
+    def make(self, weeks):
+        """weeks: قائمة (نسبة الحضور، نسبة الأداء) لكل أسبوع من الأقدم."""
+        from datetime import datetime, time as T
+        from .models import Appointment, Session, TrialRecord
+        from .regularity import _wstart
+        today = timezone.localdate()
+        start = _wstart(today) - timedelta(weeks=len(weeks) - 1)
+        for i, (att, pct) in enumerate(weeks):
+            w = start + timedelta(weeks=i)
+            for j in range(4):
+                st = "attended" if j < att else "absent"
+                Appointment.objects.create(child=self.kid, date=w + timedelta(days=j % 3), time=T(9 + j), status=st,
+                                           reason="" if st == "attended" else "family")
+            if pct is not None:
+                s = Session.objects.create(child=self.kid, therapist=self.th)
+                TrialRecord.objects.create(session=s, goal=self.goal, phase="training", correct=pct, incorrect=10 - pct,
+                                           recorded_at=timezone.make_aware(datetime.combine(w + timedelta(days=1), T(10))))
+
+    def test_insight_when_regular_weeks_improve_more(self):
+        from . import regularity as R
+        # أسابيع منتظمة (4/4) يرتفع فيها الأداء، وغير منتظمة (1/4) يثبت أو ينخفض
+        self.make([(4, 3), (4, 5), (1, 5), (4, 7), (1, 6), (4, 8), (1, 8)])
+        d = R.build(self.kid, weeks=7)
+        self.assertEqual(d["rate"], [100, 100, 25, 100, 25, 100, 25])
+        self.assertEqual(d["perf"], [30, 50, 50, 70, 60, 80, 80])
+        self.assertEqual((d["insight"]["good"], d["insight"]["low"]), (20.0, -3.3))
+        s = R.sentence(d, "ريم")
+        self.assertIn("نسبة حضور ريم", s)
+        self.assertIn("+20 نقطة", s)
+
+    def test_therapist_absence_not_counted_and_portal(self):
+        from datetime import time as T
+        from . import regularity as R
+        from .models import Appointment
+        d0 = timezone.localdate() - timedelta(days=2)
+        Appointment.objects.create(child=self.kid, date=d0, time=T(9), status="attended")
+        Appointment.objects.create(child=self.kid, date=d0, time=T(11), status="absent", reason="therapist")
+        d = R.build(self.kid, weeks=2)
+        self.assertEqual(d["overall"], 100)
+        self.assertIsNone(d["insight"])
+        self.make([(3, 6), (2, 5), (4, 7)])
+        self.login("par")
+        self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "📈 الانتظام والتقدّم")
+        self.login("sup")
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=attendance"), "data-reg=")

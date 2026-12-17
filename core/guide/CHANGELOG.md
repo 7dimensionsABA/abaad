@@ -13,6 +13,12 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · الانتظام مقابل التقدّم
+roles: therapist, supervisor, center_admin, parent
+feature: attendance
+
+بطاقة **📈 الانتظام والتقدّم** في تبويب الحضور وفي بوابة الأسرة: نسبة الحضور الأسبوعية بجانب متوسط الأداء، مع ملاحظة تقارن التحسّن في الأسابيع المنتظمة وغير المنتظمة.
+
 ## 2026-12-17 · تحضير الجلسة في صفحة واحدة
 roles: therapist, supervisor, center_admin
 feature: attendance

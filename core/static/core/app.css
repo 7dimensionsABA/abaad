@@ -533,3 +533,4 @@ details.ntpl.off{opacity:.7}.ntpl-sum{max-width:45%;white-space:nowrap;overflow:
 .prepbeh{padding:8px 0;border-bottom:1px solid #f0f0f0;line-height:1.8}
 @media(max-width:800px){.prepgrid{grid-template-columns:1fr}}
 @media print{.prepgrid{grid-template-columns:1fr 1fr}}
+.regcard .chartbox{height:240px}
