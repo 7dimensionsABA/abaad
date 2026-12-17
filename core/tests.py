@@ -385,9 +385,15 @@ class PricingTests(TestCase):
         self.assertEqual(P.yearly_total("pro", 3), 597)
         self.assertEqual(P.yearly_total("pro", 12), 1490)  # سقف الأخصائي المستقل
         self.assertEqual(P.yearly_total("pro", 20), 3980)  # فوق 15 طفلاً لا ينطبق السقف
-        self.assertEqual(P.yearly_total("center", 5), 15 * 179)  # الحد الأدنى 15 طفلاً
-        self.assertEqual(P.yearly_total("center", 40), 40 * 159)
-        self.assertEqual(P.yearly_total("center", 100), 100 * 139)
+        self.assertEqual(P.yearly_total("center", 5), 15 * 209)  # الحد الأدنى 15 طفلاً
+        self.assertEqual(P.yearly_total("center", 40), 40 * 209)
+        self.assertEqual(P.yearly_total("center", 50), 50 * 199)
+        self.assertEqual(P.yearly_total("center", 99), 99 * 199)
+        self.assertEqual(P.yearly_total("center", 100), 100 * 179)
+
+    def test_center_always_below_220(self):
+        self.assertTrue(all(pr < 220 for _, pr in P.PLANS["center"]["tiers"]))
+        self.assertLess(P.PLANS["pro"]["year"], 220)
 
 
 class NewFeatureTests(Base):

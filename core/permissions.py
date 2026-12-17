@@ -103,10 +103,12 @@ PLANS = OrderedDict([
     ("trial", {"name": "تجربة المحترف (14 يوماً)", "features": _PRO, "children": 10, "staff": 5,
                "month": 0, "year": 0, "days": 14}),
     ("free", {"name": "انطلاقة", "features": _FREE, "children": 2, "staff": 1, "month": 0, "year": 0}),
+    # المحترف: الأخصائي المستقل بمبلغ ثابت 1490 حتى 15 طفلاً، والمراكز الصغيرة 199 للطفل حتى 30 طفلاً و5 حسابات
     ("pro", {"name": "المحترف", "features": _PRO, "children": None, "staff": 5, "month": 23, "year": 199,
-             "cap": {"children": 15, "year": 1490}}),
+             "cap": {"children": 15, "year": 1490}, "max_children": 30}),
+    # المؤسسات: 209 (15–49 طفلاً)، 199 (50–99)، 179 (100 فأكثر) — أقل دائماً من 220 للطفل
     ("center", {"name": "المؤسسات", "features": _CENTER, "children": None, "staff": None, "month": 20, "min_children": 15,
-                "tiers": [(15, 179), (30, 159), (60, 139)]}),
+                "tiers": [(15, 209), (50, 199), (100, 179)]}),
 ])
 PLAN_CHOICES = [(k, v["name"]) for k, v in PLANS.items()]
 
@@ -141,6 +143,8 @@ def price_label(plan):
     s = f"{plan['year']} ر.س للطفل سنوياً"
     if plan.get("cap"):
         s += f" · بحد أقصى {plan['cap']['year']} ر.س حتى {plan['cap']['children']} طفلاً"
+    if plan.get("max_children"):
+        s += f" · حتى {plan['max_children']} طفلاً"
     return s
 
 
