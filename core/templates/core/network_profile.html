@@ -1,0 +1,5 @@
+{% extends "core/base.html" %}{% block title %}{{ p.user.name }} · الشبكة المهنية{% endblock %}
+{% block head %}<meta name="description" content="{{ p.user.name }} — {{ p.headline|default:p.get_discipline_display }}{% if p.city %} · {{ p.city }}{% endif %} · الشبكة المهنية في أبعاد">
+{% if p.visibility != "public" %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block content %}{% include "core/_network_profile_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap"><div class="row sb" style="margin-bottom:10px"><b>أبعاد · الشبكة المهنية</b><a class="btn sm" href="/login/">دخول</a></div>{% include "core/_network_profile_body.html" %}</div>{% endblock %}
