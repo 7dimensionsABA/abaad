@@ -3476,6 +3476,9 @@ class ProNetworkTests(Base):
 class ProPublicPageTests(Base):
     def test_visitor_sees_only_public_profiles_and_filters(self):
         from . import network as N
+        self.th.display_name, self.sup.display_name = "ريم الحربي", "خالد الزهراني"
+        self.th.save()
+        self.sup.save()
         a = N.profile_for(self.th)
         a.visibility, a.city, a.discipline, a.headline = "public", "جدة", "slp", "أخصائي تخاطب"
         a.save()
