@@ -4594,6 +4594,7 @@ class AbaCredentialFilterTests(Base):
         self.assertEqual((c.title, c.issuer, c.aba_code), ("BCBA", "BACB", "BCBA"))
         Credential.objects.create(profile=b, kind="cert", title="RBT", aba_code="RBT", status="verified",
                                   expires_on=date(2020, 1, 1))
+        self.client.logout()  # الزائر: لا يظهر اسم المستخدم في رأس الصفحة
         r = self.client.get("/pro/?aba=BCBA")
         self.assertContains(r, "ريم الحربي")
         self.assertNotContains(r, "خالد الزهراني")
