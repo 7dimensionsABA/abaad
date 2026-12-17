@@ -1,0 +1,50 @@
+<div class="pubnet">
+  <section class="pubhero">
+    <h1>{% if filtered and page_title %}{{ page_title }}{% else %}شبكة أخصائيي التأهيل الموثّقين في العالم العربي{% endif %}</h1>
+    <p>ابحث عن أخصائي أو مشرف، أو ابنِ ملفك المهني الموثّق مجاناً بسجل إنجاز حقيقي من عملك.</p>
+    <form method="get" class="pubsearch" role="search">
+      <input name="q" value="{{ q }}" placeholder="أخصائي تخاطب في جدة" aria-label="ابحث في الشبكة">
+      <button class="btn pri">بحث</button>
+    </form>
+    <div class="pubchips">{% for k, l in disciplines %}<a class="pchip d-{{ k }}{% if disc == k %} on{% endif %}" href="?discipline={{ k }}{% if city %}&city={{ city|urlencode }}{% endif %}">{{ l }}</a>{% endfor %}</div>
+  </section>
+
+  <div class="pubstats">
+    <div><b>{{ stats.members }}</b><span>أخصائي في الشبكة</span></div>
+    <div><b>{{ stats.verified }}</b><span>ملف موثّق</span></div>
+    <div><b>{{ stats.supervisors }}</b><span>يقدّم إشرافاً</span></div>
+    <div><b>{{ stats.founders_left }}</b><span>مقعد مؤسس متبقٍ</span></div>
+  </div>
+
+  <section class="card">
+    <div class="row sb" style="align-items:center"><h2 style="margin:0">{% if filtered %}نتائج البحث ({{ people|length }}){% else %}أخصائيون في الشبكة{% endif %}</h2>
+      <form method="get" class="row pubfilter">
+        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+        <select name="discipline" aria-label="التخصص"><option value="">كل التخصصات</option>{% for k, l in disciplines %}<option value="{{ k }}" {% if disc == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+        <select name="city" aria-label="المدينة"><option value="">كل المدن</option>{% for c in cities %}<option {% if city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+        <label class="chk"><input type="checkbox" name="verified" value="1" {% if f.verified %}checked{% endif %}> موثّق</label>
+        <label class="chk"><input type="checkbox" name="supervision" value="1" {% if f.supervision %}checked{% endif %}> يقدّم إشرافاً</label>
+        <button class="btn sm">تصفية</button>{% if filtered %}<a class="btn sm" href="{% url 'network_public' %}">مسح</a>{% endif %}
+      </form></div>
+    <div class="pgrid" style="margin-top:12px">
+    {% for p in people %}<a class="pcard" href="{% url 'network_profile' p.slug %}">
+      <div class="row" style="gap:10px;align-items:center">{% include "core/_pro_avatar.html" %}<div><b>{{ p.user.name }}</b><div class="mut" style="font-size:13px">{{ p.headline|default:p.get_discipline_display }}</div></div></div>
+      <div class="mut" style="font-size:12.5px;margin-top:6px">{{ p.get_discipline_display }}{% if p.city %} · {{ p.city }}{% endif %}{% if p.years %} · {{ p.years }} سنوات خبرة{% endif %}</div>
+      <div style="margin-top:6px">{% include "core/_pro_badges.html" %}</div>
+    </a>{% empty %}<div class="pubempty"><b>{% if filtered %}لا توجد ملفات مطابقة بعد{% else %}كن من أوائل الأخصائيين في الشبكة{% endif %}</b>
+      <p class="mut" style="margin:6px 0 10px">أول {{ founders_limit }} أخصائي موثّق يحصلون على شارة «عضو مؤسس» دائمة.</p>
+      <a class="btn pri" href="{% if me %}{% url 'network_edit' %}{% else %}{% url 'signup' %}{% endif %}">أنشئ ملفك</a></div>{% endfor %}
+    </div>
+    {% if not member %}<div class="publock">🔒 سجل الإنجاز، ووسيلة التواصل، والأخصائيون الذين يظهرون للأعضاء فقط، متاحة بعد الدخول.</div>{% endif %}
+  </section>
+
+  <div class="grid g2 pubcta">
+    <section class="card"><h2>للأخصائي</h2>
+      <ul><li>ملف مهني يبقى معك أينما عملت</li><li>شارة «موثّق» بعد مراجعة شهادتك</li><li>سجل إنجاز من جلساتك الفعلية، دون أي بيانات أطفال</li><li>فرص عمل وإشراف تناسب تخصصك ومدينتك</li></ul>
+      {% if me %}<a class="btn pri" href="{% url 'network_edit' %}">أكمل ملفك</a>{% elif member %}<a class="btn pri" href="{% url 'network_home' %}">الشبكة المهنية</a>{% else %}<a class="btn pri" href="{% url 'signup' %}">أنشئ ملفك مجاناً</a> <a class="btn" href="/login/?next=/network/">لدي حساب</a>{% endif %}</section>
+    <section class="card"><h2>للمركز</h2>
+      <ul><li>وظّف أخصائيين موثّقين بسجل إنجاز حقيقي</li><li>تابع تقدم الأطفال بالبيانات في الجلسة الحية</li><li>تقارير تلقائية وبوابة للأسرة</li><li>تجربة كاملة 14 يوماً بلا بطاقة دفع</li></ul>
+      <a class="btn" href="{% url 'signup' %}">جرّب أبعاد 14 يوماً</a></section>
+  </div>
+  <p class="mut pubfoot">لا يظهر في الشبكة أي اسم أو صورة أو بيان لأي طفل. كل أخصائي يختار من يرى ملفه.</p>
+</div>
