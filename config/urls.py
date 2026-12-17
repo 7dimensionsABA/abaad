@@ -23,6 +23,7 @@ from core import views_challenge as vch
 from core import views_achievement as vach
 from core import views_network as vnet
 from core import views_orgs as vorg
+from core import views_social as vsoc
 from core import views_referrals as vref
 from core import views_signup as vsign
 from core import views_bip as vbip
@@ -206,6 +207,13 @@ urlpatterns = [
     path("pro/jobs/<int:pk>/", vorg.job_page, name="job_page"),
     path("pro/events/", vorg.events_public, name="events_public"),
     path("pro/events/<int:pk>/", vorg.event_page, name="event_page"),
+    path("pro/posts/", vsoc.posts_public, name="posts_public"),
+    path("pro/posts/<int:pk>/", vsoc.post_page, name="post_page"),
+    path("pro/groups/", vsoc.groups_public, name="groups_public"),
+    path("pro/g/<slug:slug>/", vsoc.group_page, name="group_page"),
+    path("network/follow/", vsoc.follow, name="network_follow"),
+    path("network/endorse/<slug:slug>/", vsoc.endorse, name="network_endorse"),
+    path("platform/network/reports/", vsoc.reports, name="platform_content_reports"),
     path("network/orgs/", vorg.my_orgs, name="my_orgs"),
     path("network/orgs/<slug:slug>/", vorg.org_manage, name="org_manage"),
     path("network/orgs/<slug:slug>/doc/<int:did>/", vorg.org_doc, name="org_doc"),

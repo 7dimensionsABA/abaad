@@ -4765,3 +4765,94 @@ class ProOrgsJobsEventsTests(Base):
         self.login("th")
         self.assertEqual(self.client.post("/network/orgs/", {"action": "event", "e-title": "x", "e-kind": "lecture",
                                                             "e-starts_at": when}).status_code, 403)
+
+
+class ProSocialTests(Base):
+    def setUp(self):
+        super().setUp()
+        for u, n in ((self.th, "نورة القحطاني"), (self.sup, "فهد العتيبي"), (self.other, "سارة الشهري")):
+            u.display_name = n
+            u.save()
+
+    def test_posts_visibility_like_comment_report(self):
+        from .models import ContentReport, Post
+        self.login("th")
+        r = self.client.post("/pro/posts/", {"p-kind": "case", "p-body": "حالة عن تعميم مهارة الطلب", "p-visibility": "public"})
+        self.assertEqual(Post.objects.count(), 0)  # الحالة تحتاج تأكيد خلوها من البيانات المعرّفة
+        self.assertContains(r, "دون أي بيانات تعرّف بالطفل")
+        self.client.post("/pro/posts/", {"p-kind": "case", "p-body": "حالة عن تعميم مهارة الطلب", "p-visibility": "public", "p-deid": "on"})
+        self.client.post("/pro/posts/", {"p-kind": "question", "p-body": "سؤال داخلي للأعضاء", "p-visibility": "members"})
+        pub, mem = Post.objects.get(kind="case"), Post.objects.get(kind="question")
+        self.client.logout()
+        r = self.client.get("/pro/posts/")
+        self.assertContains(r, "تعميم مهارة الطلب")
+        self.assertNotContains(r, "سؤال داخلي للأعضاء")
+        self.assertEqual(self.client.get(f"/pro/posts/{mem.pk}/").status_code, 302)
+        # الأسرة لا تتفاعل
+        self.login("par")
+        self.assertEqual(self.client.post(f"/pro/posts/{pub.pk}/", {"action": "like"}).status_code, 403)
+        self.login("other")
+        self.client.post(f"/pro/posts/{pub.pk}/", {"action": "like"})
+        self.client.post(f"/pro/posts/{pub.pk}/", {"action": "comment", "body": "شكراً على المشاركة"})
+        self.assertEqual(pub.likes.count(), 1)
+        self.assertTrue(self.th.notifications.filter(text__contains="أعجب").exists())
+        self.assertTrue(self.th.notifications.filter(text__contains="علّق").exists())
+        self.client.post(f"/pro/posts/{pub.pk}/", {"action": "like"})  # إلغاء الإعجاب
+        self.assertEqual(pub.likes.count(), 0)
+        # لا يحذف منشور غيره
+        self.assertEqual(self.client.post(f"/pro/posts/{pub.pk}/", {"action": "delete"}).status_code, 403)
+        self.client.post(f"/pro/posts/{pub.pk}/", {"action": "report", "reason": "مخالف"})
+        rep = ContentReport.objects.get()
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get("/platform/network/reports/"), "مخالف")
+        self.client.post("/platform/network/reports/", {"rid": rep.pk, "action": "hide"})
+        pub.refresh_from_db()
+        self.assertTrue(pub.hidden)
+        self.client.logout()
+        self.assertNotContains(self.client.get("/pro/posts/"), "تعميم مهارة الطلب")
+
+    def test_groups_closed_membership(self):
+        from .models import GroupMember, Post, ProGroup
+        self.login("sup")
+        self.client.post("/pro/groups/", {"g-name": "محللو السلوك في جدة", "g-discipline": "aba", "g-country": "SA",
+                                          "g-city": "جدة", "g-privacy": "closed", "g-about": "تبادل خبرات"})
+        g = ProGroup.objects.get()
+        self.assertTrue(GroupMember.objects.filter(group=g, user=self.sup, is_admin=True).exists())
+        self.client.post(f"/pro/g/{g.slug}/", {"action": "post", "p-kind": "article", "p-body": "لقاء الأعضاء الشهري", "p-visibility": "public"})
+        self.assertEqual(Post.objects.filter(group=g).count(), 1)
+        # غير الأعضاء لا يرون منشورات المجموعة الخاصة
+        self.login("th")
+        self.assertNotContains(self.client.get(f"/pro/g/{g.slug}/"), "لقاء الأعضاء الشهري")
+        self.assertNotContains(self.client.get("/pro/posts/"), "لقاء الأعضاء الشهري")
+        self.assertEqual(self.client.post(f"/pro/g/{g.slug}/", {"action": "post", "p-kind": "article", "p-body": "x",
+                                                                 "p-visibility": "public"}).status_code, 403)
+        self.client.post(f"/pro/g/{g.slug}/", {"action": "join"})
+        m = GroupMember.objects.get(group=g, user=self.th)
+        self.assertEqual(m.status, "requested")
+        self.login("sup")
+        self.client.post(f"/pro/g/{g.slug}/", {"action": "approve", "mid": m.pk})
+        self.login("th")
+        self.assertContains(self.client.get(f"/pro/g/{g.slug}/"), "لقاء الأعضاء الشهري")
+        self.assertContains(self.client.get("/pro/posts/?tab=following"), "لقاء الأعضاء الشهري")
+
+    def test_follow_and_endorse(self):
+        from .network import profile_for
+        p = profile_for(self.th)
+        p.visibility, p.interests = "public", ["pecs"]
+        p.save()
+        self.login("other")
+        self.client.post("/network/follow/", {"kind": "profile", "slug": p.slug})
+        self.assertEqual(p.followers.count(), 1)
+        self.assertTrue(self.th.notifications.filter(text__contains="متابعتك").exists())
+        self.client.post(f"/network/endorse/{p.slug}/", {"skill": "pecs"})
+        self.assertEqual(p.endorsements.filter(skill="pecs").count(), 1)
+        self.assertContains(self.client.get(f"/p/{p.slug}/"), "1 تزكية")
+        self.assertEqual(self.client.post(f"/network/endorse/{p.slug}/", {"skill": "bogus"}).status_code, 403)
+        # منشوراته تظهر في «من أتابعهم»
+        self.login("th")
+        self.client.post("/pro/posts/", {"p-kind": "article", "p-body": "مقالة عن دعم السلوك الإيجابي", "p-visibility": "public"})
+        self.assertEqual(self.client.post(f"/network/endorse/{p.slug}/", {"skill": "pecs"}).status_code, 403)  # لا يزكّي نفسه
+        self.login("other")
+        self.assertContains(self.client.get("/pro/posts/?tab=following"), "دعم السلوك الإيجابي")
+        self.client.post("/network/follow/", {"kind": "profile", "slug": p.slug, "action": "unfollow"})
+        self.assertEqual(p.followers.count(), 0)

@@ -169,3 +169,23 @@ class EventAdmin(admin.ModelAdmin):
     list_display = ["title", "kind", "starts_at", "org", "organizer", "cancelled"]
     list_filter = ["kind", "cancelled", "online"]
     search_fields = ["title"]
+
+
+@admin.register(m.Post)
+class PostAdmin(admin.ModelAdmin):
+    list_display = ["id", "author", "kind", "title", "group", "org", "visibility", "hidden", "created_at"]
+    list_filter = ["kind", "visibility", "hidden"]
+    search_fields = ["title", "body", "author__username"]
+
+
+@admin.register(m.ProGroup)
+class ProGroupAdmin(admin.ModelAdmin):
+    list_display = ["name", "discipline", "city", "privacy", "hidden", "owner", "created_at"]
+    list_filter = ["privacy", "hidden", "discipline"]
+    search_fields = ["name"]
+
+
+@admin.register(m.ContentReport)
+class ContentReportAdmin(admin.ModelAdmin):
+    list_display = ["id", "reporter", "post", "comment", "resolved", "created_at"]
+    list_filter = ["resolved"]

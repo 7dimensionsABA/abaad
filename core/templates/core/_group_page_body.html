@@ -1,0 +1,19 @@
+<div class="pubnet">{% include "core/_pubnav.html" with pubtab="groups" %}
+{% if g.hidden %}<div class="hint">هذه المجموعة مخفية عن الأعضاء.</div>{% endif %}
+<div class="card phead"><span class="pavatar oav" aria-hidden="true">{{ g.name|slice:":1" }}</span>
+<div style="flex:1;min-width:220px"><h1 style="margin:0">{{ g.name }}</h1><div class="mut">{% if g.discipline %}{{ g.get_discipline_display }}{% else %}كل التخصصات{% endif %}{% if g.city %} · {{ g.city }}{% endif %} · {{ members|length }} عضو · {% if g.privacy == "closed" %}🔒 خاصة{% else %}مفتوحة{% endif %}</div></div>
+<div class="row">{% if can_act %}{% if mine %}{% if mine.status == "requested" %}<span class="pbadge">طلب الانضمام قيد المراجعة</span>{% elif mine.user_id != g.owner_id %}<form method="post">{% csrf_token %}<button class="btn sm" name="action" value="leave">مغادرة</button></form>{% endif %}
+{% else %}<form method="post">{% csrf_token %}<button class="btn pri sm" name="action" value="join">{% if g.privacy == "closed" %}اطلب الانضمام{% else %}انضم للمجموعة{% endif %}</button></form>{% endif %}{% elif not user.is_authenticated %}<a class="btn pri sm" href="/login/?next={{ request.path|urlencode }}">ادخل للانضمام</a>{% endif %}
+{% if plat %}<form method="post">{% csrf_token %}<button class="btn sm" name="action" value="{% if g.hidden %}unhide{% else %}hide{% endif %}">{% if g.hidden %}إظهار المجموعة{% else %}إخفاء المجموعة{% endif %}</button></form>{% endif %}</div></div>
+<div class="grid g2 netgrid feedgrid"><div>
+{% if see %}{% if mine and mine.status == "approved" %}{% include "core/_composer.html" with in_group=1 composer_hint="اكتب منشوراً في المجموعة…" %}{% endif %}
+{% for p in posts %}{% include "core/_post_card.html" with hide_group=1 %}{% empty %}<div class="card pubempty"><b>لا منشورات بعد</b><p class="mut" style="margin:6px 0 0">{% if mine %}ابدأ النقاش بأول منشور.{% else %}انضم للمجموعة لتشارك.{% endif %}</p></div>{% endfor %}
+{% else %}<div class="card pubempty"><b>🔒 مجموعة خاصة</b><p class="mut" style="margin:6px 0 0">المنشورات لأعضاء المجموعة فقط. اطلب الانضمام وانتظر موافقة المشرفين.</p></div>{% endif %}
+</div><div>
+{% if g.about %}<div class="card"><h2 style="margin-top:0">عن المجموعة</h2><p style="white-space:pre-line;margin:0">{{ g.about }}</p></div>{% endif %}
+<div class="card" id="members"><h2 style="margin-top:0">الأعضاء ({{ members|length }})</h2>
+{% if requests %}<h3>طلبات الانضمام</h3>{% for m in requests %}<div class="credrow"><b>{% if m.user.pro %}<a href="{% url 'network_profile' m.user.pro.slug %}">{{ m.user.name }}</a>{% else %}{{ m.user.name }}{% endif %}</b><form method="post" class="row">{% csrf_token %}<input type="hidden" name="mid" value="{{ m.pk }}"><button class="btn sm pri" name="action" value="approve">قبول</button><button class="btn sm" name="action" value="remove">رفض</button></form></div>{% endfor %}<h3>الأعضاء</h3>{% endif %}
+{% for m in members|slice:":40" %}<div class="credrow"><div>{% if m.user.pro and m.user.pro.visibility != "hidden" %}<a href="{% url 'network_profile' m.user.pro.slug %}">{{ m.user.name }}</a>{% else %}{{ m.user.name }}{% endif %}{% if m.is_admin %} <span class="pbadge">مشرف</span>{% endif %}</div>
+{% if admin and m.user_id != g.owner_id %}<form method="post" class="row">{% csrf_token %}<input type="hidden" name="mid" value="{{ m.pk }}">{% if m.is_admin %}<button class="linkbtn" name="action" value="unadmin">إلغاء الإشراف</button>{% else %}<button class="linkbtn" name="action" value="make_admin">اجعله مشرفاً</button>{% endif %}<button class="linkbtn" name="action" value="remove">إزالة</button></form>{% endif %}</div>{% endfor %}</div>
+{% if gform %}<details class="card"><summary><b>تعديل المجموعة</b></summary><form method="post" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="edit">{{ gform.as_p }}<button class="btn pri">حفظ</button></form></details>{% endif %}
+</div></div></div>

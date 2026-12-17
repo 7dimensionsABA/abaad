@@ -13,6 +13,12 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · المنشورات والمجموعات والمتابعة في الشبكة المهنية
+roles: therapist, supervisor, center_admin
+article: pro-social
+
+انشر خبرة أو حالة تعليمية أو سؤالاً من تبويب **المنشورات**، وتفاعل بالإعجاب والتعليق. انضم لمجموعات تخصصك ومدينتك أو أنشئ مجموعتك، وتابع الزملاء والجهات، وزكِّ مهاراتهم في ملفاتهم.
+
 ## 2026-12-17 · صفحات الجهات والوظائف والفعاليات
 roles: therapist, supervisor, center_admin
 article: pro-orgs

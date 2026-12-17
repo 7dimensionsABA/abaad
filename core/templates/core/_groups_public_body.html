@@ -1,0 +1,12 @@
+<div class="pubnet">{% include "core/_pubnav.html" with pubtab="groups" %}
+<section class="pubhero"><h1>المجموعات المهنية</h1><p>مجموعات حسب التخصص والمدينة، مثل «محللو السلوك في جدة»، لتبادل الخبرات والفرص.</p>
+<form method="get" class="pubsearch" role="search"><input name="q" value="{{ f.q|default:'' }}" placeholder="ابحث عن مجموعة" aria-label="ابحث في المجموعات"><button class="btn pri">بحث</button></form></section>
+<div class="grid g2 netgrid"><div><section class="card"><form method="get" class="row pubfilter">{% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
+<select name="discipline" aria-label="التخصص"><option value="">كل التخصصات</option>{% for k, l in disciplines %}<option value="{{ k }}" {% if f.discipline == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="city" aria-label="المدينة"><option value="">كل المدن</option>{% for c in cities %}<option {% if f.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+<button class="btn sm">تصفية</button>{% if f.q or f.discipline or f.city %}<a class="btn sm" href="{% url 'groups_public' %}">مسح</a>{% endif %}</form>
+<div class="pgrid" style="margin-top:12px">{% for g in groups %}<a class="pcard" href="{% url 'group_page' g.slug %}"><b>{{ g.name }}</b><div class="mut" style="font-size:13px">{% if g.discipline %}{{ g.get_discipline_display }}{% else %}كل التخصصات{% endif %}{% if g.city %} · {{ g.city }}{% endif %}</div>
+<div style="margin-top:6px"><span class="pbadge">{{ g.n }} عضو</span>{% if g.privacy == "closed" %}<span class="pbadge">🔒 خاصة</span>{% endif %}{% if g.pk in mine %}<span class="pbadge ok">عضو</span>{% endif %}</div>{% if g.about %}<p class="mut" style="font-size:13px;margin:6px 0 0">{{ g.about|truncatechars:110 }}</p>{% endif %}</a>
+{% empty %}<div class="pubempty"><b>لا توجد مجموعات {% if f.q or f.discipline or f.city %}مطابقة{% else %}بعد{% endif %}</b><p class="mut" style="margin:6px 0 0">أنشئ أول مجموعة لتخصصك أو مدينتك.</p></div>{% endfor %}</div></section></div>
+<div>{% if can_create %}<div class="card" id="new"><h2 style="margin-top:0">+ إنشاء مجموعة</h2><form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn pri">إنشاء المجموعة</button></form></div>
+{% elif not user.is_authenticated %}<div class="card"><p style="margin:0">انضم لأبعاد مجاناً لتنضم للمجموعات وتنشئ مجموعتك. <a class="btn sm pri" href="{% url 'signup' %}">انضم مجاناً</a></p></div>{% endif %}</div></div></div>

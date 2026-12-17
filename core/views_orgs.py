@@ -178,7 +178,12 @@ def org_page(request, slug):
     events = org.events.filter(cancelled=False, starts_at__gte=timezone.now() - timedelta(hours=3))
     return render(request, "core/org_page.html", {
         "org": org, "admin": admin, "member": member, "mine": mine, "team": team, "jobs": jobs, "events": events,
-        "pops": T.labels("populations", org.populations), "nav": "network"})
+        "pops": T.labels("populations", org.populations), "nav": "network", **_social(org, request.user)})
+
+
+def _social(org, user):
+    from .views_social import org_ctx
+    return org_ctx(org, user)
 
 
 @require_POST

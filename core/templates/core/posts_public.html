@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}المنشورات · الشبكة المهنية{% endblock %}
+{% block head %}<meta name="description" content="خبرات وحالات تعليمية وأسئلة يشاركها أخصائيو التأهيل وتحليل السلوك في الشبكة المهنية بأبعاد.">{% if f.q or tab %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block content %}{% include "core/_posts_public_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_posts_public_body.html" %}</div>{% endblock %}

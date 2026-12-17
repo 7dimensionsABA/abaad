@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}المجموعات · الشبكة المهنية{% endblock %}
+{% block head %}<meta name="description" content="مجموعات مهنية لأخصائيي التأهيل وتحليل السلوك حسب التخصص والمدينة في الشبكة المهنية بأبعاد.">{% endblock %}
+{% block content %}{% include "core/_groups_public_body.html" %}{% include "core/_geo_js.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_groups_public_body.html" %}</div>{% endblock %}

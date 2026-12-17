@@ -261,7 +261,13 @@ def profile(request, slug):
         "deg_labels": T.labels("degrees", p.degrees), "major_labels": T.labels("majors", [p.major]),
         "scope_labels": T.labels("scopes", p.scopes), "pop_labels": T.labels("populations", p.populations),
         "int_labels": T.labels("interests", p.interests),
-        "abs_url": request.build_absolute_uri(f"/p/{p.slug}/")})
+        "abs_url": request.build_absolute_uri(f"/p/{p.slug}/"),
+        **_social(p, request.user)})
+
+
+def _social(p, user):
+    from .views_social import profile_ctx
+    return profile_ctx(p, user)
 
 
 @platform_required
