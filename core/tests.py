@@ -3930,3 +3930,184 @@ class ParentScheduleTests(Base):
         key = self.parent.calendar_key
         self.kid.parents.remove(self.parent)
         self.assertEqual(self.client.get(f"/cal/{key}/{self.kid.pk}.ics").status_code, 404)
+
+
+class NotificationTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import time as T
+        from .models import Service, WorkHours
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.kid.name = "ريم أحمد"
+        self.kid.save()
+        self.parent.email, self.parent.display_name = "par@example.com", "أم ريم"
+        self.parent.save()
+        self.th.email = "th@example.com"
+        self.th.save()
+        self.svc = Service.objects.create(center=self.c1, name="تحليل السلوك", minutes=60)
+        today = timezone.localdate()
+        self.sun = today + timedelta(days=(6 - today.weekday()) % 7 + 7)
+
+    def book(self, **kw):
+        data = {"child": self.kid.pk, "therapist": self.th.pk, "service": self.svc.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "09:00", **kw}
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post("/schedule/book/", data)
+
+    def test_booking_moving_cancelling_notify_family_and_therapist(self):
+        from django.core import mail
+        from .models import Appointment, Notification
+        self.login("sup")
+        self.book(repeat="1", days=["6", "1"], count="3")
+        self.assertEqual(len(mail.outbox), 1)  # رسالة واحدة للسلسلة كلها
+        m = mail.outbox[0]
+        self.assertEqual(m.to, ["par@example.com"])
+        self.assertIn("ريم", m.subject)
+        self.assertNotIn("أحمد", m.subject + m.body)  # الاسم الأول فقط
+        self.assertIn("مرحباً أم ريم", m.body)
+        self.assertIn("3 مواعيد", m.body)
+        self.assertIn("09:00 إلى 10:00 · تحليل السلوك", m.body)
+        self.assertIn(f"/parent/child/{self.kid.pk}/", m.body)
+        self.assertIn("عرض المواعيد", m.alternatives[0][0])  # زر الرسالة
+        self.assertEqual(Notification.objects.filter(user=self.th).count(), 1)
+        self.assertIn("مواعيد جديدة لك مع ريم", Notification.objects.get(user=self.th).text)
+        # النقل
+        a = Appointment.objects.filter(child=self.kid).order_by("date").first()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post("/schedule/move/", json.dumps({"id": a.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "11:00"}),
+                             content_type="application/json")
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn("كان: الأحد", mail.outbox[1].body)
+        self.assertIn("الساعة 09:00", mail.outbox[1].body)
+        self.assertIn("أصبح: الأحد", mail.outbox[1].body)
+        self.assertIn("11:00 إلى 12:00", mail.outbox[1].body)
+        # الإلغاء
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/appointments/{a.pk}/", {"action": "delete", "next": "schedule"})
+        self.assertEqual(len(mail.outbox), 3)
+        self.assertIn("أُلغي موعد ريم", mail.outbox[2].subject)
+        self.assertEqual(Notification.objects.filter(user=self.th).count(), 3)
+
+    def test_disabled_and_custom_templates(self):
+        from django.core import mail
+        from .models import NotifyTemplate
+        NotifyTemplate.objects.create(center=self.c1, key="booked_parent", subject="مواعيد {الطفل} الجديدة",
+                                      body="أهلاً {ولي_الأمر}، {المواعيد} {متغير_غير_معروف}")
+        self.login("sup")
+        self.book()
+        self.assertEqual(mail.outbox[0].subject, "مواعيد ريم الجديدة")
+        self.assertIn("{متغير_غير_معروف}", mail.outbox[0].body)  # المتغير غير المعروف يبقى كما هو
+        NotifyTemplate.objects.filter(key="booked_parent").update(enabled=False)
+        self.book(time="11:00")
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_no_email_for_past_or_no_parent_email_and_mail_failure_does_not_block(self):
+        from unittest import mock
+        from django.core import mail
+        from .models import Appointment
+        self.login("sup")
+        self.book(date=f"{timezone.localdate() - timedelta(days=3):%Y-%m-%d}")  # تسجيل موعد سابق
+        self.assertEqual(len(mail.outbox), 0)
+        with mock.patch("core.mailer.send", side_effect=RuntimeError("smtp down")):
+            r = self.book()
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(Appointment.objects.filter(child=self.kid).count(), 2)  # الحجز تم رغم فشل البريد
+        self.parent.email = ""
+        self.parent.save()
+        self.book(time="12:00")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_reminders_and_daily_summary_are_sent_once(self):
+        from datetime import datetime, time as T
+        from django.core import mail
+        from . import notify as N
+        from .models import Appointment
+        a = Appointment.objects.create(child=self.kid, therapist=self.th, date=self.sun, time=T(10), service=self.svc)
+        Appointment.objects.create(child=self.kid2, therapist=self.th2, date=self.sun, time=T(10))  # مركز آخر بلا ميزة
+        before = timezone.make_aware(datetime.combine(self.sun - timedelta(days=1), T(9)))  # قبل 25 ساعة
+        self.assertEqual(N.send_reminders(before), 0)
+        at = timezone.make_aware(datetime.combine(self.sun - timedelta(days=1), T(11)))  # قبل 23 ساعة
+        self.assertEqual(N.send_reminders(at), 1)
+        self.assertIn("تذكير: موعد ريم", mail.outbox[0].subject)
+        self.assertEqual(N.send_reminders(at + timedelta(minutes=15)), 0)  # لا يتكرر
+        # نُقل الموعد: تذكير جديد بوقته الجديد
+        a.time = T(12)
+        a.save()
+        self.assertEqual(N.send_reminders(at + timedelta(hours=1)), 1)
+        # التذكير معطل في المركز
+        self.c1.reminder_hours = 0
+        self.c1.save()
+        a.time = T(13)
+        a.save()
+        self.assertEqual(N.send_reminders(at + timedelta(hours=2)), 0)
+        # الملخص اليومي: بعد ساعة المركز، مرة واحدة
+        early = timezone.make_aware(datetime.combine(self.sun, T(6)))
+        self.assertEqual(N.send_daily(early), 0)
+        later = timezone.make_aware(datetime.combine(self.sun, T(7, 5)))
+        self.assertEqual(N.send_daily(later), 1)
+        self.assertIn("جدولك اليوم", mail.outbox[-1].subject)
+        self.assertIn("ريم", mail.outbox[-1].body)
+        self.assertEqual(mail.outbox[-1].to, ["th@example.com"])
+        self.assertEqual(N.send_daily(later + timedelta(hours=1)), 0)
+        from django.core.management import call_command
+        from io import StringIO
+        out = StringIO()
+        call_command("run_notifications", stdout=out)
+        self.assertIn("reminders=", out.getvalue())
+
+    def test_low_package_and_repeated_absences(self):
+        from datetime import time as T
+        from django.core import mail
+        from .models import Appointment, Notification, SessionPackage
+        p = SessionPackage.objects.create(child=self.kid, size=3, start_date=self.sun, service=self.svc, therapist=self.th)
+        appts = [Appointment.objects.create(package=p, child=self.kid, therapist=self.th, date=self.sun - timedelta(days=10 - i),
+                                            time=T(9), service=self.svc) for i in range(3)]
+        self.login("sup")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/appointments/{appts[0].pk}/", {"action": "attend"})
+        self.assertIn("قاربت على الانتهاء", mail.outbox[-1].subject)
+        self.assertIn("جلستان", mail.outbox[-1].body)
+        self.assertTrue(Notification.objects.filter(user=self.sup, text__contains="قاربت").exists())
+        n = len(mail.outbox)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/appointments/{appts[1].pk}/", {"action": "absent", "reason": "family", "terms": "breach"})
+        self.assertEqual(len(mail.outbox), n)  # تنبيه الباقة مرة واحدة
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/appointments/{appts[2].pk}/", {"action": "attend"})
+        # ثلاثة غيابات متتالية بعد حضور: تنبيه واحد، والغياب الرابع لا يكرره
+        a2 = [Appointment.objects.create(child=self.kid, therapist=self.th, date=self.sun - timedelta(days=5 - i), time=T(15))
+              for i in range(4)]
+        for a in a2:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(f"/appointments/{a.pk}/", {"action": "absent", "reason": "family", "terms": "ok"})
+        self.assertEqual(Notification.objects.filter(user=self.th, text__contains="غاب ريم 3").count(), 1)
+
+    def test_settings_page_preview_save_reset_test(self):
+        from django.core import mail
+        from .models import NotifyTemplate
+        self.login("sup")
+        r = self.client.get("/schedule/notifications/")
+        self.assertContains(r, "تذكير قبل الموعد")
+        self.assertContains(r, "نذكّركم بموعد ريم")  # معاينة ببيانات تجريبية
+        self.client.post("/schedule/notifications/", {"action": "settings", "reminder_hours": "48", "daily_hour": "6"})
+        self.c1.refresh_from_db()
+        self.assertEqual((self.c1.reminder_hours, self.c1.daily_hour), (48, 6))
+        self.client.post("/schedule/notifications/", {"action": "save", "key": "reminder_parent", "subject": "لا تنسوا موعد {الطفل}",
+                                                      "body": "نص مخصص {الوقت}", "enabled": "1"})
+        row = NotifyTemplate.objects.get(center=self.c1, key="reminder_parent")
+        self.assertEqual((row.subject, row.enabled), ("لا تنسوا موعد {الطفل}", True))
+        self.assertContains(self.client.get("/schedule/notifications/"), "نص مخصص")
+        self.sup.email = "sup@example.com"
+        self.sup.save()
+        self.client.post("/schedule/notifications/", {"action": "test", "key": "reminder_parent"})
+        self.assertEqual(mail.outbox[-1].to, ["sup@example.com"])
+        self.assertEqual(mail.outbox[-1].subject, "[تجربة] لا تنسوا موعد ريم")
+        self.client.post("/schedule/notifications/", {"action": "reset", "key": "reminder_parent"})
+        row.refresh_from_db()
+        self.assertEqual((row.subject, row.body), ("", ""))
+        self.client.post("/schedule/notifications/", {"action": "save", "key": "absences_staff", "body": "x"})  # بلا enabled = إيقاف
+        self.assertFalse(NotifyTemplate.objects.get(center=self.c1, key="absences_staff").enabled)
+        self.client.post("/schedule/notifications/", {"action": "save", "key": "unknown_key", "body": "x"})
+        self.assertFalse(NotifyTemplate.objects.filter(key="unknown_key").exists())
+        self.login("th")
+        self.assertEqual(self.client.get("/schedule/notifications/").status_code, 403)

@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import attendance as A
+from . import notify as N
 from . import scheduling as SC
 from . import permissions as P
 from . import services as S
@@ -101,7 +102,9 @@ def package_create(request, pk):
                                       therapist=_staff(request, request.POST.get("therapist")),
                                       note=(request.POST.get("note") or "")[:300], created_by=request.user)
     rep = {}
-    n = len(A.generate(p, request.POST.getlist("days"), _times(request), report=rep))
+    made = A.generate(p, request.POST.getlist("days"), _times(request), report=rep)
+    n = len(made)
+    N.later(N.booked, made, request.user)
     _skipped_msg(request, rep)
     audit(request, "package_create", child, f"{size} جلسة")
     messages.success(request, f"أُضيفت باقة {size} جلسة" + (f" وجُدول {n} موعداً." if n else ". أضف المواعيد بالتنسيق مع الأسرة."))
@@ -119,9 +122,11 @@ def package_action(request, pid):
     act = request.POST.get("action")
     if act == "generate":
         rep = {}
-        n = len(A.generate(p, request.POST.getlist("days"), _times(request),
-                           _date(request.POST.get("start")) or timezone.localdate(), _staff(request, request.POST.get("therapist")),
-                           report=rep))
+        made = A.generate(p, request.POST.getlist("days"), _times(request),
+                          _date(request.POST.get("start")) or timezone.localdate(), _staff(request, request.POST.get("therapist")),
+                          report=rep)
+        n = len(made)
+        N.later(N.booked, made, request.user)
         _skipped_msg(request, rep)
         messages.success(request, f"جُدول {n} موعداً." if n else "لا يوجد رصيد للجدولة، أو لم تُحدَّد الأيام.")
     elif act == "add":
@@ -137,8 +142,9 @@ def package_action(request, pid):
                 SC.lock([th], [child])
                 ok = not _blocked(request, SC.check(request.center, th, child, d, t, p.minutes, service=p.service))
                 if ok:
-                    Appointment.objects.create(package=p, child=child, date=d, original_date=d, time=t, therapist=th,
-                                               service_id=p.service_id)
+                    new = Appointment.objects.create(package=p, child=child, date=d, original_date=d, time=t, therapist=th,
+                                                     service_id=p.service_id)
+                    N.later(N.booked, [new], request.user)
             if ok:
                 messages.success(request, "أُضيف الموعد.")
     elif act == "close":
@@ -211,14 +217,18 @@ def appt_action(request, aid):
             SC.lock([t, a.therapist_id], [child])
             if _blocked(request, SC.check(request.center, t, child, d, nt, SC.duration(a), exclude=a, service=SC.service_of(a))):
                 return _back(child, f"#a{a.pk}")
+            old = (a.date, a.time, a.therapist_id)
             a.original_date = a.original_date or a.date
             a.date, a.time, a.therapist = d, nt, t
             a.save()
+            N.later(N.moved, a, *old, request.user)
     elif act == "delete":
         if a.status != "scheduled":
             messages.error(request, "لا يُحذف موعد مسجَّل حضوره. أعده لـ«مقرر» أولاً.")
             return _back(child, f"#a{a.pk}")
+        info = N.cancelled_ctx(a)
         a.delete()
+        N.later(N.cancelled, info, request.user)
         audit(request, "appt_delete", child, str(aid))
         if request.POST.get("next") == "schedule":
             messages.success(request, "حُذف الموعد.")
@@ -230,6 +240,8 @@ def appt_action(request, aid):
         a.recorded_by, a.recorded_at = request.user, timezone.now()
     a.note = (request.POST.get("note") or a.note)[:300]
     a.save()
+    if act in ("attend", "absent"):
+        N.later(N.status_changed, a)
     audit(request, "appt_" + act, child, f"{a.date} {a.get_status_display()} {a.get_reason_display()}")
     if act == "absent" and a.reason == "therapist" and a.package:
         messages.info(request, "سُجّل تعذّر الأخصائي ولم يُحسب من الباقة. جدول موعداً تعويضياً من رصيد الباقة.")
@@ -277,6 +289,7 @@ def parent_apologize(request, aid):
     a.note = (request.POST.get("note") or "")[:300]
     a.recorded_by, a.recorded_at = request.user, timezone.now()
     a.save()
+    N.later(N.status_changed, a)
     first = a.child.name.split()[0] if a.child.name else ""
     txt = (f"اعتذرت أسرة {first} عن موعد {a.date:%Y-%m-%d}"
            + (" (متوافق مع الشروط — لا يُحسب)" if terms == "ok" else " (غير متوافق مع الشروط — يُحسب من الباقة)"))

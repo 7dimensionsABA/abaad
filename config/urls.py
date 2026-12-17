@@ -186,6 +186,7 @@ urlpatterns = [
     path("schedule/move/", vsch.move_api, name="schedule_move"),
     path("schedule/hours/", vsch.hours, name="schedule_hours"),
     path("schedule/services/", vsch.services, name="schedule_services"),
+    path("schedule/notifications/", vsch.notifications, name="schedule_notifications"),
     path("pro/", vnet.public_home, name="network_public"),
     path("network/", vnet.home, name="network_home"),
     path("network/me/", vnet.edit, name="network_edit"),

@@ -102,6 +102,8 @@ def auto_attend(session):
         a.reason, a.terms = "", ""
         a.recorded_by, a.recorded_at = session.therapist, timezone.now()
         a.save()
+        from . import notify as N
+        N.later(N.status_changed, a)
     return a
 
 
