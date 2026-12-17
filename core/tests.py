@@ -258,10 +258,10 @@ class PlanAndRoleTests(Base):
         return self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps({"blocks": [{"goal": self.goal.pk, "phase": "training", "seq": ["+"]}]}), content_type="application/json")
 
     def test_pro_plan_limits_and_self_approval(self):
-        self.c1.plan = "pro"
+        self.c1.plan, self.c1.account_type = "pro", "solo"
         self.c1.save()
         admin = User.objects.create_user("solo", password=PW, role="center_admin", center=self.c1)
-        User.objects.create_user("th3", password=PW, role="therapist", center=self.c1)  # 5 حسابات = حد المحترف
+        User.objects.create_user("th3", password=PW, role="therapist", center=self.c1)  # أكثر من حسابين = فوق حد المستقل
         self.kid.therapists.add(admin)
         self.login("solo")
         # لا لوحة مركز ولا سجل عمليات في هذه الباقة
@@ -2663,7 +2663,70 @@ class ReferralTests(Base):
 
 class SignupTests(TestCase):
     DATA = {"center_name": "مركز الضياء", "name": "نورة", "country": "SA", "city": "الرياض", "email": "Noura@Example.sa", "phone": "0551234567",
-            "password": "Strong-pass-2026", "agree": "on"}
+            "password": "Strong-pass-2026", "agree": "on", "account_type": "center", "plan": "pro"}
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()  # حد التسجيل لكل جهاز لا يتراكم بين الاختبارات
+
+    def _verify(self, **extra):
+        from core.models import PendingSignup
+        self.client.post("/signup/", dict(self.DATA, **extra))
+        self.client.get(f"/signup/verify/{PendingSignup.objects.get().token}/")
+        return User.objects.get(email="noura@example.sa").center
+
+    def test_signup_shows_plans_for_each_account_type(self):
+        r = self.client.get("/signup/")
+        self.assertContains(r, "أخصائي مستقل")
+        self.assertContains(r, 'name="plan" value="center" data-kind="center"')
+        self.assertNotContains(r, 'name="plan" value="center" data-kind="solo"')  # المؤسسات للمراكز فقط
+        self.assertContains(r, 'name="plan" value="pro" data-kind="solo"')
+
+    def test_marketing_link_preselects_type_and_plan(self):
+        r = self.client.get("/signup/?type=solo")
+        self.assertContains(r, 'name="plan" value="pro" data-kind="solo" checked')
+        r = self.client.get("/signup/?type=solo&plan=center")  # غير متاحة للمستقل: يُختار المحترف
+        self.assertContains(r, 'name="plan" value="pro" data-kind="solo" checked')
+        r = self.client.get("/signup/?type=center&plan=free")
+        self.assertContains(r, 'name="plan" value="free" data-kind="center" checked')
+
+    def test_account_type_required_and_solo_cannot_pick_enterprise(self):
+        from core.models import PendingSignup
+        data = dict(self.DATA)
+        data.pop("account_type")
+        self.assertContains(self.client.post("/signup/", data), "اختر: مركز أو أخصائي مستقل.")
+        r = self.client.post("/signup/", dict(self.DATA, account_type="solo", plan="center"))
+        self.assertContains(r, "متاحة للمراكز فقط")
+        self.assertFalse(PendingSignup.objects.exists())
+
+    def test_solo_pro_starts_pro_trial(self):
+        c = self._verify(account_type="solo", plan="pro")
+        self.assertEqual((c.account_type, c.plan), ("solo", "trial"))
+
+    def test_center_enterprise_starts_enterprise_trial(self):
+        from core import permissions as P
+        c = self._verify(plan="center")
+        self.assertEqual((c.account_type, c.plan), ("center", "trial_center"))
+        self.assertTrue(P.has_feature(c, "center_dashboard"))
+        c.subscription_ends = c.subscription_ends.replace(year=2000)
+        self.assertTrue(c.expire_trial_if_due())
+        self.assertEqual(c.plan, "free")
+
+    def test_staff_limits_by_account_type(self):
+        from core import permissions as P
+        for kind, plan, n in [("solo", "pro", 2), ("center", "pro", 7), ("supervision", "pro", 1), ("solo", "trial", 2),
+                              ("center", "trial", 7), ("supervision", "free", 1), ("center", "center", None)]:
+            self.assertEqual(P.limit_staff(Center(name="x", account_type=kind, plan=plan)), n, (kind, plan))
+        self.assertEqual(P.limit_staff(Center(name="x", account_type="solo", plan="pro", max_staff=4)), 4)  # استثناء المنصة يبقى
+
+    def test_supervision_type_not_offered_at_signup(self):
+        self.assertNotContains(self.client.get("/signup/"), 'value="supervision"')
+        r = self.client.post("/signup/", dict(self.DATA, account_type="supervision"))
+        self.assertTrue(r.context["form"].errors.get("account_type"))
+
+    def test_free_plan_starts_free_without_end_date(self):
+        c = self._verify(account_type="solo", plan="free")
+        self.assertEqual((c.plan, c.subscription_ends), ("free", None))
 
     def test_signup_shows_terms_and_privacy_links(self):
         r = self.client.get("/signup/")

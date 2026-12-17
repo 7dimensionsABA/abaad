@@ -1,23 +1,107 @@
-{% extends "core/bare.html" %}{% block title %}سجّل مجاناً{% endblock %}
+{% extends "core/bare.html" %}{% block title %}سجّل مجاناً{% endblock %}{% block width %}600px{% endblock %}
 {% block body %}
+<style>
+.su-step{font-weight:800;margin:18px 0 8px;display:flex;gap:8px;align-items:center}
+.su-step b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--p);color:#fff;font-size:13px}
+.su-types{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.su-opt{position:relative;display:block;border:2px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;background:#fff;transition:border-color .15s,box-shadow .15s}
+.su-opt:hover{border-color:#b9d8d2}
+.su-opt input{position:absolute;opacity:0;pointer-events:none}
+.su-opt:has(input:checked){border-color:var(--p);box-shadow:0 0 0 3px var(--p2);background:#fbfefd}
+.su-opt:has(input:focus-visible){outline:3px solid #9cc9c0;outline-offset:2px}
+.su-opt .ic{font-size:26px;line-height:1}
+.su-opt .t{display:block;font-weight:800;font-size:16px;margin-top:6px}
+.su-opt .d{display:block;color:var(--mut);font-size:13px}
+.su-plans{display:grid;gap:10px}
+.su-plan .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.su-plan .pr{font-size:13px;color:var(--ink);font-weight:700}
+.su-plan ul{margin:6px 0 0;padding:0 18px 0 0;font-size:13px;color:var(--mut)}
+.su-plan .tr{display:block;margin-top:6px;font-size:12.5px;color:var(--p);font-weight:700}
+.su-group[hidden]{display:none}
+.su-group h4{margin:4px 0 6px;font-size:13px;color:var(--mut)}
+.js .su-group h4{display:none}
+@media (max-width:480px){.su-types{grid-template-columns:1fr}}
+</style>
 {% if referrer %}<p class="tag ok" style="display:inline-block;margin-top:12px">دعوة من {{ referrer.name }}: شهران مجاناً عند اشتراكك</p>{% endif %}
-<h2 style="margin:14px 0 6px">جرّب كل امتيازات المحترف مجاناً</h2>
-<p class="help" style="margin:0 0 14px">{{ trial_days }} يوماً بكل الأدوات، بدون بطاقة دفع. بعدها تستمر مجاناً في باقة «انطلاقة» إن لم تشترك، وتبقى بياناتك كما هي.</p>
+<h2 style="margin:14px 0 6px">ابدأ مع أبعاد</h2>
+<p class="help" style="margin:0 0 6px">اختر نوع حسابك، ثم الباقة المناسبة. الباقات المدفوعة تبدأ بتجربة مجانية {{ trial_days }} يوماً بلا بطاقة دفع، وبعدها تستمر مجاناً في «انطلاقة» إن لم تشترك، وتبقى بياناتك كما هي.</p>
 {% if form.errors %}<div class="formerr" id="formerr" role="alert" tabindex="-1">
   <b>⚠️ لم يُنشأ الحساب بعد. صحّح ما يلي ثم اضغط «إنشاء الحساب»:</b>
   <ul>{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}
-  {% for f in form %}{% if f.errors and f.name != "company" %}{% for e in f.errors %}<li><a href="#{{ f.id_for_label }}">{% if f.name == "agree" %}الموافقة على الشروط{% elif f.name == "city_other" %}اسم المدينة{% else %}{{ f.label }}{% endif %}</a>: {{ e }}</li>{% endfor %}{% endif %}{% endfor %}</ul>
+  {% for f in form %}{% if f.errors and f.name != "company" %}{% for e in f.errors %}<li><a href="#{% if f.name == 'account_type' %}su-type{% elif f.name == 'plan' %}su-plan{% else %}{{ f.id_for_label }}{% endif %}">{% if f.name == "agree" %}الموافقة على الشروط{% elif f.name == "city_other" %}اسم المدينة{% else %}{{ f.label }}{% endif %}</a>: {{ e }}</li>{% endfor %}{% endif %}{% endfor %}</ul>
   {% if not form.password.errors and form.is_bound %}<div class="mut" style="font-size:12.5px">لأمانك لا نحتفظ بكلمة المرور بعد الإرسال: أعد كتابتها.</div>{% endif %}
 </div>{% endif %}
-<form method="post" novalidate>{% csrf_token %}{% if referrer %}<input type="hidden" name="ref" value="{{ referrer.referral_code }}">{% endif %}
-{% for f in form %}{% if f.name == "company" %}<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap" aria-hidden="true">{{ f }}</div>
+<form method="post" novalidate id="su-form">{% csrf_token %}{% if referrer %}<input type="hidden" name="ref" value="{{ referrer.referral_code }}">{% endif %}
+
+<fieldset id="su-type" style="border:0;padding:0;margin:0"{% if form.account_type.errors %} class="has-err"{% endif %}>
+  <legend class="su-step"><b>1</b> أنت تسجّل بصفتك</legend>
+  <div class="su-types">
+  {% for val, label in account_types %}
+    <label class="su-opt"><input type="radio" name="account_type" value="{{ val }}"{% if sel_type == val %} checked{% endif %} required>
+      <span class="ic" aria-hidden="true">{% if val == "center" %}🏥{% else %}🧑‍⚕️{% endif %}</span>
+      <span class="t">{% if val == "center" %}مركز{% else %}أخصائي مستقل{% endif %}</span>
+      <span class="d">{% if val == "center" %}مركز أو عيادة فيها فريق: مدير ومشرفون وأخصائيون{% else %}تعمل بنفسك مع أطفالك، في عيادتك أو بالزيارات المنزلية{% endif %}</span>
+    </label>
+  {% endfor %}
+  </div>
+  {% for e in form.account_type.errors %}<span class="err">{{ e }}</span>{% endfor %}
+</fieldset>
+
+<fieldset id="su-plan" style="border:0;padding:0;margin:0"{% if form.plan.errors %} class="has-err"{% endif %}>
+  <legend class="su-step"><b>2</b> اختر باقتك</legend>
+  <p class="help" id="su-plan-hint">{% if not sel_type %}اختر نوع حسابك أولاً لتظهر الباقات المتاحة لك.{% endif %}</p>
+  {% for kind, plans in plans_by_type.items %}
+  <div class="su-group" data-kind="{{ kind }}">
+    <h4>{% if kind == "center" %}باقات المراكز{% else %}باقات الأخصائي المستقل{% endif %}</h4>
+    <div class="su-plans">
+    {% for p in plans %}
+      <label class="su-opt su-plan"><input type="radio" name="plan" value="{{ p.key }}" data-kind="{{ kind }}"{% if sel_type == kind and sel_plan == p.key %} checked{% endif %}>
+        <span class="row"><span class="t" style="margin:0">{{ p.name }}</span>{% if p.tag %}<span class="tag {% if p.days %}p{% else %}ok{% endif %}">{{ p.tag }}</span>{% endif %}</span>
+        <span class="pr">{{ p.price }}</span>
+        <ul>{% for x in p.points %}<li>{{ x }}</li>{% endfor %}</ul>
+        {% if p.days %}<span class="tr">✓ تبدأ بتجربة مجانية {{ p.days }} يوماً بكل امتيازاتها</span>{% endif %}
+      </label>
+    {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  {% for e in form.plan.errors %}<span class="err">{{ e }}</span>{% endfor %}
+  <p class="help" style="margin-top:8px">الأسعار غير شاملة ضريبة القيمة المضافة، والاشتراك سنوي. لا يُطلب منك دفع شيء الآن.</p>
+</fieldset>
+
+<div class="su-step"><b>3</b> بياناتك</div>
+{% for f in form %}{% if f.name == "account_type" or f.name == "plan" %}
+{% elif f.name == "company" %}<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap" aria-hidden="true">{{ f }}</div>
 {% elif f.name == "agree" %}<p{% if f.errors %} class="has-err"{% endif %}><label style="display:flex;gap:8px;align-items:center">{{ f }} <span>أوافق على {% if terms_url %}<a href="{{ terms_url }}" target="_blank" rel="noopener">شروط الاستخدام</a>{% else %}شروط الاستخدام{% endif %} و{% if privacy_url %}<a href="{{ privacy_url }}" target="_blank" rel="noopener">سياسة الخصوصية</a>{% else %}سياسة الخصوصية{% endif %}</span></label>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>
+{% elif f.name == "center_name" %}<p{% if f.errors %} class="has-err"{% endif %}><label for="{{ f.id_for_label }}" id="su-name-label">{{ f.label }}</label>{{ f }}<span class="help" id="su-name-help">{{ f.help_text }}</span>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>
 {% else %}<p{% if f.errors %} class="has-err"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<span class="help">{{ f.help_text }}</span>{% endif %}{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>{% endif %}{% endfor %}
-<button class="btn pri" style="width:100%;justify-content:center">إنشاء الحساب</button>
+<button class="btn pri" id="su-submit" style="width:100%;justify-content:center">إنشاء الحساب</button>
 </form>
 <p style="text-align:center;margin-top:14px">لديك حساب؟ <a href="{% url 'login' %}">سجّل الدخول</a></p>
 {% include "core/_geo_js.html" %}
-<script>(function(){var b=document.getElementById('formerr');if(!b)return;b.scrollIntoView({block:'start'});b.focus({preventScroll:true});
+<script>(function(){
+document.documentElement.classList.add('js');
+var form=document.getElementById('su-form'),groups=form.querySelectorAll('.su-group'),hint=document.getElementById('su-plan-hint'),
+    nameL=document.getElementById('su-name-label'),nameH=document.getElementById('su-name-help'),btn=document.getElementById('su-submit');
+var DEF={center:'center',solo:'pro'};
+var COPY={center:['اسم المركز',''],solo:['اسم العيادة أو اسمك المهني','يظهر في رأس تقاريرك. تقدر تغيّره لاحقاً من الإعدادات.']};
+function kind(){var r=form.querySelector('input[name=account_type]:checked');return r?r.value:'';}
+function plan(){return form.querySelector('input[name=plan]:checked');}
+function sync(fromType){
+  var k=kind();
+  groups.forEach(function(g){var on=g.dataset.kind===k;g.hidden=!on;g.querySelectorAll('input').forEach(function(i){i.disabled=!on;});});
+  hint.textContent=k?'':'اختر نوع حسابك أولاً لتظهر الباقات المتاحة لك.';
+  var p=plan();
+  if(k&&(!p||p.dataset.kind!==k)){if(p)p.checked=false;var d=form.querySelector('input[name=plan][data-kind='+k+'][value='+DEF[k]+']');if(d)d.checked=true;p=plan();}
+  if(k){nameL.textContent=COPY[k][0];nameH.textContent=COPY[k][1];}
+  var lab=p?p.closest('label').querySelector('.tr'):null;
+  btn.textContent=p?(lab?'إنشاء الحساب وبدء التجربة المجانية':'إنشاء الحساب المجاني'):'إنشاء الحساب';
+  if(fromType&&k)document.getElementById('su-plan').scrollIntoView({behavior:'smooth',block:'start'});
+}
+form.querySelectorAll('input[name=account_type]').forEach(function(r){r.addEventListener('change',function(){sync(true);});});
+form.querySelectorAll('input[name=plan]').forEach(function(r){r.addEventListener('change',function(){sync(false);});});
+sync(false);
+var b=document.getElementById('formerr');if(!b)return;b.scrollIntoView({block:'start'});b.focus({preventScroll:true});
 var first=document.querySelector('p.has-err input:not([type=hidden]),p.has-err select');if(first)first.setAttribute('aria-invalid','true');
 document.querySelectorAll('p.has-err input,p.has-err select').forEach(function(x){x.setAttribute('aria-invalid','true');x.addEventListener('input',function(){x.closest('p').classList.remove('has-err');},{once:true});});})();</script>
 {% endblock %}
