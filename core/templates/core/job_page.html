@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}{{ job.title }} · {{ job.org.name }}{% endblock %}
+{% block head %}<meta name="description" content="{{ job.title }} في {{ job.org.name }}{% if job.city %} — {{ job.city }}{% endif %}. {{ job.description|truncatechars:140 }}">{% if not job.accepting %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block content %}{% include "core/_job_page_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_job_page_body.html" %}</div>{% endblock %}

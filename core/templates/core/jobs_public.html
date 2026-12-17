@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}الوظائف · الشبكة المهنية{% endblock %}
+{% block head %}<meta name="description" content="وظائف أخصائيي تحليل السلوك والتخاطب والعلاج الوظيفي والتربية الخاصة في مراكز التأهيل.">{% if f.q %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block content %}{% include "core/_jobs_public_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_jobs_public_body.html" %}</div>{% endblock %}

@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}{{ ev.title }} · الفعاليات{% endblock %}
+{% block head %}<meta name="description" content="{{ ev.get_kind_display }}: {{ ev.title }} — {{ ev.starts_at|date:'Y-m-d' }}">{% endblock %}
+{% block content %}{% include "core/_event_page_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_event_page_body.html" %}</div>{% endblock %}

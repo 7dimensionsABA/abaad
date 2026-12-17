@@ -1,0 +1,7 @@
+<div class="pubnet">{% include "core/_pubnav.html" with pubtab="events" %}
+<div class="card">{% if ev.cancelled %}<div class="hint">أُلغيت هذه الفعالية.</div>{% endif %}<span class="pbadge">{{ ev.get_kind_display }}</span>{% if ev.is_free %}<span class="pbadge ok">مجانية</span>{% endif %}
+<h1 style="margin:6px 0">{{ ev.title }}</h1>
+<div>🗓 {{ ev.starts_at|date:"l Y-m-d · H:i" }}</div><div>📍 {% if ev.online %}عن بُعد{% else %}{{ ev.city }}{% if ev.location %} · {{ ev.location }}{% endif %}{% endif %}</div>
+<div class="mut">ينظمها: {% if ev.org %}<a href="{% url 'org_page' ev.org.slug %}">{{ ev.org.name }}</a>{% else %}{% if ev.organizer.pro %}<a href="{% url 'network_profile' ev.organizer.pro.slug %}">{{ ev.organizer.name }}</a>{% else %}{{ ev.organizer.name }}{% endif %}{% endif %}</div>
+{% if ev.description %}<p style="white-space:pre-line">{{ ev.description }}</p>{% endif %}
+{% if ev.link and not ev.cancelled %}<a class="btn pri" href="{{ ev.link }}" target="_blank" rel="noopener nofollow">التسجيل أو الحضور</a>{% endif %}</div></div>

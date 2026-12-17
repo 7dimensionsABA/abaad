@@ -1,0 +1,12 @@
+<div class="pubnet">{% include "core/_pubnav.html" with pubtab="orgs" %}
+<section class="pubhero"><h1>الجهات في الشبكة المهنية</h1><p>مراكز التأهيل والمدارس والجمعيات ومراكز التدريب المعتمدة من فريق أبعاد.</p>
+<form method="get" class="pubsearch" role="search"><input name="q" value="{{ f.q|default:'' }}" placeholder="اسم الجهة أو المدينة" aria-label="ابحث في الجهات"><button class="btn pri">بحث</button></form></section>
+<section class="card"><form method="get" class="row pubfilter">{% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
+<select name="kind" aria-label="نوع الجهة"><option value="">كل الأنواع</option>{% for k, l in kinds %}<option value="{{ k }}" {% if f.kind == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="country" aria-label="الدولة"><option value="">كل الدول</option>{% for k, l in countries %}<option value="{{ k }}" {% if f.country == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="city" aria-label="المدينة"><option value="">كل المدن</option>{% for c in cities %}<option {% if f.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+<select name="population" aria-label="الفئة"><option value="">كل الفئات</option>{% for k, l in t_populations %}<option value="{{ k }}" {% if f.population == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<button class="btn sm">تصفية</button>{% if filtered %}<a class="btn sm" href="{% url 'orgs_public' %}">مسح</a>{% endif %}</form>
+<div class="pgrid" style="margin-top:12px">{% for o in orgs %}<a class="pcard" href="{% url 'org_page' o.slug %}"><div class="row" style="gap:10px;align-items:center"><span class="pavatar oav" aria-hidden="true">{{ o.name|slice:":1" }}</span><div><b>{{ o.name }}</b><div class="mut" style="font-size:13px">{{ o.get_kind_display }}{% if o.city %} · {{ o.city }}{% endif %}</div></div></div>
+<div style="margin-top:6px"><span class="pbadge ok">✓ جهة معتمدة</span>{% if o.prem %}<span class="pbadge gold">★ مميزة</span>{% endif %}</div></a>
+{% empty %}<div class="pubempty"><b>{% if filtered %}لا توجد جهات مطابقة{% else %}كن أول جهة في الشبكة{% endif %}</b><p class="mut" style="margin:6px 0 10px">أنشئ صفحة جهتك وارفع وثائقها، وتظهر هنا بعد الموافقة.</p><a class="btn pri" href="{% if user.is_authenticated %}{% url 'my_orgs' %}{% else %}{% url 'signup' %}{% endif %}">أنشئ صفحة جهة</a></div>{% endfor %}</div></section></div>

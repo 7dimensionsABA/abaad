@@ -4679,3 +4679,89 @@ class ProFieldsTiersTests(Base):
         self.client.get(f"/p/{a.slug}/")
         self.client.force_login(self.th)
         self.assertContains(self.client.get("/network/me/"), self.c2.name)
+
+
+class ProOrgsJobsEventsTests(Base):
+    def _png(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return SimpleUploadedFile("cr.png", b"\x89PNG\r\n\x1a\n" + b"0" * 100, content_type="image/png")
+
+    def test_org_lifecycle_docs_team_jobs(self):
+        from .models import Job, JobApplication, Organization, OrgMember
+        self.login("sup")
+        self.client.post("/network/orgs/", {"action": "create", "o-name": "مركز الضياء للتأهيل", "o-kind": "center",
+                                           "o-sector": "private", "o-country": "SA", "o-city": "الرياض",
+                                           "o-populations": ["autism"], "o-phone": "0112345678"})
+        org = Organization.objects.get()
+        self.assertEqual((org.status, org.owner, org.phone), ("pending", self.sup, "+966112345678"))
+        # قيد المراجعة: مخفية عن الزائر
+        self.client.logout()
+        self.assertEqual(self.client.get(f"/pro/o/{org.slug}/").status_code, 404)
+        self.assertNotContains(self.client.get("/pro/orgs/"), "مركز الضياء")
+        # الوثائق: رفض الملفات غير المسموحة
+        self.login("sup")
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.client.post(f"/network/orgs/{org.slug}/", {"action": "doc", "title": "x", "file": SimpleUploadedFile("a.exe", b"MZ..")})
+        self.assertEqual(org.documents.count(), 0)
+        self.client.post(f"/network/orgs/{org.slug}/", {"action": "doc", "title": "السجل التجاري", "file": self._png()})
+        d = org.documents.get()
+        self.assertEqual(self.client.get(f"/network/orgs/{org.slug}/doc/{d.pk}/")["Content-Type"], "image/png")
+        self.login("th")
+        self.assertEqual(self.client.get(f"/network/orgs/{org.slug}/doc/{d.pk}/").status_code, 403)
+        # اعتماد من مدير المنصة
+        plat = User.objects.create_user("plato", password=PW, role="platform")
+        self.client.force_login(plat)
+        self.assertContains(self.client.get("/platform/network/orgs/"), "مركز الضياء")
+        self.client.post("/platform/network/orgs/", {"oid": org.pk, "action": "approve"})
+        org.refresh_from_db()
+        self.assertEqual(org.status, "approved")
+        self.client.logout()
+        self.assertContains(self.client.get("/pro/orgs/?population=autism"), "مركز الضياء")
+        # طلب انضمام وقبول
+        self.login("th")
+        self.client.post(f"/pro/o/{org.slug}/join/", {"title": "أخصائي سلوك"})
+        m = OrgMember.objects.get(org=org, user=self.th)
+        self.assertEqual(m.status, "requested")
+        self.login("sup")
+        self.client.post(f"/network/orgs/{org.slug}/", {"action": "member_approve", "mid": m.pk})
+        m.refresh_from_db()
+        self.assertEqual(m.status, "approved")
+        # الوظائف: مالكها في مركز بباقة فيها التوظيف
+        self.c1.plan = "pro"
+        self.c1.save()
+        self.client.post(f"/network/orgs/{org.slug}/", {"action": "job", "j-title": "محلل سلوك معتمد", "j-discipline": "aba",
+                                                        "j-employment": "full", "j-country": "SA", "j-city": "الرياض",
+                                                        "j-aba_required": "BCBA", "j-description": "إشراف على برامج تحليل السلوك."})
+        job = Job.objects.get()
+        self.client.logout()
+        self.assertContains(self.client.get("/pro/jobs/?aba=BCBA"), "محلل سلوك معتمد")
+        self.assertContains(self.client.get(f"/pro/jobs/{job.pk}/"), "دخول للتقديم")
+        self.client.force_login(self.c2.users.get(username="other"))
+        self.client.post(f"/pro/jobs/{job.pk}/", {"note": "خبرة 5 سنوات"})
+        self.assertTrue(JobApplication.objects.filter(job=job).exists())
+        self.assertTrue(self.sup.notifications.filter(text__contains="متقدّم جديد").exists())
+
+    def test_jobs_and_events_need_premium(self):
+        from django.utils import timezone
+        from .models import Event, Organization
+        org = Organization.objects.create(owner=self.sup, name="جمعية النور", slug="o-nour", status="approved")
+        self.c1.plan = "free"
+        self.c1.save()
+        self.login("sup")
+        r = self.client.post(f"/network/orgs/{org.slug}/", {"action": "job", "j-title": "x", "j-description": "y",
+                                                            "j-discipline": "aba", "j-employment": "full", "j-country": "SA"})
+        self.assertEqual(r.status_code, 403)
+        when = (timezone.localtime() + timezone.timedelta(days=5)).strftime("%Y-%m-%dT%H:%M")
+        self.assertEqual(self.client.post(f"/network/orgs/{org.slug}/", {"action": "event", "e-title": "محاضرة",
+                                                                         "e-kind": "lecture", "e-starts_at": when}).status_code, 403)
+        org.is_featured = True
+        org.save()
+        self.client.post(f"/network/orgs/{org.slug}/", {"action": "event", "e-title": "محاضرة الدمج", "e-kind": "lecture",
+                                                        "e-starts_at": when, "e-online": "on", "e-country": "SA", "e-is_free": "on"})
+        self.assertTrue(Event.objects.filter(title="محاضرة الدمج").exists())
+        self.client.logout()
+        self.assertContains(self.client.get("/pro/events/"), "محاضرة الدمج")
+        # فعالية فردية: للملف المميز فقط
+        self.login("th")
+        self.assertEqual(self.client.post("/network/orgs/", {"action": "event", "e-title": "x", "e-kind": "lecture",
+                                                            "e-starts_at": when}).status_code, 403)

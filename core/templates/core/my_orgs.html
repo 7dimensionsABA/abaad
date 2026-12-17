@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% block title %}جهاتي وفعالياتي{% endblock %}
+{% block content %}
+<div class="pubnet">{% include "core/_pubnav.html" with pubtab="mine" %}
+<h1>جهاتي وفعالياتي</h1>
+<div class="grid g2 netgrid"><div>
+<div class="card"><h2 style="margin-top:0">الجهات التي أديرها</h2>{% for o in owned %}<div class="credrow"><div><b>{{ o.name }}</b> <span class="mut">· {{ o.get_kind_display }}</span>
+<div>{% if o.status == "approved" %}<span class="pbadge ok">✓ معتمدة</span>{% elif o.status == "pending" %}<span class="pbadge">قيد المراجعة</span>{% else %}<span class="pbadge bad">مرفوضة</span>{% endif %}{% if o.is_premium %}<span class="pbadge gold">★ مميزة</span>{% endif %}</div></div>
+<a class="btn sm pri" href="{% url 'org_manage' o.slug %}">إدارة</a></div>{% empty %}<p class="mut">لا تدير أي جهة بعد.</p>{% endfor %}</div>
+<div class="card"><h2 style="margin-top:0">الجهات التي أعمل فيها</h2>{% for m in joined %}<div class="credrow"><div><a href="{% url 'org_page' m.org.slug %}"><b>{{ m.org.name }}</b></a> <span class="mut">{{ m.title }}</span></div>{% if m.status == "requested" %}<span class="pbadge">بانتظار الموافقة</span>{% else %}<span class="pbadge ok">عضو في الفريق</span>{% endif %}</div>{% empty %}<p class="mut">اطلب الانضمام لفريق جهتك من صفحتها في <a href="{% url 'orgs_public' %}">الجهات</a>.</p>{% endfor %}</div>
+<div class="card" id="events"><h2 style="margin-top:0">فعالياتي الفردية</h2>
+{% for e in my_events %}<div class="credrow"><a href="{% url 'event_page' e.pk %}">{{ e.title }}</a><span class="mut">{{ e.starts_at|date:"Y-m-d H:i" }}{% if e.cancelled %} · ملغاة{% endif %}</span></div>{% endfor %}
+{% if me.is_premium %}<details {% if eform.errors %}open{% endif %} style="margin-top:8px"><summary class="btn sm pri">+ فعالية جديدة</summary><form method="post" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="event">{{ eform.as_p }}<button class="btn pri">نشر الفعالية</button></form></details>
+{% else %}<p class="mut" style="font-size:13px">إنشاء الفعاليات والمحاضرات الفردية متاح للملف ★ المميز. <a href="{% url 'network_edit' %}#tiers">اطلب الترقية</a></p>{% endif %}</div>
+</div><div>
+<div class="card"><h2 style="margin-top:0">+ إنشاء صفحة جهة</h2><p class="mut" style="font-size:13px">أي عضو يستطيع إنشاء صفحة لجهته. تظهر للعموم بعد مراجعة فريق أبعاد لوثائقها الرسمية (سجل تجاري، ترخيص، أو ما يثبت رسميتها).</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="create">{{ form.as_p }}<button class="btn pri">إنشاء الصفحة</button></form></div>
+</div></div></div>
+{% include "core/_geo_js.html" %}
+{% endblock %}

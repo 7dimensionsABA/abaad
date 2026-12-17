@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% block title %}{{ org.name }} · الشبكة المهنية{% endblock %}
+{% block head %}<meta name="description" content="{{ org.name }} — {{ org.get_kind_display }}{% if org.city %} في {{ org.city }}{% endif %}. {{ org.about|truncatechars:140 }}">{% if org.status != "approved" %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block content %}{% include "core/_org_page_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap">{% include "core/_pub_wrap_top.html" %}{% include "core/_org_page_body.html" %}</div>{% endblock %}
