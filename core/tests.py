@@ -2969,6 +2969,299 @@ class BipPhase3Tests(Base):
         self.assertEqual(self.client.get(f"/children/{self.kid.pk}/bip/{self.p.pk}/fidelity/").status_code, 200)
 
 
+class ScheduleTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import time as T
+        from .models import WorkHours
+        self.c1.features_override = {**(self.c1.features_override or {}), "attendance": True}
+        self.c1.save()
+        self.kidb = Child.objects.create(center=self.c1, name="طفل ثان")
+        self.kidb.therapists.add(self.th)
+        for wd in (6, 0, 1, 2, 3):  # الأحد–الخميس
+            WorkHours.objects.create(center=self.c1, weekday=wd, start=T(8), end=T(16))
+        today = timezone.localdate()
+        self.sun = today + timedelta(days=(6 - today.weekday()) % 7 + 7)  # أحد بعد أسبوع على الأقل
+
+    def test_conflicts_and_suggestions(self):
+        from datetime import time as T
+        from . import scheduling as SC
+        from .models import Appointment, TimeOff
+        Appointment.objects.create(child=self.kid, therapist=self.th, date=self.sun, time=T(10), minutes=60)
+        kinds = lambda iss: sorted(i["kind"] for i in iss)
+        # الأخصائي مشغول 10:30 مع طفل آخر
+        self.assertEqual(kinds(SC.check(self.c1, self.th, self.kidb, self.sun, T(10, 30), 60)), ["therapist"])
+        # بعد انتهاء الجلسة متاح
+        self.assertEqual(SC.check(self.c1, self.th, self.kidb, self.sun, T(11), 60), [])
+        # الطفل نفسه مع أخصائي آخر في وقت متداخل
+        self.assertEqual(kinds(SC.check(self.c1, self.th2, self.kid, self.sun, T(10, 15), 30)), ["child"])
+        # خارج ساعات العمل: تنبيه غير مانع
+        iss = SC.check(self.c1, self.th, self.kidb, self.sun, T(17), 60)
+        self.assertEqual((kinds(iss), iss[0]["hard"]), (["hours"], False))
+        self.assertEqual(SC.blocking(iss, force=True), [])
+        # ساعات خاصة للأخصائي تتقدم على ساعات المركز
+        from .models import WorkHours
+        WorkHours.objects.create(center=self.c1, user=self.th2, weekday=6, start=T(14), end=T(20))
+        self.assertEqual(SC.check(self.c1, self.th2, self.kidb, self.sun, T(17), 60), [])
+        self.assertEqual(kinds(SC.check(self.c1, self.th2, self.kidb, self.sun, T(9), 60)), ["hours"])
+        # عطلة المركز تمنع، وإجازة أخصائي تمنعه وحده
+        TimeOff.objects.create(center=self.c1, start_date=self.sun + timedelta(days=1), end_date=self.sun + timedelta(days=1), reason="عيد")
+        self.assertEqual(kinds(SC.check(self.c1, self.th, self.kidb, self.sun + timedelta(days=1), T(9), 60)), ["off"])
+        TimeOff.objects.create(center=self.c1, user=self.th, start_date=self.sun + timedelta(days=2), end_date=self.sun + timedelta(days=2))
+        self.assertEqual(kinds(SC.check(self.c1, self.th, self.kidb, self.sun + timedelta(days=2), T(9), 60)), ["off"])
+        self.assertNotIn("off", kinds(SC.check(self.c1, self.th2, self.kidb, self.sun + timedelta(days=2), T(9), 60)))
+        # الأوقات المتاحة تتجنب 10–11 والعطلة
+        slots = SC.free_slots(self.c1, self.th, self.kidb, self.sun, 60)
+        self.assertIn(SC.mins(T(9)), slots)
+        self.assertNotIn(SC.mins(T(10)), slots)
+        self.assertNotIn(SC.mins(T(9, 30)), slots)
+        self.assertEqual(slots[-1], SC.mins(T(15)))
+        sug = SC.suggest(self.c1, self.th, self.kidb, self.sun, T(10), 60)
+        self.assertTrue(sug and sug[0]["date"] == f"{self.sun:%Y-%m-%d}")
+        self.assertNotIn(f"{self.sun + timedelta(days=1):%Y-%m-%d}", [s["date"] for s in sug])
+
+    def test_package_generation_skips_holidays_and_busy_therapist(self):
+        from datetime import time as T
+        from .models import Appointment, SessionPackage, TimeOff
+        TimeOff.objects.create(center=self.c1, start_date=self.sun, end_date=self.sun, reason="عطلة")
+        Appointment.objects.create(child=self.kidb, therapist=self.th, date=self.sun + timedelta(days=7), time=T(16))
+        self.login("sup")
+        self.client.post(f"/children/{self.kid.pk}/packages/new/", {"size": "4", "start": f"{self.sun:%Y-%m-%d}", "days": ["6"],
+                                                                    "time": "16:00", "therapist": str(self.th.pk)})
+        p = SessionPackage.objects.get(child=self.kid)
+        dates = sorted(a.date for a in p.appointments.all())
+        self.assertEqual(len(dates), 4)
+        self.assertNotIn(self.sun, dates)  # العطلة
+        self.assertNotIn(self.sun + timedelta(days=7), dates)  # الأخصائي مشغول
+        self.assertEqual(dates[0], self.sun + timedelta(days=14))
+
+    def test_calendar_book_move_and_permissions(self):
+        from .models import Appointment
+        self.login("sup")
+        r = self.client.get(f"/schedule/?d={self.sun:%Y-%m-%d}")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "موعد جديد")
+        self.assertNotContains(r, "<b>الجمعة</b>")  # إجازة أسبوعية بلا مواعيد
+        # حجز موعد واحد
+        r = self.client.post("/schedule/book/", {"child": self.kid.pk, "therapist": self.th.pk, "date": f"{self.sun:%Y-%m-%d}",
+                                                 "time": "10:00", "minutes": "60", "back": "/schedule/"})
+        self.assertRedirects(r, "/schedule/", fetch_redirect_response=False)
+        a = Appointment.objects.get(child=self.kid)
+        # حجز متعارض يُرفض
+        self.client.post("/schedule/book/", {"child": self.kidb.pk, "therapist": self.th.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "10:30"})
+        self.assertFalse(Appointment.objects.filter(child=self.kidb).exists())
+        # خارج الساعات: يُرفض بلا تأكيد ويُقبل بالتأكيد
+        self.client.post("/schedule/book/", {"child": self.kidb.pk, "therapist": self.th.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "17:00"})
+        self.assertFalse(Appointment.objects.filter(child=self.kidb).exists())
+        self.client.post("/schedule/book/", {"child": self.kidb.pk, "therapist": self.th.pk, "date": f"{self.sun:%Y-%m-%d}",
+                                             "time": "17:00", "force": "1"})
+        b = Appointment.objects.get(child=self.kidb)
+        # واجهة التحقق
+        j = self.client.post("/schedule/check/", json.dumps({"child": self.kidb.pk, "therapist": self.th.pk, "date": f"{self.sun:%Y-%m-%d}",
+                                                             "time": "10:00", "minutes": 60}), content_type="application/json").json()
+        self.assertEqual(j["issues"][0]["kind"], "therapist")
+        self.assertTrue(j["suggestions"])
+        # النقل بالسحب: متعارض 409، ثم متاح
+        mv = lambda **kw: self.client.post("/schedule/move/", json.dumps({"id": b.pk, **kw}), content_type="application/json")
+        r = mv(date=f"{self.sun:%Y-%m-%d}", time="10:15")
+        self.assertEqual(r.status_code, 409)
+        self.assertFalse(r.json()["soft"])
+        r = mv(date=f"{self.sun:%Y-%m-%d}", time="12:00", therapist=self.th2.pk)
+        self.assertEqual(r.status_code, 200)
+        b.refresh_from_db()
+        self.assertEqual((str(b.time)[:5], b.therapist_id), ("12:00", self.th2.pk))
+        # عرض اليوم يعرض الأخصائيين أعمدة
+        r = self.client.get(f"/schedule/?view=day&d={self.sun:%Y-%m-%d}")
+        self.assertContains(r, self.kid.name)
+        self.assertContains(r, f'data-therapist="{self.th2.pk}"')
+        # الأخصائي يرى جدوله ولا ينقل ولا يحجز
+        self.login("th")
+        r = self.client.get(f"/schedule/?d={self.sun:%Y-%m-%d}")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, "موعد جديد")
+        self.assertEqual(mv(date=f"{self.sun:%Y-%m-%d}", time="13:00").status_code, 403)
+        self.assertEqual(self.client.post("/schedule/book/", {"child": self.kid.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "13:00"}).status_code, 403)
+        # مركز آخر لا يصل
+        self.login("other")
+        self.c2.features_override = {"attendance": True}
+        self.c2.save()
+        self.assertEqual(self.client.post("/schedule/move/", json.dumps({"id": a.pk, "time": "09:00"}), content_type="application/json").status_code, 404)
+
+    def test_repeat_booking_and_hours_page(self):
+        from .models import Appointment, SessionPackage, TimeOff, WorkHours
+        SessionPackage.objects.create(child=self.kid, size=6, start_date=self.sun, minutes=45, therapist=self.th)
+        self.login("sup")
+        self.client.post("/schedule/book/", {"child": self.kid.pk, "therapist": self.th.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "09:00",
+                                             "minutes": "45", "repeat": "1", "days": ["6", "1"]})
+        appts = list(Appointment.objects.filter(child=self.kid))
+        self.assertEqual(len(appts), 6)
+        self.assertTrue(all(a.package_id and a.date.weekday() in (6, 1) for a in appts))
+        # صفحة الساعات: حفظ وصيغة خاطئة
+        r = self.client.post("/schedule/hours/", {"action": "hours", "h_c_6": "8-12، 13:30-17", "h_c_0": "8-16",
+                                                  f"own_{self.th2.pk}": "1", f"h_{self.th2.pk}_6": "14-20"})
+        self.assertRedirects(r, "/schedule/hours/")
+        self.assertEqual(WorkHours.objects.filter(center=self.c1, user__isnull=True).count(), 3)
+        self.assertEqual(WorkHours.objects.filter(user=self.th2).count(), 1)
+        self.client.post("/schedule/hours/", {"action": "hours", "h_c_6": "صباحاً"})
+        self.assertEqual(WorkHours.objects.filter(center=self.c1).count(), 4)  # لم يتغير
+        self.assertContains(self.client.get("/schedule/hours/"), "8-12، 13:30-17")
+        self.client.post("/schedule/hours/", {"action": "off", "start": f"{self.sun:%Y-%m-%d}", "reason": "عيد"})
+        self.assertTrue(TimeOff.objects.filter(center=self.c1, user__isnull=True, reason="عيد").exists())
+        self.login("th")
+        self.assertEqual(self.client.get("/schedule/hours/").status_code, 403)
+
+    def test_hidden_without_feature(self):
+        self.c1.features_override = {}
+        self.c1.save()
+        self.login("sup")
+        self.assertEqual(self.client.get("/schedule/").status_code, 402)
+        self.assertNotContains(self.client.get("/children/"), "/schedule/")
+
+
+class ScheduleDayTimesTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        today = timezone.localdate()
+        self.sun = today + timedelta(days=(6 - today.weekday()) % 7 + 7)
+
+    def test_repeat_with_time_per_day(self):
+        from .models import Appointment, SessionPackage
+        SessionPackage.objects.create(child=self.kid, size=4, start_date=self.sun, therapist=self.th)
+        self.login("sup")
+        self.client.post("/schedule/book/", {"child": self.kid.pk, "therapist": self.th.pk, "date": f"{self.sun:%Y-%m-%d}",
+                                             "time": "16:00", "repeat": "1", "days": ["6", "1"], "time_6": "16:00", "time_1": "10:00"})
+        got = {(a.date.weekday(), str(a.time)[:5]) for a in Appointment.objects.filter(child=self.kid)}
+        self.assertEqual(got, {(6, "16:00"), (1, "10:00")})
+        self.assertEqual(Appointment.objects.filter(child=self.kid).count(), 4)
+
+    def test_package_form_time_per_day(self):
+        from .models import Appointment
+        self.login("sup")
+        self.client.post(f"/children/{self.kid.pk}/packages/new/", {"size": "4", "start": f"{self.sun:%Y-%m-%d}", "days": ["6", "1"],
+                                                                    "time": "16:00", "time_1": "10:00"})
+        got = {(a.date.weekday(), str(a.time)[:5]) for a in Appointment.objects.filter(child=self.kid)}
+        self.assertEqual(got, {(6, "16:00"), (1, "10:00")})
+
+
+class ScheduleEdgeTests(Base):
+    """حالات حدّية للجدول."""
+
+    def setUp(self):
+        super().setUp()
+        from datetime import time as T
+        from .models import WorkHours
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.kidb = Child.objects.create(center=self.c1, name="طفل ب")
+        for wd in (6, 0, 1, 2, 3):
+            WorkHours.objects.create(center=self.c1, weekday=wd, start=T(8), end=T(13))
+            WorkHours.objects.create(center=self.c1, weekday=wd, start=T(14), end=T(16))
+        today = timezone.localdate()
+        self.sun = today + timedelta(days=(6 - today.weekday()) % 7 + 7)
+
+    def kinds(self, th, kid, d, t, m=60, exclude=None):
+        from . import scheduling as SC
+        return sorted(i["kind"] for i in SC.check(self.c1, th, kid, d, t, m, exclude=exclude))
+
+    def test_boundaries_breaks_and_back_to_back(self):
+        from datetime import time as T
+        from .models import Appointment
+        # ينتهي مع نهاية الدوام بالضبط: مسموح. يتجاوزه بربع ساعة: تنبيه
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(15)), [])
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(15, 15)), ["hours"])
+        # يبدأ مع بداية الدوام: مسموح، وقبلها: تنبيه
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(8)), [])
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(7, 45)), ["hours"])
+        # يقطع الاستراحة 13–14: تنبيه، وبعدها مباشرة: مسموح
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(12, 30)), ["hours"])
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(14)), [])
+        # متتاليان بلا تداخل (10–11 ثم 11–12): مسموح، وبتداخل دقيقة واحدة: ممنوع
+        Appointment.objects.create(child=self.kid, therapist=self.th, date=self.sun, time=T(10), minutes=60)
+        self.assertEqual(self.kinds(self.th, self.kidb, self.sun, T(11)), [])
+        self.assertEqual(self.kinds(self.th, self.kidb, self.sun, T(9)), [])
+        self.assertEqual(self.kinds(self.th, self.kidb, self.sun, T(10, 59), 1), ["therapist"])
+        self.assertEqual(self.kinds(self.th, self.kidb, self.sun, T(9, 1)), ["therapist"])
+        # الجمعة يوم إجازة أسبوعية: تنبيه
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun + timedelta(days=5), T(10)), ["hours"])
+
+    def test_duration_from_package_and_absent_frees_slot(self):
+        from datetime import time as T
+        from .models import Appointment, SessionPackage
+        p = SessionPackage.objects.create(child=self.kid, size=12, start_date=self.sun, minutes=45)
+        a = Appointment.objects.create(package=p, child=self.kid, therapist=self.th, date=self.sun, time=T(10))
+        self.assertEqual(self.kinds(self.th, self.kidb, self.sun, T(10, 45)), [])  # الباقة 45 دقيقة
+        self.assertEqual(self.kinds(self.th, self.kidb, self.sun, T(10, 30)), ["therapist"])
+        a.status, a.reason = "absent", "family"
+        a.save()
+        self.assertEqual(self.kinds(self.th, self.kidb, self.sun, T(10)), [])  # الغياب لا يشغل الوقت
+        a.status = "attended"
+        a.save()
+        self.assertEqual(self.kinds(self.th, self.kidb, self.sun, T(10)), ["therapist"])  # الحضور يشغله
+
+    def test_partial_leave_and_untimed(self):
+        from datetime import time as T
+        from .models import Appointment, TimeOff
+        TimeOff.objects.create(center=self.c1, user=self.th, start_date=self.sun, end_date=self.sun, start_time=T(14), end_time=T(16))
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(10)), [])
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(15)), ["off"])
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(13, 30)), ["hours", "off"])
+        # إجازة ممتدة عدة أيام
+        TimeOff.objects.create(center=self.c1, start_date=self.sun + timedelta(days=1), end_date=self.sun + timedelta(days=3))
+        for i in (1, 2, 3):
+            self.assertEqual(self.kinds(self.th2, self.kidb, self.sun + timedelta(days=i), T(9)), ["off"])
+        self.assertEqual(self.kinds(self.th2, self.kidb, self.sun + timedelta(days=4), T(9)), [])
+        # موعد بلا وقت للطفل يمنع حجزاً آخر له في اليوم نفسه
+        Appointment.objects.create(child=self.kidb, date=self.sun + timedelta(days=7))
+        self.assertEqual(self.kinds(self.th2, self.kidb, self.sun + timedelta(days=7), T(9)), ["child"])
+
+    def test_move_onto_itself_and_status_guard(self):
+        from datetime import time as T
+        from .models import Appointment
+        a = Appointment.objects.create(child=self.kid, therapist=self.th, date=self.sun, time=T(10), minutes=60)
+        self.assertEqual(self.kinds(self.th, self.kid, self.sun, T(10, 30), exclude=a), [])  # لا يتعارض مع نفسه
+        self.login("sup")
+        mv = lambda **kw: self.client.post("/schedule/move/", json.dumps({"id": a.pk, **kw}), content_type="application/json")
+        self.assertEqual(mv(date=f"{self.sun:%Y-%m-%d}", time="10:30").status_code, 200)
+        a.status = "attended"
+        a.save()
+        self.assertEqual(mv(date=f"{self.sun:%Y-%m-%d}", time="11:00").status_code, 400)  # المسجَّل حضوره لا يُنقل
+        # موعد غير موجود أو لطفل لا يراه
+        self.assertEqual(self.client.post("/schedule/move/", json.dumps({"id": 999999}), content_type="application/json").status_code, 404)
+
+    def test_year_boundary_repeat_and_week_view(self):
+        from datetime import date as D, time as T
+        from .models import Appointment, SessionPackage
+        from .views_schedule import week_start
+        self.assertEqual(week_start(D(2027, 1, 1)), D(2026, 12, 27))  # الجمعة 1 يناير ← الأحد 27 ديسمبر
+        self.assertEqual(week_start(D(2026, 12, 27)), D(2026, 12, 27))
+        p = SessionPackage.objects.create(child=self.kid, size=6, start_date=D(2026, 12, 20), therapist=self.th)
+        from . import attendance as A
+        made = A.generate(p, ["6", "2"], T(9), start=D(2026, 12, 27))
+        self.assertEqual([a.date for a in made][:3], [D(2026, 12, 27), D(2026, 12, 30), D(2027, 1, 3)])
+        self.login("sup")
+        r = self.client.get("/schedule/?d=2027-01-01")
+        self.assertContains(r, "12-27")
+        self.assertContains(r, "12-31")
+        self.assertEqual(self.client.get("/schedule/?d=2027-01-01&view=day").status_code, 200)
+        self.assertEqual(self.client.get("/schedule/?d=not-a-date").status_code, 200)  # تاريخ غير صالح: اليوم
+
+    def test_bad_inputs_are_rejected_safely(self):
+        from .models import Appointment
+        from .views_schedule import parse_ranges
+        self.assertEqual(parse_ranges("8-12، 13:30-17"), [(480, 720), (810, 1020)])
+        self.assertEqual(parse_ranges(""), [])
+        self.assertIsNone(parse_ranges("12-8"))  # النهاية قبل البداية
+        self.assertIsNone(parse_ranges("8-12، 11-14"))  # فترتان متداخلتان
+        self.assertIsNone(parse_ranges("8-25"))
+        self.login("sup")
+        for data in ({"child": self.kid.pk, "date": "x", "time": "10:00"}, {"child": self.kid.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "25:00"},
+                     {"child": self.kid.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "10:00", "minutes": "abc", "therapist": "zz"}):
+            self.assertEqual(self.client.post("/schedule/book/", data).status_code, 302)
+        self.assertEqual(Appointment.objects.filter(child=self.kid).count(), 1)  # فقط الحجز ذو المدة غير الصالحة (60 افتراضياً)
+        self.assertEqual(self.client.post("/schedule/book/", {"child": self.kid2.pk, "date": f"{self.sun:%Y-%m-%d}", "time": "10:00"}).status_code, 404)
+        self.assertEqual(self.client.post("/schedule/move/", "not json", content_type="application/json").status_code, 404)
 # ------------------------------------------------------------------ دليل الاستخدام
 class GuideCoverageTests(TestCase):
     """يفشل إذا أُضيفت صفحة أو تبويب في ملف الطفل بلا شرح في core/guide/articles."""

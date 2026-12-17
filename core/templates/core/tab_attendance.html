@@ -23,8 +23,8 @@
       <form method="post" action="{% url 'package_action' p.pk %}" class="row" style="margin-top:6px">{% csrf_token %}<input type="hidden" name="action" value="add"><input type="date" name="date" required style="max-width:150px"><input type="time" name="time" style="max-width:110px"><button class="btn sm pri">إضافة</button></form></details>
     <details><summary class="btn sm">جدولة الرصيد ({{ b.to_schedule }}) على أيام ثابتة</summary>
       <form method="post" action="{% url 'package_action' p.pk %}" style="margin-top:6px">{% csrf_token %}<input type="hidden" name="action" value="generate">
-      <div class="row">{% for v, l in weekdays %}<label class="chk"><input type="checkbox" name="days" value="{{ v }}"> {{ l }}</label>{% endfor %}</div>
-      <div class="row"><label>من</label><input type="date" name="start" value="{{ today|date:'Y-m-d' }}" style="max-width:150px"><label>الوقت</label><input type="time" name="time" style="max-width:110px"><button class="btn sm pri">جدولة</button></div></form></details>{% endif %}
+      <div class="repdays">{% for v, l in weekdays %}<div class="repday"><label class="chk"><input type="checkbox" name="days" value="{{ v }}" onchange="var t=this.closest('.repday').querySelector('input[type=time]');t.disabled=!this.checked;if(this.checked&&!t.value)t.value=this.form.time.value"> {{ l }}</label><input type="time" name="time_{{ v }}" step="900" disabled aria-label="وقت يوم {{ l }}"></div>{% endfor %}</div>
+      <div class="row"><label>من</label><input type="date" name="start" value="{{ today|date:'Y-m-d' }}" style="max-width:150px"><label>الوقت الافتراضي</label><input type="time" name="time" style="max-width:110px"><button class="btn sm pri">جدولة</button></div></form></details>{% endif %}
     <form method="post" action="{% url 'package_action' p.pk %}" class="inline">{% csrf_token %}<button class="btn sm" name="action" value="close" onclick="return confirm('إغلاق الباقة؟ تُلغى مواعيدها القادمة.')">إغلاق الباقة</button></form>
   </div>{% elif can_manage %}<form method="post" action="{% url 'package_action' p.pk %}" class="noprint">{% csrf_token %}<button class="btn sm" name="action" value="reopen">إعادة فتح</button></form>{% endif %}
 </div>
@@ -39,9 +39,9 @@
   <p><label>تنتهي صلاحيتها في (اختياري)</label><input type="date" name="expires"></p>
   <p><label>مدة الجلسة (دقيقة)</label><input type="number" name="minutes" value="60" min="10" max="240"></p></div>
   <p><label>الأخصائي</label><select name="therapist"><option value="">—</option>{% for u in staff %}<option value="{{ u.pk }}" {% if u.pk == user.pk %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></p>
-  <p><label>الأيام المتفق عليها مع الأسرة (اختياري)</label><span class="row">{% for v, l in weekdays %}<label class="chk"><input type="checkbox" name="days" value="{{ v }}"> {{ l }}</label>{% endfor %}</span>
+  <p><label>الأيام المتفق عليها مع الأسرة (اختياري)</label><div class="repdays">{% for v, l in weekdays %}<div class="repday"><label class="chk"><input type="checkbox" name="days" value="{{ v }}" onchange="var t=this.closest('.repday').querySelector('input[type=time]');t.disabled=!this.checked;if(this.checked&&!t.value)t.value=this.form.time.value"> {{ l }}</label><input type="time" name="time_{{ v }}" step="900" disabled aria-label="وقت يوم {{ l }}"></div>{% endfor %}</div>
   <span class="helptext">إذا حددت الأيام والوقت تُجدول كل جلسات الباقة تلقائياً، ويمكن تعديل أي موعد بعدها. أو اتركها وأضف المواعيد واحداً واحداً.</span></p>
-  <p><label>الوقت</label><input type="time" name="time" style="max-width:140px"></p>
+  <p><label>الوقت الافتراضي</label><input type="time" name="time" style="max-width:140px"><span class="helptext">يُستخدم لأي يوم لم تحدد له وقتاً خاصاً.</span></p>
   <p><label>ملاحظة</label><input name="note" maxlength="300"></p>
   <button class="btn pri">إضافة الباقة</button>
 </form></details></div>{% endif %}

@@ -3,11 +3,13 @@ from datetime import datetime, timedelta
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import attendance as A
+from . import scheduling as SC
 from . import permissions as P
 from . import services as S
 from .access import audit, get_child, require_perm, staff_required, upgrade_page, visible_children
@@ -28,6 +30,14 @@ def _time(v):
         return None
 
 
+def _times(request):
+    """وقت لكل يوم من time_<اليوم>، وإلا الوقت الافتراضي."""
+    t = _time(request.POST.get("time"))
+    days = [int(x) for x in request.POST.getlist("days") if str(x).isdigit()]
+    out = {d: _time(request.POST.get(f"time_{d}")) or t for d in days}
+    return out if len(set(out.values())) > 1 else t
+
+
 def _staff(request, pk):
     u = User.objects.filter(pk=pk or 0, center=request.center, is_active=True,
                             role__in=["therapist", "supervisor", "center_admin"]).first()
@@ -43,6 +53,23 @@ def tab_ctx(request, child):
                 "can_manage": P.can(request, "attendance_manage"), "rate": A.attendance_rate(child),
                 "edit_days": A.EDIT_DAYS})
     return ctx
+
+
+def _blocked(request, issues):
+    """يعرض سبب منع الحجز. يرجع True إن وُجد مانع (التنبيه يمر بتأكيد force من مدير الحضور)."""
+    force = request.POST.get("force") == "1" and P.can(request, "attendance_manage")
+    bl = SC.blocking(issues, force)
+    if bl:
+        messages.error(request, "تعذّر الحجز: " + "، ".join(i["text"] for i in bl) +
+                       ("" if any(i["hard"] for i in bl) else ". للحجز رغم ذلك استخدم الجدول وأكّد الحجز خارج ساعات العمل."))
+    return bool(bl)
+
+
+def _skipped_msg(request, report):
+    sk = report.get("skipped") or []
+    if sk:
+        messages.warning(request, f"تُجووز {len(sk)} يوماً لتعارضها: " + "، ".join(f"{d:%m-%d} ({t})" for d, t in sk[:5])
+                         + ("…" if len(sk) > 5 else ""))
 
 
 def _back(child, anchor=""):
@@ -68,7 +95,9 @@ def package_create(request, pk):
                                       expires_on=_date(request.POST.get("expires")), minutes=minutes,
                                       therapist=_staff(request, request.POST.get("therapist")),
                                       note=(request.POST.get("note") or "")[:300], created_by=request.user)
-    n = len(A.generate(p, request.POST.getlist("days"), _time(request.POST.get("time"))))
+    rep = {}
+    n = len(A.generate(p, request.POST.getlist("days"), _times(request), report=rep))
+    _skipped_msg(request, rep)
     audit(request, "package_create", child, f"{size} جلسة")
     messages.success(request, f"أُضيفت باقة {size} جلسة" + (f" وجُدول {n} موعداً." if n else ". أضف المواعيد بالتنسيق مع الأسرة."))
     return _back(child, f"#pkg{p.pk}")
@@ -84,8 +113,11 @@ def package_action(request, pid):
     child = get_child(request, p.child_id)
     act = request.POST.get("action")
     if act == "generate":
-        n = len(A.generate(p, request.POST.getlist("days"), _time(request.POST.get("time")),
-                           _date(request.POST.get("start")) or timezone.localdate(), _staff(request, request.POST.get("therapist"))))
+        rep = {}
+        n = len(A.generate(p, request.POST.getlist("days"), _times(request),
+                           _date(request.POST.get("start")) or timezone.localdate(), _staff(request, request.POST.get("therapist")),
+                           report=rep))
+        _skipped_msg(request, rep)
         messages.success(request, f"جُدول {n} موعداً." if n else "لا يوجد رصيد للجدولة، أو لم تُحدَّد الأيام.")
     elif act == "add":
         d = _date(request.POST.get("date"))
@@ -94,9 +126,15 @@ def package_action(request, pid):
         elif A.balance(p)["to_schedule"] < 1:
             messages.error(request, "لا يوجد رصيد في الباقة لموعد جديد.")
         else:
-            Appointment.objects.create(package=p, child=child, date=d, original_date=d, time=_time(request.POST.get("time")),
-                                       therapist=_staff(request, request.POST.get("therapist")) or p.therapist)
-            messages.success(request, "أُضيف الموعد.")
+            th = _staff(request, request.POST.get("therapist")) or p.therapist
+            t = _time(request.POST.get("time"))
+            with transaction.atomic():
+                SC.lock([th], [child])
+                ok = not _blocked(request, SC.check(request.center, th, child, d, t, p.minutes))
+                if ok:
+                    Appointment.objects.create(package=p, child=child, date=d, original_date=d, time=t, therapist=th)
+            if ok:
+                messages.success(request, "أُضيف الموعد.")
     elif act == "close":
         p.is_active = False
         p.save()
@@ -161,17 +199,24 @@ def appt_action(request, aid):
         if not d or a.status != "scheduled":
             messages.error(request, "يمكن تغيير موعد مقرر فقط، بتاريخ صحيح.")
             return _back(child, f"#a{a.pk}")
-        a.original_date = a.original_date or a.date
-        a.date, a.time = d, _time(request.POST.get("time")) or a.time
-        t = _staff(request, request.POST.get("therapist"))
-        if t:
-            a.therapist = t
+        t = _staff(request, request.POST.get("therapist")) or a.therapist
+        nt = _time(request.POST.get("time")) or a.time
+        with transaction.atomic():
+            SC.lock([t, a.therapist_id], [child])
+            if _blocked(request, SC.check(request.center, t, child, d, nt, SC.duration(a), exclude=a)):
+                return _back(child, f"#a{a.pk}")
+            a.original_date = a.original_date or a.date
+            a.date, a.time, a.therapist = d, nt, t
+            a.save()
     elif act == "delete":
         if a.status != "scheduled":
             messages.error(request, "لا يُحذف موعد مسجَّل حضوره. أعده لـ«مقرر» أولاً.")
             return _back(child, f"#a{a.pk}")
         a.delete()
         audit(request, "appt_delete", child, str(aid))
+        if request.POST.get("next") == "schedule":
+            messages.success(request, "حُذف الموعد.")
+            return redirect(request.POST.get("back") if (request.POST.get("back") or "").startswith("/schedule/") else "/schedule/")
         return _back(child)
     else:
         return _back(child)
@@ -183,6 +228,8 @@ def appt_action(request, aid):
     if act == "absent" and a.reason == "therapist" and a.package:
         messages.info(request, "سُجّل تعذّر الأخصائي ولم يُحسب من الباقة. جدول موعداً تعويضياً من رصيد الباقة.")
     nxt = request.POST.get("next")
+    if nxt == "schedule":
+        return redirect(request.POST.get("back") if (request.POST.get("back") or "").startswith("/schedule/") else "/schedule/")
     if nxt == "today":
         return redirect(f"/attendance/?d={a.date:%Y-%m-%d}")
     return _back(child, f"#a{a.pk}")

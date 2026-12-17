@@ -1181,6 +1181,8 @@ class Appointment(models.Model):
     by_parent = models.BooleanField("اعتذار من الأسرة عبر البوابة", default=False)
     note = models.CharField("ملاحظة", max_length=300, blank=True)
     session = models.ForeignKey("Session", null=True, blank=True, on_delete=models.SET_NULL, related_name="appointments")
+    minutes = models.PositiveSmallIntegerField("المدة (دقيقة)", null=True, blank=True,
+                                               help_text="فارغ = مدة جلسة الباقة، أو 60 دقيقة")
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     recorded_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1194,6 +1196,38 @@ class Appointment(models.Model):
         return f"{self.child} — {self.date}"
 
 
+class WorkHours(models.Model):
+    """ساعات العمل الأسبوعية. user فارغ = ساعات المركز. أكثر من فترة في اليوم = فترات مع استراحة بينها."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="work_hours")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE,
+                             related_name="work_hours", verbose_name="الموظف")
+    weekday = models.PositiveSmallIntegerField("اليوم")  # 0 = الاثنين … 6 = الأحد (مثل Python)
+    start = models.TimeField("من")
+    end = models.TimeField("إلى")
+
+    class Meta:
+        ordering = ["weekday", "start"]
+        verbose_name = "ساعات عمل"
+        verbose_name_plural = "ساعات العمل"
+
+
+class TimeOff(models.Model):
+    """إجازة موظف، أو إجازة للمركز كله (user فارغ). بدون وقت = اليوم كاملاً."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="time_off")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE,
+                             related_name="time_off", verbose_name="الموظف")
+    start_date = models.DateField("من تاريخ")
+    end_date = models.DateField("إلى تاريخ")
+    start_time = models.TimeField("من الساعة", null=True, blank=True)
+    end_time = models.TimeField("إلى الساعة", null=True, blank=True)
+    reason = models.CharField("السبب", max_length=200, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["start_date"]
+        verbose_name = "إجازة"
+        verbose_name_plural = "الإجازات"
 class ProProfile(models.Model):
     """الملف المهني للأخصائي في الشبكة المهنية. ملك الأخصائي، ولا يحوي أي بيانات أطفال."""
     VISIBILITY = [("public", "عام: يظهر لأي زائر"), ("members", "للأعضاء المسجلين في أبعاد فقط"), ("hidden", "مخفي: لا يظهر لأحد")]

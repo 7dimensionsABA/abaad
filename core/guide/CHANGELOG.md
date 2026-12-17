@@ -13,6 +13,12 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · الجدول: تقويم المواعيد وساعات العمل
+roles: therapist, supervisor, center_admin
+feature: attendance
+article: schedule
+
+صفحة **الجدول** الجديدة تعرض المواعيد أسبوعياً أو يومياً لكل أخصائي. يحجز المشرف من أي مكان فارغ، ويكرر المواعيد بوقت مختلف لكل يوم، وينقلها بالسحب، ويمنع البرنامج التعارض ويقترح أقرب وقت متاح. وتُضبط ساعات العمل والإجازات من **ساعات العمل والإجازات**.
 ## 2026-12-17 · الشبكة المهنية: ملفك المهني الموثّق
 roles: therapist, supervisor, center_admin
 article: pro-network

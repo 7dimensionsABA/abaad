@@ -1,0 +1,142 @@
+{% extends "core/base.html" %}{% load abaad %}{% block title %}الجدول{% endblock %}
+{% block content %}
+<div class="row sb calhead">
+  <div><h1 style="margin:0">الجدول</h1>
+    <div class="mut">{% if view == "week" %}{{ days.0|date:"j F" }} – {{ days|last|date:"j F Y" }}{% else %}{{ d|date:"l j F Y" }}{% endif %}{% if sel %} · {{ sel.name }}{% endif %}</div></div>
+  <div class="row calnav">
+    <a class="btn sm" href="{{ prev }}" aria-label="السابق">→</a>
+    <a class="btn sm" href="{{ today_q }}">اليوم</a>
+    <a class="btn sm" href="{{ next }}" aria-label="التالي">←</a>
+    <span class="seg"><a class="{% if view == 'week' %}on{% endif %}" href="{{ week_q }}">أسبوع</a><a class="{% if view == 'day' %}on{% endif %}" href="{{ day_q }}">يوم</a></span>
+    <form method="get" class="row" style="gap:6px"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="d" value="{{ d|date:'Y-m-d' }}">
+      <select name="t" onchange="this.form.submit()" aria-label="الأخصائي"><option value="">كل الأخصائيين</option>{% for u in staff %}<option value="{{ u.pk }}" {% if sel and sel.pk == u.pk %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></form>
+    {% if manage %}<a class="btn sm" href="{% url 'schedule_hours' %}">ساعات العمل والإجازات</a>
+    <button type="button" class="btn sm pri" onclick="schBook({})">+ موعد جديد</button>{% endif %}
+  </div>
+</div>
+{% if manage and not has_hours %}<div class="card" style="background:var(--p2);border-color:#cfe7e2"><b>حدد ساعات العمل</b> ليعرف الجدول الأوقات المتاحة لكل أخصائي، وينبّهك عند الحجز خارجها. <a href="{% url 'schedule_hours' %}">اضبطها الآن</a></div>{% endif %}
+<div class="row calstats mut"><span>{{ stats.total }} موعد</span><span>مقرر {{ stats.scheduled }}</span><span style="color:#047857">حضر {{ stats.attended }}</span><span style="color:#b91c1c">لم يحضر {{ stats.absent }}</span>
+{% if not sel and view == "week" %}<span class="callegend">{% for u, c in colors %}<span><i style="background:{{ c }}"></i>{{ u.name }}</span>{% endfor %}</span>{% endif %}</div>
+
+{% if cols %}
+<div class="card calcard">
+<div class="cal" style="--px:{{ px }};--h:{{ height }}px">
+  <div class="calrow calhdr"><div class="calgut"></div>{% for c in cols %}<div class="calh{% if c.today %} today{% endif %}"><b>{{ c.label }}</b>{% if c.sub %}<span>{{ c.sub }}</span>{% endif %}
+    {% for e in c.untimed %}<button type="button" class="ev untimed st-{{ e.status }}" style="--c:{{ e.color }}" data-ev="{{ e|tojson }}">{{ e.child }} · بدون وقت</button>{% endfor %}</div>{% endfor %}</div>
+  <div class="calrow calbody">
+    <div class="calgut">{% for h in hours %}<span style="top:{{ h.top }}px">{{ h.label }}</span>{% endfor %}</div>
+    {% for c in cols %}<div class="ccol{% if c.today %} today{% endif %}" data-date="{{ c.date|date:'Y-m-d' }}" data-therapist="{{ c.therapist }}">
+      {% for s in c.shades %}<div class="shade {{ s.kind }}" style="top:{{ s.top }}px;height:{{ s.h }}px">{% if s.label %}<span>{{ s.label }}</span>{% endif %}</div>{% endfor %}
+      {% for e in c.evs %}<button type="button" class="ev st-{{ e.status }}" style="top:{{ e.top }}px;height:{{ e.h }}px;inset-inline-start:{{ e.x }}%;width:calc({{ e.w }}% - 4px);--c:{{ e.color }}"{% if e.drag %} draggable="true"{% endif %} data-ev="{{ e|tojson }}">
+        <b>{{ e.child }}</b><span><bdi dir="ltr">{{ e.time }}–{{ e.end }}</bdi></span>{% if view == "week" and not sel %}<span>{{ e.therapist }}</span>{% endif %}{% if e.status != "scheduled" %}<em>{{ e.status_label }}</em>{% endif %}</button>{% endfor %}
+    </div>{% endfor %}
+  </div>
+</div>
+</div>
+{% else %}<div class="card"><p class="mut">لا توجد أيام عمل أو أخصائيون في هذا العرض.</p></div>{% endif %}
+{% if manage %}<p class="mut">اسحب الموعد لتغيير وقته أو يومه{% if view == "day" %} أو أخصائيه{% endif %}، واضغط على مكان فارغ لحجز موعد جديد. الأوقات المظللة خارج ساعات العمل، والمخططة إجازات.</p>{% endif %}
+
+{# تفاصيل الموعد #}
+<dialog id="evdlg" class="attdlg"><div id="evbody"></div>
+  <div class="row" style="margin-top:12px;flex-wrap:wrap" id="evacts"></div>
+  {% if manage %}<details id="evmove" style="margin-top:12px"><summary><b>تغيير الموعد</b></summary>
+    <div class="grid g3" style="margin-top:8px"><p><label>التاريخ</label><input type="date" id="mv-date"></p><p><label>الوقت</label><input type="time" id="mv-time" step="900"></p>
+    <p><label>الأخصائي</label><select id="mv-th"><option value="">—</option>{% for u in staff %}<option value="{{ u.pk }}">{{ u.name }}</option>{% endfor %}</select></p></div>
+    <button type="button" class="btn pri" onclick="schMoveFromDialog()">نقل الموعد</button></details>{% endif %}
+  <div class="row" style="margin-top:12px"><button type="button" class="btn" onclick="this.closest('dialog').close()">إغلاق</button></div>
+</dialog>
+
+{# التعارض عند النقل #}
+<dialog id="cfdlg" class="attdlg"><h3 style="margin-top:0">تعذّر النقل</h3><ul id="cfissues"></ul>
+  <div id="cfsug"></div>
+  <div class="row" style="margin-top:12px"><button type="button" class="btn" id="cfforce" style="display:none">انقل رغم أنه خارج ساعات العمل</button><button type="button" class="btn" onclick="this.closest('dialog').close()">إغلاق</button></div>
+</dialog>
+
+{% if manage %}
+<dialog id="bkdlg" class="attdlg"><form method="post" action="{% url 'schedule_book' %}" id="bkform">{% csrf_token %}
+  <input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="force" value="0">
+  <h3 style="margin-top:0">موعد جديد</h3>
+  <p><label>الطفل</label><select name="child" required><option value="">اختر الطفل</option>{% for k in kids %}<option value="{{ k.id }}">{{ k.name }}{% if k.code %} ({{ k.code }}){% endif %}</option>{% endfor %}</select><span class="helptext" id="bk-pkg"></span></p>
+  <div class="grid g2"><p><label>الأخصائي</label><select name="therapist"><option value="">—</option>{% for u in staff %}<option value="{{ u.pk }}">{{ u.name }}</option>{% endfor %}</select></p>
+  <p><label>المدة (دقيقة)</label><input type="number" name="minutes" min="10" max="240" step="5" value="60"></p></div>
+  <div class="grid g2"><p><label>التاريخ</label><input type="date" name="date" required></p><p><label>الوقت</label><input type="time" name="time" step="900" required></p></div>
+  <p><label class="chk"><input type="checkbox" name="repeat" value="1" id="bk-rep"> تكرار أسبوعي</label></p>
+  <div id="bk-repbox" hidden><p><label>الأيام ووقت كل يوم</label></p>
+    <div class="repdays">{% for n, l in weekdays %}<div class="repday"><label class="chk"><input type="checkbox" name="days" value="{{ n }}"> {{ l }}</label><input type="time" name="time_{{ n }}" step="900" disabled aria-label="وقت يوم {{ l }}"></div>{% endfor %}</div>
+    <span class="helptext" style="margin-bottom:10px">لكل يوم وقته الخاص، مثل الأحد 4:00 والثلاثاء 10:00. يبدأ بوقت الحجز ويمكنك تغييره.</span>
+    <p><label>عدد المواعيد</label><input type="number" name="count" min="1" max="60" placeholder="حتى نفاد رصيد الباقة"><span class="helptext">اتركه فارغاً لجدولة كامل رصيد الباقة. تُتجاوز الأيام المتعارضة والعطل تلقائياً.</span></p></div>
+  <div id="bk-check" class="bkcheck" hidden></div>
+  <div class="row"><button class="btn pri" id="bk-submit">حجز</button><button type="button" class="btn" onclick="document.getElementById('bkdlg').close()">إلغاء</button></div>
+</form></dialog>
+{{ kids|json_script:"kids-data" }}
+{% endif %}
+{% include "core/_att_dialog.html" %}
+<form method="post" id="actform" hidden>{% csrf_token %}<input name="action"><input type="hidden" name="next" value="schedule"><input type="hidden" name="back" value="{{ back }}"></form>
+
+<script>(function(){
+var MANAGE={{ manage|yesno:"true,false" }},LO={{ lo }},PX={{ px }},TOKEN=document.querySelector('#actform [name=csrfmiddlewaretoken]').value,BACK={{ back|jsval }};
+function $(s,r){return (r||document).querySelector(s);}
+function esc(t){var d=document.createElement('div');d.textContent=t==null?'':t;return d.innerHTML;}
+function fmt(m){m=Math.max(0,Math.min(1439,m));return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
+function post(url,data){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':TOKEN},body:JSON.stringify(data),credentials:'same-origin'}).then(function(r){return r.json().then(function(j){j._status=r.status;return j;});});}
+var cur=null;
+// تفاصيل الموعد
+document.addEventListener('click',function(e){var b=e.target.closest('.ev');if(!b)return;e.stopPropagation();var ev=JSON.parse(b.dataset.ev);cur=ev;
+  $('#evbody').innerHTML='<h3 style="margin-top:0">'+esc(ev.child)+'</h3><p class="mut">'+esc(ev.date)+' · '+(ev.time?'<span dir="ltr">'+esc(ev.time)+'–'+esc(ev.end)+'</span>':'بدون وقت')+' · '+ev.minutes+' دقيقة</p><p>الأخصائي: <b>'+esc(ev.therapist)+'</b><br>الحالة: <b>'+esc(ev.status_label)+'</b>'+(ev.reason?' ('+esc(ev.reason)+')':'')+(ev.pkg?'<br>'+esc(ev.pkg):'')+'</p>';
+  var a='<a class="btn sm" href="/children/'+ev.child_id+'/?tab=attendance#a'+ev.id+'">ملف الطفل</a>';
+  if(ev.status==='scheduled'){a+='<a class="btn sm pri" href="/children/'+ev.child_id+'/live/">بدء الجلسة</a><button type="button" class="btn sm" data-act="attend">حضر</button><button type="button" class="btn sm" data-act="absent">لم يحضر</button>';if(MANAGE)a+='<button type="button" class="btn sm danger" data-act="delete">حذف الموعد</button>';}
+  else a+='<button type="button" class="btn sm" data-act="reset">إعادة إلى «مقرر»</button>';
+  $('#evacts').innerHTML=a;
+  var mv=$('#evmove');if(mv){mv.hidden=ev.status!=='scheduled';mv.open=false;$('#mv-date').value=ev.date;$('#mv-time').value=ev.time;$('#mv-th').value=ev.therapist_id;}
+  $('#evdlg').showModal();});
+$('#evacts').addEventListener('click',function(e){var b=e.target.closest('[data-act]');if(!b)return;var act=b.dataset.act,f=$('#actform');
+  if(act==='absent'){$('#evdlg').close();window.attOpen(cur.id);var af=$('#attform');['next','back'].forEach(function(n){var i=af.querySelector('[name='+n+']')||af.appendChild(Object.assign(document.createElement('input'),{type:'hidden',name:n}));i.value=n==='next'?'schedule':BACK;});return;}
+  if(act==='delete'&&!confirm('حذف هذا الموعد؟'))return;
+  f.action='/appointments/'+cur.id+'/';f.querySelector('[name=action]').value=act;f.submit();});
+// النقل
+function showConflict(j,retry){$('#cfissues').innerHTML=(j.issues||[]).map(function(i){return '<li>'+esc(i.text)+'</li>';}).join('')||'<li>'+esc(j.error||'تعذّر النقل')+'</li>';
+  var s=j.suggestions||[];$('#cfsug').innerHTML=s.length?'<p class="mut" style="margin-bottom:6px">أقرب أوقات متاحة:</p><div class="row" style="flex-wrap:wrap">'+s.map(function(x){return '<button type="button" class="btn sm" data-d="'+x.date+'" data-t="'+x.time+'">'+esc(x.label)+'</button>';}).join('')+'</div>':'';
+  var fb=$('#cfforce');fb.style.display=j.soft?'':'none';fb.onclick=function(){retry(true);};
+  $('#cfsug').onclick=function(e){var b=e.target.closest('[data-d]');if(b)retry(false,b.dataset.d,b.dataset.t);};
+  $('#cfdlg').showModal();}
+function move(id,date,time,th,force){var body={id:id,date:date,time:time,force:!!force};if(th)body.therapist=th;
+  return post('{% url "schedule_move" %}',body).then(function(j){if(j.ok){location.reload();return;}
+    if($('#cfdlg').open)$('#cfdlg').close();showConflict(j,function(f,d2,t2){move(id,d2||date,t2||time,th,f);});});}
+window.schMoveFromDialog=function(){$('#evdlg').close();move(cur.id,$('#mv-date').value,$('#mv-time').value,$('#mv-th').value,false);};
+if(MANAGE){var drag=null;
+  document.querySelectorAll('.ev[draggable]').forEach(function(el){el.addEventListener('dragstart',function(e){var ev=JSON.parse(el.dataset.ev);drag={ev:ev,dy:e.clientY-el.getBoundingClientRect().top};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',ev.id);el.classList.add('dragging');});
+    el.addEventListener('dragend',function(){el.classList.remove('dragging');document.querySelectorAll('.ccol.over').forEach(function(c){c.classList.remove('over');});});});
+  document.querySelectorAll('.ccol').forEach(function(col){
+    col.addEventListener('dragover',function(e){if(!drag)return;e.preventDefault();col.classList.add('over');});
+    col.addEventListener('dragleave',function(){col.classList.remove('over');});
+    col.addEventListener('drop',function(e){if(!drag)return;e.preventDefault();col.classList.remove('over');
+      var y=e.clientY-col.getBoundingClientRect().top-drag.dy,m=Math.round((LO+y/PX)/15)*15;var d=drag;drag=null;
+      var th=col.dataset.therapist;move(d.ev.id,col.dataset.date,fmt(m),th&&String(th)!==String(d.ev.therapist_id)?th:'',false);});
+    col.addEventListener('click',function(e){if(e.target.closest('.ev'))return;var y=e.clientY-col.getBoundingClientRect().top,m=Math.floor((LO+y/PX)/15)*15;
+      schBook({date:col.dataset.date,time:fmt(m),therapist:col.dataset.therapist});});});
+}
+// الحجز
+var bk=$('#bkform');if(!bk)return;var KIDS={};JSON.parse($('#kids-data').textContent).forEach(function(k){KIDS[k.id]=k;});
+var tm=null;
+function check(){clearTimeout(tm);tm=setTimeout(function(){var box=$('#bk-check');var c=bk.child.value,d=bk.date.value,t=bk.time.value;
+  if(!c||!d||!t){box.hidden=true;$('#bk-submit').disabled=false;return;}
+  post('{% url "schedule_check" %}',{child:c,therapist:bk.therapist.value,date:d,time:t,minutes:bk.minutes.value}).then(function(j){
+    var iss=j.issues||[],hard=iss.some(function(i){return i.hard;});box.hidden=false;
+    if(!iss.length){box.className='bkcheck ok';box.innerHTML='✓ الوقت متاح';bk.force.value='0';$('#bk-submit').disabled=false;return;}
+    box.className='bkcheck '+(hard?'bad':'warn');
+    var h='<ul>'+iss.map(function(i){return '<li>'+esc(i.text)+'</li>';}).join('')+'</ul>';
+    if(!hard)h+='<label class="chk"><input type="checkbox" id="bk-force"> احجز رغم أنه خارج ساعات العمل</label>';
+    if((j.suggestions||[]).length)h+='<p class="mut" style="margin:6px 0">أقرب أوقات متاحة:</p><div class="row" style="flex-wrap:wrap">'+j.suggestions.map(function(x){return '<button type="button" class="btn sm" data-d="'+x.date+'" data-t="'+x.time+'">'+esc(x.label)+'</button>';}).join('')+'</div>';
+    box.innerHTML=h;var repeat=$('#bk-rep').checked;$('#bk-submit').disabled=hard&&!repeat;bk.force.value='0';
+    var fc=$('#bk-force');if(fc){$('#bk-submit').disabled=!repeat;fc.onchange=function(){bk.force.value=fc.checked?'1':'0';$('#bk-submit').disabled=!fc.checked&&!repeat;};}});},250);}
+$('#bk-check').addEventListener('click',function(e){var b=e.target.closest('[data-d]');if(!b)return;bk.date.value=b.dataset.d;bk.time.value=b.dataset.t;check();});
+bk.child.addEventListener('change',function(){var k=KIDS[bk.child.value];$('#bk-pkg').textContent=k?k.pkg:'';if(k){if(k.therapist&&!bk.dataset.thFixed)bk.therapist.value=k.therapist;bk.minutes.value=k.minutes;}check();});
+['therapist','date','time','minutes'].forEach(function(n){bk[n].addEventListener('change',function(){if(n==='therapist')bk.dataset.thFixed=1;check();});});
+function dayTime(cb){var ti=bk.querySelector('[name=time_'+cb.value+']');ti.disabled=!cb.checked;if(cb.checked&&!ti.value)ti.value=bk.time.value;}
+bk.querySelectorAll('[name=days]').forEach(function(cb){cb.addEventListener('change',function(){dayTime(cb);});});
+$('#bk-rep').addEventListener('change',function(){$('#bk-repbox').hidden=!this.checked;if(this.checked&&bk.date.value){var wd=(new Date(bk.date.value+'T12:00').getDay()+6)%7;var cb=bk.querySelector('[name=days][value="'+wd+'"]');if(cb){cb.checked=true;dayTime(cb);}}check();});
+window.schBook=function(o){bk.reset();bk.querySelectorAll('[name^=time_]').forEach(function(i){i.disabled=true;});delete bk.dataset.thFixed;$('#bk-repbox').hidden=true;$('#bk-check').hidden=true;$('#bk-pkg').textContent='';$('#bk-submit').disabled=false;bk.force.value='0';
+  bk.date.value=o.date||'{{ d|date:"Y-m-d" }}';if(o.time)bk.time.value=o.time;if(o.therapist){bk.therapist.value=o.therapist;bk.dataset.thFixed=1;}
+  $('#bkdlg').showModal();bk.child.focus();};
+})();</script>
+{% endblock %}
