@@ -1,11 +1,28 @@
 {% extends "core/base.html" %}{% load abaad %}{% block title %}{{ child.name }}{% endblock %}
 {% block content %}
 <div class="row sb"><h1>تقدم {{ child.name }}</h1><div class="row"><a class="btn" href="{% url 'parent_move' child.pk %}">نقل أو مشاركة مع مركز آخر</a><a class="btn" href="{% url 'parent_home' %}">رجوع</a></div></div>
-{% if att_pkg or att_upcoming %}<div class="card" id="att"><h2>📅 الجلسات والمواعيد</h2>
-{% if att_pkg %}<p>باقة {{ att_pkg.size }} جلسة: <b>{{ att_bal.used }}</b> محتسبة · <b>{{ att_bal.remaining }}</b> متبقية{% if att_bal.absent_free %} · {{ att_bal.absent_free }} غياب لم يُحسب{% endif %}</p><div class="attbar"><span style="width:{{ att_bal.pct }}%"></span></div>{% endif %}
-{% if att_upcoming %}<h3>المواعيد القادمة</h3>{% for a in att_upcoming %}<div class="row sb" style="padding:6px 0;border-bottom:1px solid #f0f0f0"><span>{{ a.date|date:"l Y-m-d" }}{% if a.time %} · <span dir="ltr">{{ a.time|time:"H:i" }}</span>{% endif %}{% if a.therapist %} · {{ a.therapist.name }}{% endif %}</span>
-<details><summary class="btn sm">أعتذر عن الموعد</summary><form method="post" action="{% url 'parent_apologize' a.pk %}" style="margin-top:6px;max-width:340px">{% csrf_token %}<input name="note" maxlength="300" placeholder="السبب (اختياري)"><p class="helptext">الاعتذار قبل الموعد بـ {{ att_notice }} ساعة أو أكثر متوافق مع شروط الخدمة ولا تُحسب الجلسة من الباقة.{% if att_terms_url %} <a href="{{ att_terms_url }}" target="_blank" rel="noopener">شروط وأحكام الخدمة</a>{% endif %}</p><button class="btn sm pri" onclick="return confirm('تأكيد الاعتذار عن هذا الموعد؟')">تأكيد الاعتذار</button></form></details></div>{% endfor %}{% endif %}
-{% if att_history %}<details style="margin-top:8px"><summary>سجل الحضور</summary>{% for a in att_history %}<div style="padding:4px 0">{{ a.date|date:"Y-m-d" }} — {% if a.status == "attended" %}✓ حضر{% else %}✗ لم يحضر ({{ a.get_reason_display }}) — {% if a.counts %}تُحسب من الباقة{% else %}لا تُحسب{% endif %}{% endif %}</div>{% endfor %}</details>{% endif %}
+{% if att_pkgs or att_upcoming or att_history %}<div class="card" id="att"><h2>📅 الجلسات والمواعيد</h2>
+{% for x in att_pkgs %}<div class="ppkg"><p>{% if x.p.service %}<i class="svdot" style="background:{{ x.p.service.color }}"></i><b>{{ x.p.service }}</b> · {% endif %}باقة {{ x.p.size }} جلسة: <b>{{ x.b.used }}</b> محتسبة · <b>{{ x.b.remaining }}</b> متبقية{% if x.b.absent_free %} · {{ x.b.absent_free }} غياب لم يُحسب{% endif %}</p><div class="attbar"><span style="width:{{ x.b.pct }}%"></span></div></div>{% endfor %}
+{% if att_cal_https and att_weeks %}<div class="pcal"><b>📲 أضيفوا المواعيد لتقويم جوالكم</b>
+  <p class="helptext">تظهر المواعيد في تقويم الجوال مع تذكير قبل الموعد بيوم، وتتحدث تلقائياً عند أي تغيير أو اعتذار.</p>
+  <div class="row" style="flex-wrap:wrap;gap:8px">
+    <a class="btn sm pri" href="{{ att_cal_webcal }}">آيفون: اشتراك في التقويم</a>
+    <a class="btn sm" href="{{ att_cal_google }}" target="_blank" rel="noopener">أندرويد: تقويم Google</a>
+    <a class="btn sm" href="{% url 'parent_calendar_download' child.pk %}">تنزيل ملف التقويم</a>
+  </div>
+  <details style="margin-top:6px"><summary class="mut" style="cursor:pointer">رابط الاشتراك وإيقافه</summary>
+    <p class="helptext">هذا الرابط خاص بكم؛ من يملكه يرى أوقات المواعيد. إن شاركتموه بالخطأ أوقفوه وأنشئوا رابطاً جديداً.</p>
+    <input readonly dir="ltr" value="{{ att_cal_https }}" onclick="this.select()">
+    <form method="post" action="{% url 'parent_calendar_reset' child.pk %}" style="margin-top:6px">{% csrf_token %}<button class="btn sm danger" onclick="return confirm('إيقاف الرابط الحالي؟ يتوقف تحديث التقويم في الأجهزة المشتركة به.')">إيقاف الرابط وإنشاء رابط جديد</button></form></details>
+</div>{% endif %}
+{% if att_weeks %}<h3>المواعيد القادمة</h3>
+{% for w in att_weeks %}<div class="pweek"><div class="pweek-h">{{ w.label }}</div>
+{% for a in w.items %}<div class="pappt"><div class="pappt-main">{% if a.sv %}<i class="svdot" style="background:{{ a.sv.color }}"></i>{% endif %}<b>{{ a.date|date:"l j/n" }}</b>{% if a.time %} · <bdi dir="ltr">{{ a.time|time:"H:i" }}–{{ a.end|time:"H:i" }}</bdi>{% endif %}
+  <div class="mut">{% if a.sv %}{{ a.sv }}{% else %}جلسة{% endif %}{% if a.therapist %} · {{ a.therapist.name }}{% endif %}</div></div>
+<details><summary class="btn sm">أعتذر عن الموعد</summary><form method="post" action="{% url 'parent_apologize' a.pk %}" style="margin-top:6px;max-width:340px">{% csrf_token %}<input name="note" maxlength="300" placeholder="السبب (اختياري)"><p class="helptext">الاعتذار قبل الموعد بـ {{ att_notice }} ساعة أو أكثر متوافق مع شروط الخدمة ولا تُحسب الجلسة من الباقة.{% if att_terms_url %} <a href="{{ att_terms_url }}" target="_blank" rel="noopener">شروط وأحكام الخدمة</a>{% endif %}</p><button class="btn sm pri" onclick="return confirm('تأكيد الاعتذار عن هذا الموعد؟')">تأكيد الاعتذار</button></form></details></div>{% endfor %}</div>{% endfor %}
+
+{% else %}{% if att_pkgs %}<p class="mut">لا توجد مواعيد قادمة خلال الأسابيع الثمانية القادمة.</p>{% endif %}{% endif %}
+{% if att_history %}<details style="margin-top:8px"><summary>سجل الحضور</summary>{% for a in att_history %}<div style="padding:4px 0">{{ a.date|date:"Y-m-d" }}{% if a.sv %} · {{ a.sv }}{% endif %} — {% if a.status == "attended" %}✓ حضر{% else %}✗ لم يحضر ({{ a.get_reason_display }}) — {% if a.counts %}تُحسب من الباقة{% else %}لا تُحسب{% endif %}{% endif %}</div>{% endfor %}</details>{% endif %}
 </div>{% endif %}
 <div class="card"><h2>الأهداف</h2>
 {% for x in goals %}<div class="goal"><div class="row sb"><div class="gt">{{ x.g.title }}</div><span class="tag {% if x.g.status == 'mastered' %}ok{% else %}p{% endif %}">{% if x.g.status == 'mastered' %}تم الإتقان{% else %}قيد التدريب{% endif %}</span></div>

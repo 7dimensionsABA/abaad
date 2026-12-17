@@ -13,6 +13,13 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · مواعيد طفلكم في تقويم الجوال
+roles: parent
+feature: attendance
+article: parent-appointments
+
+في **📅 الجلسات والمواعيد** تظهر الآن باقة كل خدمة ومواعيدها مقسّمة حسب الأسبوع، مع الخدمة ووقت النهاية. وأضيفوا المواعيد لتقويم جوالكم بضغطة، مع تذكير قبل الموعد بيوم وتحديث تلقائي عند أي تغيير.
+
 ## 2026-12-17 · إدارة الأداء: أدائي، وسلامة التطبيق، والإشراف، والتدريب
 roles: therapist, supervisor, center_admin
 feature: integrity
