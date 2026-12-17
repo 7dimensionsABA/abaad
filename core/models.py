@@ -9,7 +9,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils import timezone
 
-from .permissions import PLAN_CHOICES
+from .permissions import ACCOUNT_TYPES, PLAN_CHOICES, TRIAL_PLANS
 
 PHASES = [("baseline", "خط الأساس"), ("training", "التدريب"), ("maintenance", "المحافظة")]
 MEASURES = [("freq", "التكرار"), ("dur", "المدة"), ("lat", "الكمون"), ("int", "الفواصل الجزئية"), ("wint", "الفواصل الكلية"),
@@ -56,6 +56,8 @@ class Center(models.Model):
     rights_text = models.CharField("حقوق المنشأة", max_length=300, blank=True)
     logo = models.TextField("الشعار", blank=True, help_text="صورة الشعار (data URL) تظهر في رأس التقارير")
     plan = models.CharField("الباقة", max_length=12, choices=PLAN_CHOICES, default="trial")
+    account_type = models.CharField("نوع الحساب", max_length=8, choices=ACCOUNT_TYPES, default="center",
+                                    help_text="يحدد الباقات المعروضة له. الأخصائي المستقل لا تظهر له باقة المؤسسات.")
     max_children = models.PositiveIntegerField("حد الأطفال (استثناء)", null=True, blank=True, help_text="فارغ = حد الباقة")
     max_staff = models.PositiveIntegerField("حد الحسابات (استثناء)", null=True, blank=True, help_text="فارغ = حد الباقة. أولياء الأمور لا يُحسبون")
     features_override = models.JSONField("استثناءات الميزات", default=dict, blank=True, help_text='مثال: {"migration": true, "audit": false}')
@@ -101,7 +103,7 @@ class Center(models.Model):
 
     def expire_trial_if_due(self):
         """التجربة المنتهية تعود إلى «انطلاقة» المجانية بدل إيقاف الحساب، وتبقى البيانات كما هي."""
-        if self.plan == "trial" and self.subscription_ends and self.subscription_ends < date.today():
+        if self.plan in TRIAL_PLANS and self.subscription_ends and self.subscription_ends < date.today():
             self.plan, self.subscription_ends = "free", None
             self.save(update_fields=["plan", "subscription_ends"])
             return True
@@ -138,6 +140,8 @@ class PendingSignup(models.Model):
     """تسجيل ذاتي ينتظر تأكيد البريد. لا يُنشأ المركز ولا الحساب قبل التأكيد."""
     token = models.CharField(max_length=64, unique=True)
     center_name = models.CharField("اسم المركز", max_length=200)
+    account_type = models.CharField("نوع الحساب", max_length=8, choices=ACCOUNT_TYPES, default="center")
+    plan = models.CharField("الباقة التي يبدأ بها", max_length=12, choices=PLAN_CHOICES, default="trial")
     name = models.CharField("الاسم", max_length=150)
     email = models.EmailField("البريد الإلكتروني")
     phone = models.CharField("الجوال", max_length=30)

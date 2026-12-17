@@ -1477,5 +1477,5 @@ def permissions_page(request):
         "roles": roles, "rows": rows, "editable": editable, "features": features, "nav": "permissions",
         "lim_children": P.limit_children(c), "lim_staff": P.limit_staff(c), "staff_n": staff_n, "kids_n": kids_n,
         "plans": [dict(v, key=k, price=P.price_label(v), feats=[P.FEATURES[f] for f in P.FEATURES if f in v["features"]])
-                  for k, v in P.PLANS.items() if k != "trial"],
+                  for k, v in P.PLANS.items() if k not in P.TRIAL_PLANS and c.account_type in v.get("for", ())],
     })

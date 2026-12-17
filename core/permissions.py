@@ -100,15 +100,58 @@ _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "pri
 # الأسعار بالريال لكل طفل نشط، غير شاملة ضريبة القيمة المضافة
 PLANS = OrderedDict([
     # children: حد الأطفال الافتراضي (None = حسب المقاعد المدفوعة في max_children)، staff: حد الحسابات (None = بلا حد)
+    # for: أنواع الحسابات التي تُعرض لها الباقة عند التسجيل (solo أخصائي مستقل، center مركز)
     ("trial", {"name": "تجربة المحترف (14 يوماً)", "features": _PRO, "children": 10, "staff": 5,
                "month": 0, "year": 0, "days": 14}),
-    ("free", {"name": "انطلاقة", "features": _FREE, "children": 2, "staff": 1, "month": 0, "year": 0}),
+    ("trial_center", {"name": "تجربة المؤسسات (14 يوماً)", "features": _CENTER, "children": 20, "staff": 10,
+                      "month": 0, "year": 0, "days": 14}),
+    ("free", {"name": "انطلاقة", "features": _FREE, "children": 2, "staff": 1, "month": 0, "year": 0,
+              "for": ("solo", "center")}),
     ("pro", {"name": "المحترف", "features": _PRO, "children": None, "staff": 5, "month": 23, "year": 199,
-             "cap": {"children": 15, "year": 1490}}),
+             "cap": {"children": 15, "year": 1490}, "for": ("solo", "center"), "trial": "trial"}),
     ("center", {"name": "المؤسسات", "features": _CENTER, "children": None, "staff": None, "month": 20, "min_children": 15,
-                "tiers": [(15, 179), (30, 159), (60, 139)]}),
+                "tiers": [(15, 179), (30, 159), (60, 139)], "for": ("center",), "trial": "trial_center"}),
 ])
 PLAN_CHOICES = [(k, v["name"]) for k, v in PLANS.items()]
+TRIAL_PLANS = {k for k, v in PLANS.items() if v.get("days")}
+
+ACCOUNT_TYPES = [("center", "مركز أو عيادة بفريق"), ("solo", "أخصائي مستقل")]
+
+# ما يُعرض في بطاقة كل باقة عند التسجيل، حسب نوع الحساب
+SIGNUP_COPY = {
+    ("free", "solo"): {"tag": "مجانية دائماً", "price": "مجاناً", "cta": "ابدأ مجاناً",
+                       "points": ["حتى طفلين", "الجلسة الحية وتسجيل السلوك", "بلا بطاقة دفع"]},
+    ("pro", "solo"): {"tag": "الأنسب للأخصائي المستقل", "price": "199 ر.س للطفل سنوياً · بحد أقصى 1490 ر.س حتى 15 طفلاً",
+                      "cta": "جرّب المحترف 14 يوماً",
+                      "points": ["الرسوم البيانية والتقييم وبنك المهارات", "التقارير الشهرية وتقرير الأسرة",
+                                 "بوابة ولي الأمر", "أدوات الجلسة والدليل العلمي المفصّل"]},
+    ("free", "center"): {"tag": "مجانية دائماً", "price": "مجاناً", "cta": "ابدأ مجاناً",
+                         "points": ["حتى طفلين وحساب واحد", "الجلسة الحية وتسجيل السلوك", "مناسبة للتعرّف على المنصة"]},
+    ("pro", "center"): {"tag": "للمراكز الصغيرة", "price": "199 ر.س للطفل سنوياً · حتى 5 حسابات",
+                        "cta": "جرّب المحترف 14 يوماً",
+                        "points": ["كل الأدوات السريرية", "فريق حتى 5 حسابات واعتماد المشرف",
+                                   "بوابة ولي الأمر والتقارير", "سجل الإشراف وسلامة التطبيق"]},
+    ("center", "center"): {"tag": "للمراكز المتوسطة والكبيرة", "price": "من 139 إلى 179 ر.س للطفل سنوياً (من 15 طفلاً)",
+                           "cta": "جرّب المؤسسات 14 يوماً",
+                           "points": ["كل ما في المحترف بلا حد للحسابات", "لوحة المركز وسجل العمليات",
+                                      "الفروع المتعددة وتخصيص الصلاحيات", "إدارة الأداء (OBM) ونقل بياناتكم السابقة"]},
+}
+
+
+def signup_plans(kind):
+    """الباقات المتاحة لنوع الحساب عند التسجيل، مع الباقة التي يبدأ بها الحساب فعلاً (التجربة للباقات المدفوعة)."""
+    out = []
+    for k, v in PLANS.items():
+        if kind in v.get("for", ()):
+            start = v.get("trial") or k
+            out.append(dict(SIGNUP_COPY.get((k, kind), {}), key=k, name=v["name"], start=start,
+                            days=PLANS[start].get("days", 0)))
+    return out
+
+
+def default_signup_plan(kind):
+    """الباقة المختارة مسبقاً: المحترف للأخصائي المستقل، والمؤسسات للمركز."""
+    return "center" if kind == "center" else "pro"
 
 
 def yearly_price_per_child(plan_key, n_children):
@@ -222,7 +265,7 @@ def can_approve(request):
 def required_plan_for(feature):
     """أرخص باقة تحتوي الميزة، لعرض «متاح في باقة كذا»."""
     for k, p in PLANS.items():
-        if k != "trial" and feature in p["features"]:
+        if k not in TRIAL_PLANS and feature in p["features"]:
             return p["name"]
     return None
 

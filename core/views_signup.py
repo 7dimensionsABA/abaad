@@ -1,4 +1,5 @@
-"""التسجيل الذاتي: تجربة المحترف 14 يوماً ثم «انطلاقة» المجانية، مع تأكيد البريد قبل إنشاء المركز والحساب."""
+"""التسجيل الذاتي: يختار المسجّل نوع حسابه (مركز أو أخصائي مستقل) ثم باقته من الباقات المتاحة لنوعه.
+الباقة المدفوعة تبدأ بتجربة 14 يوماً ثم «انطلاقة» المجانية، مع تأكيد البريد قبل إنشاء المركز والحساب."""
 import logging
 import secrets
 from datetime import timedelta
@@ -44,8 +45,16 @@ def _referrer(code):
 def signup(request, code=None):
     if request.user.is_authenticated:
         return redirect("home")
+    from . import permissions as P
     referrer = _referrer(code or request.GET.get("ref") or request.POST.get("ref"))
-    form = SignupForm(request.POST or None)
+    # روابط التسويق تختار النوع والباقة مسبقاً: /signup/?type=solo&plan=pro
+    kind = request.GET.get("type") if request.GET.get("type") in dict(P.ACCOUNT_TYPES) else ""
+    initial = {}
+    if kind:
+        plan = request.GET.get("plan")
+        initial = {"account_type": kind,
+                   "plan": plan if kind in P.PLANS.get(plan, {}).get("for", ()) else P.default_signup_plan(kind)}
+    form = SignupForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         if d.get("company"):  # فخ البرامج الآلية
@@ -56,6 +65,7 @@ def signup(request, code=None):
             PendingSignup.objects.filter(email__iexact=d["email"]).delete()
             p = PendingSignup.objects.create(
                 token=secrets.token_urlsafe(32), center_name=d["center_name"].strip(), name=d["name"].strip(),
+                account_type=d["account_type"], plan=P.PLANS[d["plan"]].get("trial") or d["plan"],
                 email=d["email"], phone=d["phone"], country=d["country"], city=d["city"],
                 password_hash=make_password(d["password"]), referrer=referrer)
             link = request.build_absolute_uri(reverse("signup_verify", args=[p.token]))
@@ -71,9 +81,12 @@ def signup(request, code=None):
             else:
                 return render(request, "core/signup_sent.html", {"email": p.email})
     from .geo import js_data
-    from . import permissions as P
     return render(request, "core/signup.html", {"form": form, "referrer": referrer, "geo_json": js_data(),
                                                 "trial_days": P.PLANS["trial"]["days"],
+                                                "account_types": P.ACCOUNT_TYPES,
+                                                "plans_by_type": {k: P.signup_plans(k) for k, _ in P.ACCOUNT_TYPES},
+                                                "sel_type": form["account_type"].value() or "",
+                                                "sel_plan": form["plan"].value() or "",
                                                 "terms_url": getattr(settings, "TERMS_URL", ""),
                                                 "privacy_url": getattr(settings, "PRIVACY_URL", "")})
 
@@ -89,23 +102,32 @@ def verify(request, token):
         return render(request, "core/signup_invalid.html", {"taken": True}, status=409)
     with transaction.atomic():
         from . import permissions as P
-        days = P.PLANS["trial"]["days"]
-        center = Center.objects.create(name=p.center_name, phones=p.phone, country=p.country, city=p.city, plan="trial",
-                                       subscription_ends=timezone.localdate() + timedelta(days=days), referred_by=p.referrer)
+        plan = p.plan if p.plan in P.PLANS else "trial"
+        days = P.PLANS[plan].get("days", 0)
+        center = Center.objects.create(name=p.center_name, phones=p.phone, country=p.country, city=p.city, plan=plan,
+                                       account_type=p.account_type,
+                                       subscription_ends=timezone.localdate() + timedelta(days=days) if days else None,
+                                       referred_by=p.referrer)
         u = User(username=p.email, email=p.email, phone=p.phone, display_name=p.name, role="center_admin", center=center)
         u.password = p.password_hash
         u.save()
+        kind_label = dict(P.ACCOUNT_TYPES)[center.account_type]
         AuditLog.objects.create(center=center, user=u, action="self_signup", target=center.name[:200],
-                                detail=f"أحاله: {p.referrer.name}" if p.referrer else "")
+                                detail=f"{kind_label} · {P.PLANS[plan]['name']}" + (f" · أحاله: {p.referrer.name}" if p.referrer else ""))
         p.delete()
     login(request, u, backend="django.contrib.auth.backends.ModelBackend")
     notify = getattr(settings, "PLATFORM_NOTIFY_EMAIL", "") or "info@abadc.com.sa"
     try:
         mailer.send("تسجيل جديد في أبعاد",
-                    f"سجّل مركز جديد بنفسه وبدأ تجربة المحترف.\n\nالمركز: {center.name} — {center.city}\nالمسؤول: {u.display_name}\n"
+                    f"تسجيل ذاتي جديد: {kind_label}، بدأ بباقة «{P.PLANS[plan]['name']}».\n\nالاسم: {center.name} — {center.city}\nالمسؤول: {u.display_name}\n"
                     f"البريد: {u.email}\nالجوال: {u.phone}\nأحاله: {p.referrer.name if p.referrer else '—'}", [notify])
     except Exception:
         log.exception("signup notify failed")
-    messages.success(request, f"أهلاً بك في أبعاد! حساب «{center.name}» جاهز، وكل امتيازات المحترف متاحة لك مجاناً {days} يوماً، "
-                              "ثم تستمر مجاناً في باقة «انطلاقة» إن لم تشترك.")
+    if days:
+        paid = "المؤسسات" if plan == "trial_center" else "المحترف"
+        messages.success(request, f"أهلاً بك في أبعاد! حساب «{center.name}» جاهز، وكل امتيازات {paid} متاحة لك مجاناً {days} يوماً، "
+                                  "ثم تستمر مجاناً في باقة «انطلاقة» إن لم تشترك.")
+    else:
+        messages.success(request, f"أهلاً بك في أبعاد! حساب «{center.name}» جاهز في باقة «انطلاقة» المجانية. "
+                                  "وتقدر الترقية متى شئت.")
     return redirect("home")
