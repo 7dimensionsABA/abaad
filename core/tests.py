@@ -651,6 +651,19 @@ class SkillAgeTests(Base):
         self.assertFalse(s.below_age(40))
         self.assertFalse(s.below_age(None))
 
+    def test_bank_page_shows_skill_and_subtarget_totals(self):
+        from django.db.models import Q
+        d = SkillDomain.objects.create(name="مجال الإجماليات")
+        Skill.objects.create(domain=d, name="يسمي", targets_hint="كرة\nسيارة\n\n  ")
+        Skill.objects.create(domain=d, name="يقلد")
+        other = SkillDomain.objects.create(name="مجال مركز آخر", center=self.c2)
+        Skill.objects.create(domain=other, name="لا يُحسب", targets_hint="س")  # مجالات المراكز الأخرى خارج العدد
+        n = Skill.objects.filter(Q(domain__center=None) | Q(domain__center=self.c1)).count()
+        t = sum(len(x.target_list) for x in Skill.objects.filter(Q(domain__center=None) | Q(domain__center=self.c1)))
+        self.assertEqual(t, 2 + sum(len(x.target_list) for x in Skill.objects.exclude(domain=d).filter(domain__center=None)))
+        self.login("sup")
+        self.assertContains(self.client.get("/skills/"), f"{n} مهارة · {t} هدفاً فرعياً")
+
     def test_every_bank_skill_has_an_age_entry(self):
         from .management.commands.seed_skills import BANK
         from .skill_ages import SKILL_AGES

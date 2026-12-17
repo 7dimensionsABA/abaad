@@ -13,6 +13,13 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · عدد المهارات والأهداف الفرعية في بنك المهارات
+roles: therapist, supervisor, center_admin
+feature: assessment
+article: assessment
+
+أعلى صفحة **بنك المهارات** يظهر الآن عدد المهارات وعدد الأهداف الفرعية المقترحة معاً، ويتحدث تلقائياً كلما أضفتم مهارات.
+
 ## 2026-12-17 · التسجيل: مركز أو أخصائي مستقل، واختيار الباقة
 roles: center_admin
 article: signup-referrals

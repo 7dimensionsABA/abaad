@@ -1247,7 +1247,10 @@ def skills_bank(request):
         d = get_object_or_404(SkillDomain, pk=request.POST.get("domain"), center=request.center)
         Skill.objects.create(domain=d, name=request.POST["add_skill"].strip()[:300], order=d.skills.count())
         return redirect("skills_bank")
-    return render(request, "core/skills_bank.html", {"domains": _domains(request.center), "form": DomainForm(), "nav": "skills"})
+    domains = list(_domains(request.center))
+    skills = [s for d in domains for s in d.skills.all()]
+    totals = {"skills": len(skills), "targets": sum(len(s.target_list) for s in skills)}
+    return render(request, "core/skills_bank.html", {"domains": domains, "totals": totals, "form": DomainForm(), "nav": "skills"})
 
 
 @requires("audit_view", feature="audit")
