@@ -16,7 +16,7 @@ from . import attendance as A
 from . import permissions as P
 from . import scheduling as SC
 from .access import audit, get_child, require_perm, staff_required, upgrade_page, visible_children
-from .models import Appointment, Child, SessionPackage, TimeOff, User, WorkHours
+from .models import Appointment, Child, Service, SessionPackage, TimeOff, User, WorkHours
 
 PX = 1.2  # بكسل لكل دقيقة (72 بكسل للساعة)
 COLORS = ["#1f7a6d", "#3b5bdb", "#c2410c", "#7c3aed", "#0e7490", "#b91c1c", "#4d7c0f", "#a16207"]
@@ -40,18 +40,38 @@ def _child_info(request):
     """بيانات الأطفال لنافذة الحجز: الأخصائي الافتراضي ومدة الجلسة ورصيد الباقة."""
     kids = list(visible_children(request).filter(is_active=True).prefetch_related("therapists").order_by("name"))
     pkgs = {}
-    for p in SessionPackage.objects.filter(child__in=kids, is_active=True).prefetch_related("appointments").order_by("-start_date"):
-        pkgs.setdefault(p.child_id, p)
+    for p in (SessionPackage.objects.filter(child__in=kids, is_active=True).select_related("service")
+              .prefetch_related("appointments").order_by("start_date")):
+        pkgs.setdefault(p.child_id, []).append(p)
     out = []
     for k in kids:
-        p = pkgs.get(k.pk)
-        b = A.balance(p) if p else None
-        th = (p.therapist_id if p and p.therapist_id else None) or next((t.pk for t in k.therapists.all()), None)
-        out.append({"id": k.pk, "name": k.name, "code": k.ref or k.code or "", "therapist": th,
-                    "minutes": p.minutes if p else SC.DEFAULT_MINUTES,
-                    "pkg": f"باقة {p.size}: متبقٍ للجدولة {b['to_schedule']}" if p else "بدون باقة نشطة",
-                    "to_schedule": b["to_schedule"] if b else 0})
+        plist = []
+        for p in pkgs.get(k.pk, []):
+            b = A.balance(p)
+            plist.append({"service": p.service_id or "", "minutes": p.minutes, "therapist": p.therapist_id or "",
+                          "to_schedule": b["to_schedule"],
+                          "label": f"باقة {p.size}" + (f" ({p.service})" if p.service_id else "") + f": متبقٍ للجدولة {b['to_schedule']}"})
+        th = next((x["therapist"] for x in plist if x["therapist"]), None) or next((t.pk for t in k.therapists.all()), None)
+        out.append({"id": k.pk, "name": k.name, "code": k.ref or k.code or "", "therapist": th, "pkgs": plist})
     return out
+
+
+def _services(request):
+    return list(Service.objects.filter(center=request.center, is_active=True).prefetch_related("providers"))
+
+
+def _service_get(request, pk):
+    return Service.objects.filter(center=request.center, pk=pk).first() if str(pk or "").isdigit() else None
+
+
+def _pick_package(child, service):
+    """الباقة التي يُخصم منها الموعد: أقدم باقة نشطة لها رصيد، من نفس الخدمة أو باقة عامة بلا خدمة."""
+    for p in child.packages.filter(is_active=True).select_related("service").order_by("start_date"):
+        if service and p.service_id not in (service.pk, None):
+            continue
+        if A.balance(p)["to_schedule"] > 0:
+            return p
+    return None
 
 
 @staff_required
@@ -76,9 +96,13 @@ def calendar(request):
         days = [d]
     kids = visible_children(request)
     appts = list(Appointment.objects.filter(child__in=kids, date__gte=days[0], date__lte=days[-1])
-                 .select_related("child", "therapist", "package").order_by("time"))
+                 .select_related("child", "therapist", "package__service", "service").order_by("time"))
     if sel:
         appts = [a for a in appts if a.therapist_id == sel.pk]
+    services = _services(request)
+    ssel = next((x for x in services if str(x.pk) == (request.GET.get("s") or "")), None)
+    if ssel:
+        appts = [a for a in appts if (SC.service_of(a) or None) and SC.service_of(a).pk == ssel.pk]
     hmap = SC.hours_map(request.center)
 
     # الأعمدة: أيام الأسبوع، أو الأخصائيون في عرض اليوم
@@ -136,7 +160,8 @@ def calendar(request):
         evs, untimed = [], []
         for a in c["events"]:
             dur = SC.duration(a)
-            item = {"id": a.pk, "child": a.child.name, "child_id": a.child_id, "status": a.status,
+            sv = SC.service_of(a)
+            item = {"service": sv.name if sv else "", "scolor": sv.color if sv else "","id": a.pk, "child": a.child.name, "child_id": a.child_id, "status": a.status,
                     "status_label": a.get_status_display(), "therapist": str(a.therapist or "بدون أخصائي"),
                     "therapist_id": a.therapist_id or "", "minutes": dur, "date": f"{a.date:%Y-%m-%d}",
                     "time": SC.fmt(SC.mins(a.time)) if a.time else "", "color": color.get(a.therapist_id, "#64748b"),
@@ -168,15 +193,18 @@ def calendar(request):
 
     hours = [{"label": f"{m // 60:02d}:00", "top": y(m)} for m in range(lo, hi, 60)]
     step = timedelta(days=7 if view == "week" else 1)
-    qs = lambda **kw: "?" + "&".join(f"{k}={v}" for k, v in {"view": view, "t": sel.pk if sel else "", **kw}.items() if v != "")
+    qs = lambda **kw: "?" + "&".join(f"{k}={v}" for k, v in {"view": view, "t": sel.pk if sel else "", "s": ssel.pk if ssel else "", **kw}.items() if v != "")
     stats = {"total": len(appts), "scheduled": sum(1 for a in appts if a.status == "scheduled"),
              "attended": sum(1 for a in appts if a.status == "attended"), "absent": sum(1 for a in appts if a.status == "absent")}
     return render(request, "core/schedule.html", {
         "nav": "schedule", "cols": cols, "hours": hours, "height": height, "lo": lo, "px": PX, "view": view, "d": d,
         "days": days, "sel": sel, "staff": staff, "colors": [(u, color[u.pk]) for u in staff], "manage": manage,
         "prev": qs(d=f"{d - step:%Y-%m-%d}"), "next": qs(d=f"{d + step:%Y-%m-%d}"), "today_q": qs(),
-        "week_q": "?" + "&".join(x for x in [f"d={d:%Y-%m-%d}", f"t={sel.pk}" if sel else ""] if x),
-        "day_q": "?" + "&".join(x for x in ["view=day", f"d={d:%Y-%m-%d}", f"t={sel.pk}" if sel else ""] if x),
+        "week_q": "?" + "&".join(x for x in [f"d={d:%Y-%m-%d}", f"t={sel.pk}" if sel else "", f"s={ssel.pk}" if ssel else ""] if x),
+        "day_q": "?" + "&".join(x for x in ["view=day", f"d={d:%Y-%m-%d}", f"t={sel.pk}" if sel else "", f"s={ssel.pk}" if ssel else ""] if x),
+        "services": services, "ssel": ssel,
+        "services_data": [{"id": x.pk, "name": x.name, "minutes": x.minutes, "color": x.color,
+                           "providers": [u.pk for u in x.providers.all()]} for x in services] if manage else [],
         "stats": stats, "kids": _child_info(request) if manage else [], "weekdays": A.WEEKDAYS,
         "back": request.get_full_path(), "today": today, "reasons": Appointment.REASONS, "terms_opts": Appointment.TERMS,
         "can_manage": manage, "has_hours": bool(hmap),
@@ -216,8 +244,9 @@ def check_api(request):
     except ValueError:
         minutes = SC.DEFAULT_MINUTES
     ex = j.get("exclude") if str(j.get("exclude") or "").isdigit() else None
-    issues = SC.check(request.center, th, child, d, t, minutes, exclude=ex)
-    sug = SC.suggest(request.center, th, child, d, t, minutes, exclude=ex) if issues else []
+    sv = _service_get(request, j.get("service"))
+    issues = SC.check(request.center, th, child, d, t, minutes, exclude=ex, service=sv)
+    sug = SC.suggest(request.center, th, child, d, t, minutes, exclude=ex, service=sv) if issues else []
     return JsonResponse({"issues": issues, "suggestions": sug})
 
 
@@ -239,7 +268,9 @@ def book(request):
     except ValueError:
         minutes = SC.DEFAULT_MINUTES
     force = request.POST.get("force") == "1"
-    pkg = next((p for p in child.packages.filter(is_active=True).order_by("start_date") if A.balance(p)["to_schedule"] > 0), None)
+    sv = _service_get(request, request.POST.get("service"))
+    pkg = _pick_package(child, sv)
+    sv = sv or (pkg.service if pkg else None)
     if request.POST.get("repeat") == "1":
         days = request.POST.getlist("days") or [str(d.weekday())]
         # وقت مستقل لكل يوم (time_<اليوم>)، وإلا وقت الحجز
@@ -260,12 +291,12 @@ def book(request):
                 while len(made) < need and guard < 200:
                     if day.weekday() in wd:
                         tt = times.get(day.weekday(), t)
-                        iss = SC.blocking(SC.check(request.center, th, child, day, tt, minutes), force)
+                        iss = SC.blocking(SC.check(request.center, th, child, day, tt, minutes, service=sv), force)
                         if iss:
                             rep.setdefault("skipped", []).append((day, iss[0]["text"]))
                         else:
                             made.append(Appointment.objects.create(child=child, therapist=th, date=day, original_date=day,
-                                                                   time=tt, minutes=minutes))
+                                                                   time=tt, minutes=minutes, service=sv))
                     day += timedelta(days=1)
                     guard += 1
         sk = rep.get("skipped") or []
@@ -279,9 +310,9 @@ def book(request):
         return redirect(back)
     with transaction.atomic():
         SC.lock([th], [child])  # حجزان متزامنان لنفس الأخصائي/الطفل لا يمران معاً
-        issues = SC.blocking(SC.check(request.center, th, child, d, t, minutes), force)
+        issues = SC.blocking(SC.check(request.center, th, child, d, t, minutes, service=sv), force)
         if not issues:
-            a = Appointment.objects.create(package=pkg, child=child, therapist=th, date=d, original_date=d, time=t,
+            a = Appointment.objects.create(package=pkg, child=child, therapist=th, date=d, original_date=d, time=t, service=sv,
                                            minutes=None if pkg and minutes == pkg.minutes else minutes)
     if issues:
         messages.error(request, "تعذّر الحجز: " + "، ".join(i["text"] for i in issues))
@@ -310,17 +341,19 @@ def move_api(request):
     old = f"{a.date} {SC.fmt(SC.mins(a.time)) if a.time else ''}"
     with transaction.atomic():
         SC.lock([th, a.therapist_id], [child])
-        a = Appointment.objects.select_for_update(of=("self",)).select_related("package").get(pk=a.pk)
+        a = Appointment.objects.select_for_update(of=("self",)).select_related("package__service", "service").get(pk=a.pk)
         if a.status != "scheduled":
             return JsonResponse({"error": "تغيّرت حالة الموعد. حدّث الصفحة."}, status=409)
-        issues = SC.blocking(SC.check(request.center, th, child, d, t, SC.duration(a), exclude=a), bool(j.get("force")))
+        issues = SC.blocking(SC.check(request.center, th, child, d, t, SC.duration(a), exclude=a, service=SC.service_of(a)),
+                             bool(j.get("force")))
         if not issues:
             a.original_date = a.original_date or a.date
             a.date, a.time, a.therapist = d, t, th
             a.save()
     if issues:
         return JsonResponse({"issues": issues, "soft": not any(i["hard"] for i in issues),
-                             "suggestions": SC.suggest(request.center, th, child, d, t, SC.duration(a), exclude=a)}, status=409)
+                             "suggestions": SC.suggest(request.center, th, child, d, t, SC.duration(a), exclude=a,
+                                                       service=SC.service_of(a))}, status=409)
     audit(request, "appt_move", child, f"{old} ← {d} {SC.fmt(SC.mins(t)) if t else ''}")
     return JsonResponse({"ok": True})
 
@@ -422,3 +455,54 @@ def hours(request):
     return render(request, "core/schedule_hours.html", {
         "nav": "schedule", "center_row": row("c", None), "rows": [row(str(u.pk), u) for u in staff], "offs": offs,
         "staff": staff, "today": timezone.localdate(), "has_center": None in hm})
+
+
+# الخدمات ---------------------------------------------------------------------
+
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _int(v, lo, hi, default):
+    try:
+        return max(lo, min(hi, int(v)))
+    except (TypeError, ValueError):
+        return default
+
+
+@staff_required
+def services(request):
+    if not _feature(request):
+        return upgrade_page(request, "attendance")
+    require_perm(request, "attendance_manage")
+    staff = list(_staff_qs(request))
+    if request.method == "POST":
+        act = request.POST.get("action")
+        sv = _service_get(request, request.POST.get("id")) if request.POST.get("id") else None
+        if act == "save":
+            name = (request.POST.get("name") or "").strip()[:100]
+            if not name:
+                messages.error(request, "اكتب اسم الخدمة.")
+                return redirect("schedule_services")
+            sv = sv or Service(center=request.center, order=Service.objects.filter(center=request.center).count())
+            sv.name = name
+            sv.color = request.POST.get("color") if _HEX.match(request.POST.get("color") or "") else sv.color
+            sv.minutes = _int(request.POST.get("minutes"), 10, 240, 60)
+            sv.buffer_before = _int(request.POST.get("before"), 0, 120, 0)
+            sv.buffer_after = _int(request.POST.get("after"), 0, 120, 0)
+            sv.is_active = request.POST.get("active", "1") == "1"
+            sv.save()
+            ids = {int(x) for x in request.POST.getlist("providers") if str(x).isdigit()}
+            sv.providers.set([u for u in staff if u.pk in ids])
+            audit(request, "service_save", sv.name, f"{sv.minutes} دقيقة")
+            messages.success(request, f"حُفظت خدمة «{sv.name}».")
+        elif act == "toggle" and sv:
+            sv.is_active = not sv.is_active
+            sv.save()
+            messages.success(request, f"{'فُعّلت' if sv.is_active else 'أوقفت'} خدمة «{sv.name}».")
+        return redirect("schedule_services")
+    allsv = list(Service.objects.filter(center=request.center).prefetch_related("providers"))
+    for x in allsv:
+        x.pids = {u.pk for u in x.providers.all()}
+        x.n_upcoming = x.appointments.filter(status="scheduled", date__gte=timezone.localdate()).count()
+    return render(request, "core/schedule_services.html", {"nav": "schedule", "services": allsv, "staff": staff,
+                                                           "palette": COLORS})

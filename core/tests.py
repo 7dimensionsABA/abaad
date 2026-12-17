@@ -3471,3 +3471,137 @@ class ProNetworkTests(Base):
         self.assertNotContains(r, self.kid.name)
         self.login("par")
         self.assertEqual(self.client.get("/network/").status_code, 403)
+
+
+class ScheduleServicesTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import time as T
+        from .models import Service, WorkHours
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.kidb = Child.objects.create(center=self.c1, name="طفل ب")
+        for wd in (6, 0, 1, 2, 3):
+            WorkHours.objects.create(center=self.c1, weekday=wd, start=T(8), end=T(18))
+        self.aba = Service.objects.create(center=self.c1, name="تحليل السلوك", minutes=60, buffer_after=15)
+        self.aba.providers.add(self.th)
+        self.speech = Service.objects.create(center=self.c1, name="النطق", minutes=45, buffer_before=10)
+        self.speech.providers.add(self.th2)
+        today = timezone.localdate()
+        self.sun = today + timedelta(days=(6 - today.weekday()) % 7 + 7)
+
+    def kinds(self, th, kid, t, m=None, sv=None, d=None):
+        from . import scheduling as SC
+        return sorted(i["kind"] for i in SC.check(self.c1, th, kid, d or self.sun, t, m, service=sv))
+
+    def test_buffers_and_providers(self):
+        from datetime import time as T
+        from .models import Appointment
+        Appointment.objects.create(child=self.kid, therapist=self.th, date=self.sun, time=T(10), service=self.aba)
+        # مدة الخدمة الافتراضية: 60 دقيقة → 10–11، والفاصل بعدها 15 دقيقة → الأخصائي مشغول حتى 11:15
+        self.assertEqual(self.kinds(self.th, self.kidb, T(11), sv=self.aba), ["therapist"])
+        self.assertEqual(self.kinds(self.th, self.kidb, T(11, 15), sv=self.aba), [])
+        # الفاصل للأخصائي فقط: الطفل نفسه يستطيع جلسة نطق مع أخصائي آخر 11:00 مباشرة
+        self.assertEqual(self.kinds(self.th2, self.kid, T(11), sv=self.speech), [])
+        # فاصل «قبل» للخدمة الجديدة: النطق يحتاج 10 دقائق قبله → 11:20 مع th يتعارض مع انشغاله حتى 11:15؟ لا (11:10 ≥ 11:15؟ لا) → يتعارض
+        self.assertEqual(self.kinds(self.th, self.kidb, T(11, 20), sv=self.speech), ["service", "therapist"])
+        self.assertEqual(self.kinds(self.th, self.kidb, T(11, 25), sv=self.speech), ["service"])
+        # أخصائي غير معيّن للخدمة: تنبيه غير مانع
+        from . import scheduling as SC
+        iss = SC.check(self.c1, self.th2, self.kidb, self.sun, T(14), None, service=self.aba)
+        self.assertEqual([(i["kind"], i["hard"]) for i in iss], [("service", False)])
+        # خدمة بلا أخصائيين معيّنين: أي أخصائي
+        from .models import Service
+        ot = Service.objects.create(center=self.c1, name="وظيفي")
+        self.assertEqual(self.kinds(self.th2, self.kidb, T(15), sv=ot), [])
+        # الأوقات المتاحة تحترم الفاصل
+        slots = SC.free_slots(self.c1, self.th, self.kidb, self.sun, service=self.aba)
+        self.assertNotIn(SC.mins(T(11)), slots)
+        self.assertIn(SC.mins(T(11, 15)), slots)
+        self.assertNotIn(SC.mins(T(9, 15)), slots)  # 9:15–10:15 يتداخل
+        self.assertIn(SC.mins(T(8)), slots)  # 8–9 + فاصل 15 = 9:15 قبل 10
+
+    def test_two_services_same_day_from_packages(self):
+        from datetime import time as T
+        from . import attendance as A
+        from .models import Appointment, SessionPackage
+        p1 = SessionPackage.objects.create(child=self.kid, size=2, start_date=self.sun, therapist=self.th, service=self.aba)
+        p2 = SessionPackage.objects.create(child=self.kid, size=2, start_date=self.sun, therapist=self.th2, service=self.speech, minutes=45)
+        A.generate(p1, ["6"], T(9))
+        A.generate(p2, ["6"], T(11))
+        appts = list(Appointment.objects.filter(child=self.kid).order_by("date", "time"))
+        self.assertEqual(len(appts), 4)
+        self.assertEqual(appts[0].date, appts[1].date)  # جلستان في اليوم نفسه لخدمتين
+        self.assertEqual({a.service_id for a in appts}, {self.aba.pk, self.speech.pk})
+        # نفس الخدمة لا تتكرر في اليوم نفسه
+        p3 = SessionPackage.objects.create(child=self.kid, size=1, start_date=self.sun, therapist=self.th, service=self.aba)
+        made = A.generate(p3, ["6"], T(15))
+        self.assertNotIn(self.sun, [a.date for a in made])
+        # وقت متداخل لخدمة أخرى في اليوم نفسه: يُتجاوز
+        p4 = SessionPackage.objects.create(child=self.kidb, size=1, start_date=self.sun, therapist=self.th2, service=self.speech)
+        from .models import Service
+        ot = Service.objects.create(center=self.c1, name="وظيفي")
+        p5 = SessionPackage.objects.create(child=self.kid, size=1, start_date=self.sun, therapist=self.th2, service=ot)
+        made = A.generate(p5, ["6"], T(11, 15))  # الطفل في جلسة نطق 11:00–11:45
+        self.assertNotEqual(made[0].date, self.sun)
+
+    def test_booking_with_service_picks_matching_package(self):
+        from .models import Appointment, SessionPackage
+        p_aba = SessionPackage.objects.create(child=self.kid, size=4, start_date=self.sun, service=self.aba)
+        p_sp = SessionPackage.objects.create(child=self.kid, size=4, start_date=self.sun, service=self.speech, minutes=45)
+        self.login("sup")
+        self.client.post("/schedule/book/", {"child": self.kid.pk, "service": self.speech.pk, "therapist": self.th2.pk,
+                                             "date": f"{self.sun:%Y-%m-%d}", "time": "11:00", "minutes": "45"})
+        a = Appointment.objects.get(child=self.kid)
+        self.assertEqual((a.package_id, a.service_id), (p_sp.pk, self.speech.pk))
+        self.client.post("/schedule/book/", {"child": self.kid.pk, "service": self.aba.pk, "therapist": self.th.pk,
+                                             "date": f"{self.sun:%Y-%m-%d}", "time": "09:00"})
+        b = Appointment.objects.get(child=self.kid, service=self.aba)
+        self.assertEqual(b.package_id, p_aba.pk)
+        # أخصائي غير معيّن: يُرفض بلا تأكيد ويُقبل بالتأكيد
+        self.client.post("/schedule/book/", {"child": self.kidb.pk, "service": self.aba.pk, "therapist": self.th2.pk,
+                                             "date": f"{self.sun:%Y-%m-%d}", "time": "14:00"})
+        self.assertFalse(Appointment.objects.filter(child=self.kidb).exists())
+        self.client.post("/schedule/book/", {"child": self.kidb.pk, "service": self.aba.pk, "therapist": self.th2.pk,
+                                             "date": f"{self.sun:%Y-%m-%d}", "time": "14:00", "force": "1"})
+        self.assertTrue(Appointment.objects.filter(child=self.kidb, service=self.aba).exists())
+        # الجدول يعرض الخدمة ويصفّي بها
+        r = self.client.get(f"/schedule/?d={self.sun:%Y-%m-%d}")
+        self.assertContains(r, "· النطق")
+        r = self.client.get(f"/schedule/?d={self.sun:%Y-%m-%d}&s={self.speech.pk}")
+        self.assertContains(r, "· النطق")
+        self.assertNotContains(r, "· تحليل السلوك")
+        # واجهة التحقق تستقبل الخدمة
+        j = self.client.post("/schedule/check/", json.dumps({"child": self.kidb.pk, "therapist": self.th.pk, "service": self.aba.pk,
+                                                             "date": f"{self.sun:%Y-%m-%d}", "time": "10:00"}), content_type="application/json").json()
+        self.assertEqual(j["issues"][0]["kind"], "therapist")  # 9–10 + فاصل 15
+
+    def test_services_page_and_package_form(self):
+        from .models import Service, SessionPackage
+        self.login("sup")
+        r = self.client.post("/schedule/services/", {"action": "save", "name": "العلاج الوظيفي", "minutes": "50", "before": "5",
+                                                     "after": "10", "color": "#7c3aed", "providers": [self.th.pk, self.th2.pk]})
+        self.assertRedirects(r, "/schedule/services/")
+        ot = Service.objects.get(name="العلاج الوظيفي")
+        self.assertEqual((ot.minutes, ot.buffer_before, ot.buffer_after, ot.color, ot.providers.count()), (50, 5, 10, "#7c3aed", 2))
+        self.client.post("/schedule/services/", {"action": "save", "id": ot.pk, "name": "وظيفي", "minutes": "999", "color": "red", "active": "1"})
+        ot.refresh_from_db()
+        self.assertEqual((ot.name, ot.minutes, ot.color, ot.providers.count()), ("وظيفي", 240, "#7c3aed", 0))
+        self.client.post("/schedule/services/", {"action": "toggle", "id": ot.pk})
+        ot.refresh_from_db()
+        self.assertFalse(ot.is_active)
+        self.assertContains(self.client.get("/schedule/services/"), "موقوفة")
+        # باقة بخدمة من ملف الطفل
+        self.client.post(f"/children/{self.kid.pk}/packages/new/", {"size": "12", "service": self.speech.pk, "minutes": "45"})
+        self.assertEqual(SessionPackage.objects.get(child=self.kid).service_id, self.speech.pk)
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=attendance"), "النطق")
+        # خدمة مركز آخر لا تُقبل
+        other = Service.objects.create(center=self.c2, name="غريبة")
+        self.client.post(f"/children/{self.kid.pk}/packages/new/", {"size": "12", "service": other.pk})
+        self.assertIsNone(SessionPackage.objects.filter(child=self.kid).order_by("-id")[0].service_id)
+        self.assertEqual(self.client.post("/schedule/services/", {"action": "toggle", "id": other.pk}).status_code, 302)
+        other.refresh_from_db()
+        self.assertTrue(other.is_active)
+        # الأخصائي لا يدير الخدمات
+        self.login("th")
+        self.assertEqual(self.client.get("/schedule/services/").status_code, 403)

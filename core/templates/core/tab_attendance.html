@@ -3,7 +3,7 @@
 
 {% for x in packages %}{% with p=x.p b=x.b %}
 <div class="card" id="pkg{{ p.pk }}">
-  <div class="row sb"><h2 style="margin:0">باقة {{ p.size }} جلسة {% if not p.is_active %}<span class="tag">مغلقة</span>{% endif %}{% if b.expired %}<span class="tag bad">انتهت صلاحيتها</span>{% elif b.low %}<span class="tag warn">قاربت على الانتهاء</span>{% elif b.done %}<span class="tag ok">مكتملة</span>{% endif %}</h2>
+  <div class="row sb"><h2 style="margin:0">باقة {{ p.size }} جلسة{% if p.service %} <span class="tag"><i class="svdot" style="background:{{ p.service.color }}"></i>{{ p.service }}</span>{% endif %} {% if not p.is_active %}<span class="tag">مغلقة</span>{% endif %}{% if b.expired %}<span class="tag bad">انتهت صلاحيتها</span>{% elif b.low %}<span class="tag warn">قاربت على الانتهاء</span>{% elif b.done %}<span class="tag ok">مكتملة</span>{% endif %}</h2>
   <span class="mut">من {{ p.start_date|date:"Y-m-d" }}{% if p.expires_on %} حتى {{ p.expires_on|date:"Y-m-d" }}{% endif %} · {{ p.minutes }} دقيقة{% if p.therapist %} · {{ p.therapist.name }}{% endif %}</span></div>
   <div class="attbar"><span style="width:{{ b.pct }}%"></span></div>
   <div class="grid g4 attkpi">
@@ -34,6 +34,8 @@
 
 {% if can_manage %}<div class="card noprint"><details {% if not packages %}open{% endif %}><summary><h2 style="display:inline">+ باقة جديدة</h2></summary>
 <form method="post" action="{% url 'package_create' child.pk %}" style="margin-top:10px">{% csrf_token %}
+  {% if services %}<p><label>الخدمة</label><select name="service" onchange="var o=this.selectedOptions[0];if(o.dataset.min)this.form.minutes.value=o.dataset.min"><option value="">—</option>{% for x in services %}<option value="{{ x.pk }}" data-min="{{ x.minutes }}">{{ x.name }}</option>{% endfor %}</select>
+    <span class="helptext">للطفل أكثر من خدمة (مثل تحليل السلوك والنطق)؟ أضف لكل خدمة باقتها، ويمكن أن تكون جلساتها في اليوم نفسه بأوقات مختلفة.</span></p>{% endif %}
   <p><label>الباقة</label><span class="seg">{% for v, l in sizes %}<label><input type="radio" name="size" value="{{ v }}" {% if forloop.first %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</span></p>
   <div class="grid g3"><p><label>تاريخ البداية</label><input type="date" name="start" value="{{ today|date:'Y-m-d' }}"></p>
   <p><label>تنتهي صلاحيتها في (اختياري)</label><input type="date" name="expires"></p>

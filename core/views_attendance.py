@@ -13,7 +13,7 @@ from . import scheduling as SC
 from . import permissions as P
 from . import services as S
 from .access import audit, get_child, require_perm, staff_required, upgrade_page, visible_children
-from .models import Appointment, SessionPackage, User
+from .models import Appointment, Service, SessionPackage, User
 
 
 def _date(v):
@@ -38,6 +38,10 @@ def _times(request):
     return out if len(set(out.values())) > 1 else t
 
 
+def _service(request, pk):
+    return Service.objects.filter(center=request.center, pk=pk, is_active=True).first() if str(pk or "").isdigit() else None
+
+
 def _staff(request, pk):
     u = User.objects.filter(pk=pk or 0, center=request.center, is_active=True,
                             role__in=["therapist", "supervisor", "center_admin"]).first()
@@ -50,6 +54,7 @@ def tab_ctx(request, child):
                 "terms_opts": Appointment.TERMS, "today": timezone.localdate(),
                 "staff": User.objects.filter(center=request.center, is_active=True,
                                              role__in=["therapist", "supervisor", "center_admin"]),
+                "services": Service.objects.filter(center=request.center, is_active=True).prefetch_related("providers"),
                 "can_manage": P.can(request, "attendance_manage"), "rate": A.attendance_rate(child),
                 "edit_days": A.EDIT_DAYS})
     return ctx
@@ -91,7 +96,7 @@ def package_create(request, pk):
         minutes = max(10, min(240, int(request.POST.get("minutes") or 60)))
     except ValueError:
         minutes = 60
-    p = SessionPackage.objects.create(child=child, size=size, start_date=_date(request.POST.get("start")) or timezone.localdate(),
+    p = SessionPackage.objects.create(child=child, size=size, service=_service(request, request.POST.get("service")), start_date=_date(request.POST.get("start")) or timezone.localdate(),
                                       expires_on=_date(request.POST.get("expires")), minutes=minutes,
                                       therapist=_staff(request, request.POST.get("therapist")),
                                       note=(request.POST.get("note") or "")[:300], created_by=request.user)
@@ -130,9 +135,10 @@ def package_action(request, pid):
             t = _time(request.POST.get("time"))
             with transaction.atomic():
                 SC.lock([th], [child])
-                ok = not _blocked(request, SC.check(request.center, th, child, d, t, p.minutes))
+                ok = not _blocked(request, SC.check(request.center, th, child, d, t, p.minutes, service=p.service))
                 if ok:
-                    Appointment.objects.create(package=p, child=child, date=d, original_date=d, time=t, therapist=th)
+                    Appointment.objects.create(package=p, child=child, date=d, original_date=d, time=t, therapist=th,
+                                               service_id=p.service_id)
             if ok:
                 messages.success(request, "أُضيف الموعد.")
     elif act == "close":
@@ -203,7 +209,7 @@ def appt_action(request, aid):
         nt = _time(request.POST.get("time")) or a.time
         with transaction.atomic():
             SC.lock([t, a.therapist_id], [child])
-            if _blocked(request, SC.check(request.center, t, child, d, nt, SC.duration(a), exclude=a)):
+            if _blocked(request, SC.check(request.center, t, child, d, nt, SC.duration(a), exclude=a, service=SC.service_of(a))):
                 return _back(child, f"#a{a.pk}")
             a.original_date = a.original_date or a.date
             a.date, a.time, a.therapist = d, nt, t

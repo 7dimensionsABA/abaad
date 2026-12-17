@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}{% block title %}الخدمات{% endblock %}
+{% block content %}
+<div class="row sb"><h1>الخدمات</h1><div class="row"><a class="btn sm" href="{% url 'schedule_hours' %}">ساعات العمل والإجازات</a><a class="btn sm" href="{% url 'schedule' %}">→ الجدول</a></div></div>
+<p class="help">لكل خدمة مدتها الافتراضية، ولونها في الجدول، والأخصائيون المعيّنون لها. عند الحجز تظهر أسماء أخصائيي الخدمة أولاً، ويُحسب الوقت الفاصل قبل الجلسة وبعدها ضمن انشغال الأخصائي.</p>
+
+{% for sv in services %}
+<details class="card svc{% if not sv.is_active %} off{% endif %}" {% if not forloop.counter0 and services|length == 1 %}open{% endif %}>
+  <summary class="row sb"><span class="row" style="gap:10px"><i class="svdot" style="background:{{ sv.color }}"></i><b>{{ sv.name }}</b>{% if not sv.is_active %}<span class="tag">موقوفة</span>{% endif %}</span>
+    <span class="mut">{{ sv.minutes }} دقيقة{% if sv.buffer_before %} · فاصل قبلها {{ sv.buffer_before }} د{% endif %}{% if sv.buffer_after %} · فاصل بعدها {{ sv.buffer_after }} د{% endif %} · {% if sv.pids %}{{ sv.pids|length }} أخصائي{% else %}كل الأخصائيين{% endif %}{% if sv.n_upcoming %} · {{ sv.n_upcoming }} موعد قادم{% endif %}</span></summary>
+  {% include "core/_service_form.html" with sv=sv %}
+  <form method="post" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="{{ sv.pk }}">
+    <button class="btn sm {% if sv.is_active %}danger{% endif %}">{% if sv.is_active %}إيقاف الخدمة{% else %}تفعيل الخدمة{% endif %}</button>
+    <span class="helptext">إيقاف الخدمة يخفيها من الحجز الجديد، ولا يغيّر المواعيد السابقة.</span></form>
+</details>
+{% empty %}<div class="card"><p class="mut">لم تُضف خدمات بعد. أضف أول خدمة، مثل «تحليل السلوك التطبيقي» أو «علاج النطق».</p></div>{% endfor %}
+
+<details class="card" {% if not services %}open{% endif %}><summary><h2 style="display:inline">+ خدمة جديدة</h2></summary>
+  {% include "core/_service_form.html" with sv=None %}
+</details>
+{% endblock %}

@@ -9,13 +9,15 @@
     <a class="btn sm" href="{{ next }}" aria-label="التالي">←</a>
     <span class="seg"><a class="{% if view == 'week' %}on{% endif %}" href="{{ week_q }}">أسبوع</a><a class="{% if view == 'day' %}on{% endif %}" href="{{ day_q }}">يوم</a></span>
     <form method="get" class="row" style="gap:6px"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="d" value="{{ d|date:'Y-m-d' }}">
-      <select name="t" onchange="this.form.submit()" aria-label="الأخصائي"><option value="">كل الأخصائيين</option>{% for u in staff %}<option value="{{ u.pk }}" {% if sel and sel.pk == u.pk %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></form>
-    {% if manage %}<a class="btn sm" href="{% url 'schedule_hours' %}">ساعات العمل والإجازات</a>
+      <select name="t" onchange="this.form.submit()" aria-label="الأخصائي"><option value="">كل الأخصائيين</option>{% for u in staff %}<option value="{{ u.pk }}" {% if sel and sel.pk == u.pk %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select>
+      {% if services %}<select name="s" onchange="this.form.submit()" aria-label="الخدمة"><option value="">كل الخدمات</option>{% for x in services %}<option value="{{ x.pk }}" {% if ssel and ssel.pk == x.pk %}selected{% endif %}>{{ x.name }}</option>{% endfor %}</select>{% endif %}</form>
+    {% if manage %}<a class="btn sm" href="{% url 'schedule_services' %}">الخدمات</a><a class="btn sm" href="{% url 'schedule_hours' %}">ساعات العمل والإجازات</a>
     <button type="button" class="btn sm pri" onclick="schBook({})">+ موعد جديد</button>{% endif %}
   </div>
 </div>
 {% if manage and not has_hours %}<div class="card" style="background:var(--p2);border-color:#cfe7e2"><b>حدد ساعات العمل</b> ليعرف الجدول الأوقات المتاحة لكل أخصائي، وينبّهك عند الحجز خارجها. <a href="{% url 'schedule_hours' %}">اضبطها الآن</a></div>{% endif %}
 <div class="row calstats mut"><span>{{ stats.total }} موعد</span><span>مقرر {{ stats.scheduled }}</span><span style="color:#047857">حضر {{ stats.attended }}</span><span style="color:#b91c1c">لم يحضر {{ stats.absent }}</span>
+{% if services %}<span class="callegend svlegend">{% for x in services %}<span><i class="svdot" style="background:{{ x.color }}"></i>{{ x.name }}</span>{% endfor %}</span>{% endif %}
 {% if not sel and view == "week" %}<span class="callegend">{% for u, c in colors %}<span><i style="background:{{ c }}"></i>{{ u.name }}</span>{% endfor %}</span>{% endif %}</div>
 
 {% if cols %}
@@ -28,7 +30,7 @@
     {% for c in cols %}<div class="ccol{% if c.today %} today{% endif %}" data-date="{{ c.date|date:'Y-m-d' }}" data-therapist="{{ c.therapist }}">
       {% for s in c.shades %}<div class="shade {{ s.kind }}" style="top:{{ s.top }}px;height:{{ s.h }}px">{% if s.label %}<span>{{ s.label }}</span>{% endif %}</div>{% endfor %}
       {% for e in c.evs %}<button type="button" class="ev st-{{ e.status }}" style="top:{{ e.top }}px;height:{{ e.h }}px;inset-inline-start:{{ e.x }}%;width:calc({{ e.w }}% - 4px);--c:{{ e.color }}"{% if e.drag %} draggable="true"{% endif %} data-ev="{{ e|tojson }}">
-        <b>{{ e.child }}</b><span><bdi dir="ltr">{{ e.time }}–{{ e.end }}</bdi></span>{% if view == "week" and not sel %}<span>{{ e.therapist }}</span>{% endif %}{% if e.status != "scheduled" %}<em>{{ e.status_label }}</em>{% endif %}</button>{% endfor %}
+        <b>{% if e.scolor %}<i class="svdot" style="background:{{ e.scolor }}"></i>{% endif %}{{ e.child }}</b><span><bdi dir="ltr">{{ e.time }}–{{ e.end }}</bdi>{% if e.service %} · {{ e.service }}{% endif %}</span>{% if view == "week" and not sel %}<span>{{ e.therapist }}</span>{% endif %}{% if e.status != "scheduled" %}<em>{{ e.status_label }}</em>{% endif %}</button>{% endfor %}
     </div>{% endfor %}
   </div>
 </div>
@@ -49,7 +51,7 @@
 {# التعارض عند النقل #}
 <dialog id="cfdlg" class="attdlg"><h3 style="margin-top:0">تعذّر النقل</h3><ul id="cfissues"></ul>
   <div id="cfsug"></div>
-  <div class="row" style="margin-top:12px"><button type="button" class="btn" id="cfforce" style="display:none">انقل رغم أنه خارج ساعات العمل</button><button type="button" class="btn" onclick="this.closest('dialog').close()">إغلاق</button></div>
+  <div class="row" style="margin-top:12px"><button type="button" class="btn" id="cfforce" style="display:none">انقل رغم ذلك</button><button type="button" class="btn" onclick="this.closest('dialog').close()">إغلاق</button></div>
 </dialog>
 
 {% if manage %}
@@ -57,6 +59,7 @@
   <input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="force" value="0">
   <h3 style="margin-top:0">موعد جديد</h3>
   <p><label>الطفل</label><select name="child" required><option value="">اختر الطفل</option>{% for k in kids %}<option value="{{ k.id }}">{{ k.name }}{% if k.code %} ({{ k.code }}){% endif %}</option>{% endfor %}</select><span class="helptext" id="bk-pkg"></span></p>
+  {% if services %}<p><label>الخدمة</label><select name="service"><option value="">—</option>{% for x in services %}<option value="{{ x.pk }}">{{ x.name }}</option>{% endfor %}</select></p>{% endif %}
   <div class="grid g2"><p><label>الأخصائي</label><select name="therapist"><option value="">—</option>{% for u in staff %}<option value="{{ u.pk }}">{{ u.name }}</option>{% endfor %}</select></p>
   <p><label>المدة (دقيقة)</label><input type="number" name="minutes" min="10" max="240" step="5" value="60"></p></div>
   <div class="grid g2"><p><label>التاريخ</label><input type="date" name="date" required></p><p><label>الوقت</label><input type="time" name="time" step="900" required></p></div>
@@ -68,7 +71,7 @@
   <div id="bk-check" class="bkcheck" hidden></div>
   <div class="row"><button class="btn pri" id="bk-submit">حجز</button><button type="button" class="btn" onclick="document.getElementById('bkdlg').close()">إلغاء</button></div>
 </form></dialog>
-{{ kids|json_script:"kids-data" }}
+{{ kids|json_script:"kids-data" }}{{ services_data|json_script:"svc-data" }}
 {% endif %}
 {% include "core/_att_dialog.html" %}
 <form method="post" id="actform" hidden>{% csrf_token %}<input name="action"><input type="hidden" name="next" value="schedule"><input type="hidden" name="back" value="{{ back }}"></form>
@@ -82,7 +85,7 @@ function post(url,data){return fetch(url,{method:'POST',headers:{'Content-Type':
 var cur=null;
 // تفاصيل الموعد
 document.addEventListener('click',function(e){var b=e.target.closest('.ev');if(!b)return;e.stopPropagation();var ev=JSON.parse(b.dataset.ev);cur=ev;
-  $('#evbody').innerHTML='<h3 style="margin-top:0">'+esc(ev.child)+'</h3><p class="mut">'+esc(ev.date)+' · '+(ev.time?'<span dir="ltr">'+esc(ev.time)+'–'+esc(ev.end)+'</span>':'بدون وقت')+' · '+ev.minutes+' دقيقة</p><p>الأخصائي: <b>'+esc(ev.therapist)+'</b><br>الحالة: <b>'+esc(ev.status_label)+'</b>'+(ev.reason?' ('+esc(ev.reason)+')':'')+(ev.pkg?'<br>'+esc(ev.pkg):'')+'</p>';
+  $('#evbody').innerHTML='<h3 style="margin-top:0">'+esc(ev.child)+'</h3><p class="mut">'+esc(ev.date)+' · '+(ev.time?'<span dir="ltr">'+esc(ev.time)+'–'+esc(ev.end)+'</span>':'بدون وقت')+' · '+ev.minutes+' دقيقة</p><p>الأخصائي: <b>'+esc(ev.therapist)+'</b><br>الحالة: <b>'+esc(ev.status_label)+'</b>'+(ev.reason?' ('+esc(ev.reason)+')':'')+(ev.service?'<br>الخدمة: <b>'+esc(ev.service)+'</b>':'')+(ev.pkg?'<br>'+esc(ev.pkg):'')+'</p>';
   var a='<a class="btn sm" href="/children/'+ev.child_id+'/?tab=attendance#a'+ev.id+'">ملف الطفل</a>';
   if(ev.status==='scheduled'){a+='<a class="btn sm pri" href="/children/'+ev.child_id+'/live/">بدء الجلسة</a><button type="button" class="btn sm" data-act="attend">حضر</button><button type="button" class="btn sm" data-act="absent">لم يحضر</button>';if(MANAGE)a+='<button type="button" class="btn sm danger" data-act="delete">حذف الموعد</button>';}
   else a+='<button type="button" class="btn sm" data-act="reset">إعادة إلى «مقرر»</button>';
@@ -116,26 +119,46 @@ if(MANAGE){var drag=null;
       schBook({date:col.dataset.date,time:fmt(m),therapist:col.dataset.therapist});});});
 }
 // الحجز
-var bk=$('#bkform');if(!bk)return;var KIDS={};JSON.parse($('#kids-data').textContent).forEach(function(k){KIDS[k.id]=k;});
+var bk=$('#bkform');if(!bk)return;var KIDS={},SVC={};JSON.parse($('#kids-data').textContent).forEach(function(k){KIDS[k.id]=k;});
+JSON.parse($('#svc-data').textContent).forEach(function(x){SVC[x.id]=x;});
+// خيارات الأخصائي حسب الخدمة: أخصائيو الخدمة أولاً، والبقية تحت «غير معيّنين»
+var thOpts=[].slice.call(bk.therapist.options).map(function(o){return {v:o.value,t:o.text};});
+function fillTherapists(){var sv=SVC[bk.service&&bk.service.value],cur=bk.therapist.value;bk.therapist.innerHTML='';
+  function add(parent,o){var x=document.createElement('option');x.value=o.v;x.textContent=o.t;parent.appendChild(x);}
+  add(bk.therapist,{v:'',t:'—'});
+  var rest=thOpts.filter(function(o){return o.v;});
+  if(sv&&sv.providers.length){var g1=document.createElement('optgroup'),g2=document.createElement('optgroup');g1.label='أخصائيو '+sv.name;g2.label='غير معيّنين لهذه الخدمة';
+    rest.forEach(function(o){add(sv.providers.indexOf(+o.v)>=0?g1:g2,o);});bk.therapist.appendChild(g1);if(g2.children.length)bk.therapist.appendChild(g2);}
+  else rest.forEach(function(o){add(bk.therapist,o);});
+  bk.therapist.value=cur;if(bk.therapist.value!==cur)bk.therapist.value='';}
+function pkgFor(k,sid){if(!k)return null;var fit=k.pkgs.filter(function(p){return !sid||String(p.service)===String(sid)||!p.service;});
+  return fit.filter(function(p){return p.to_schedule>0;})[0]||fit[0]||null;}
+function syncKid(){var k=KIDS[bk.child.value],sid=bk.service?bk.service.value:'',p=pkgFor(k,sid),sv=SVC[sid];
+  $('#bk-pkg').textContent=k?(p?p.label:(sid?'لا توجد باقة لهذه الخدمة، فيُضاف الموعد خارج الباقات':'بدون باقة نشطة')):'';
+  if(k&&!bk.dataset.thFixed){var th=(p&&p.therapist)||k.therapist;if(sv&&sv.providers.length&&th&&sv.providers.indexOf(+th)<0)th=sv.providers[0];if(th)bk.therapist.value=th;}
+  bk.minutes.value=(p&&p.service&&String(p.service)===String(sid)&&p.minutes)||(sv&&sv.minutes)||(p&&p.minutes)||60;}
+if(bk.service){bk.service.addEventListener('change',function(){fillTherapists();syncKid();check();});}
 var tm=null;
 function check(){clearTimeout(tm);tm=setTimeout(function(){var box=$('#bk-check');var c=bk.child.value,d=bk.date.value,t=bk.time.value;
   if(!c||!d||!t){box.hidden=true;$('#bk-submit').disabled=false;return;}
-  post('{% url "schedule_check" %}',{child:c,therapist:bk.therapist.value,date:d,time:t,minutes:bk.minutes.value}).then(function(j){
+  post('{% url "schedule_check" %}',{child:c,therapist:bk.therapist.value,date:d,time:t,minutes:bk.minutes.value,service:bk.service?bk.service.value:''}).then(function(j){
     var iss=j.issues||[],hard=iss.some(function(i){return i.hard;});box.hidden=false;
     if(!iss.length){box.className='bkcheck ok';box.innerHTML='✓ الوقت متاح';bk.force.value='0';$('#bk-submit').disabled=false;return;}
     box.className='bkcheck '+(hard?'bad':'warn');
     var h='<ul>'+iss.map(function(i){return '<li>'+esc(i.text)+'</li>';}).join('')+'</ul>';
-    if(!hard)h+='<label class="chk"><input type="checkbox" id="bk-force"> احجز رغم أنه خارج ساعات العمل</label>';
+    if(!hard)h+='<label class="chk"><input type="checkbox" id="bk-force"> احجز رغم ذلك</label>';
     if((j.suggestions||[]).length)h+='<p class="mut" style="margin:6px 0">أقرب أوقات متاحة:</p><div class="row" style="flex-wrap:wrap">'+j.suggestions.map(function(x){return '<button type="button" class="btn sm" data-d="'+x.date+'" data-t="'+x.time+'">'+esc(x.label)+'</button>';}).join('')+'</div>';
     box.innerHTML=h;var repeat=$('#bk-rep').checked;$('#bk-submit').disabled=hard&&!repeat;bk.force.value='0';
     var fc=$('#bk-force');if(fc){$('#bk-submit').disabled=!repeat;fc.onchange=function(){bk.force.value=fc.checked?'1':'0';$('#bk-submit').disabled=!fc.checked&&!repeat;};}});},250);}
 $('#bk-check').addEventListener('click',function(e){var b=e.target.closest('[data-d]');if(!b)return;bk.date.value=b.dataset.d;bk.time.value=b.dataset.t;check();});
-bk.child.addEventListener('change',function(){var k=KIDS[bk.child.value];$('#bk-pkg').textContent=k?k.pkg:'';if(k){if(k.therapist&&!bk.dataset.thFixed)bk.therapist.value=k.therapist;bk.minutes.value=k.minutes;}check();});
+bk.child.addEventListener('change',function(){var k=KIDS[bk.child.value];
+  if(k&&bk.service&&!bk.service.value){var p=k.pkgs.filter(function(p){return p.to_schedule>0&&p.service;})[0];if(p){bk.service.value=p.service;fillTherapists();}}
+  syncKid();check();});
 ['therapist','date','time','minutes'].forEach(function(n){bk[n].addEventListener('change',function(){if(n==='therapist')bk.dataset.thFixed=1;check();});});
 function dayTime(cb){var ti=bk.querySelector('[name=time_'+cb.value+']');ti.disabled=!cb.checked;if(cb.checked&&!ti.value)ti.value=bk.time.value;}
 bk.querySelectorAll('[name=days]').forEach(function(cb){cb.addEventListener('change',function(){dayTime(cb);});});
 $('#bk-rep').addEventListener('change',function(){$('#bk-repbox').hidden=!this.checked;if(this.checked&&bk.date.value){var wd=(new Date(bk.date.value+'T12:00').getDay()+6)%7;var cb=bk.querySelector('[name=days][value="'+wd+'"]');if(cb){cb.checked=true;dayTime(cb);}}check();});
-window.schBook=function(o){bk.reset();bk.querySelectorAll('[name^=time_]').forEach(function(i){i.disabled=true;});delete bk.dataset.thFixed;$('#bk-repbox').hidden=true;$('#bk-check').hidden=true;$('#bk-pkg').textContent='';$('#bk-submit').disabled=false;bk.force.value='0';
+window.schBook=function(o){bk.reset();if(bk.service)fillTherapists();bk.querySelectorAll('[name^=time_]').forEach(function(i){i.disabled=true;});delete bk.dataset.thFixed;$('#bk-repbox').hidden=true;$('#bk-check').hidden=true;$('#bk-pkg').textContent='';$('#bk-submit').disabled=false;bk.force.value='0';
   bk.date.value=o.date||'{{ d|date:"Y-m-d" }}';if(o.time)bk.time.value=o.time;if(o.therapist){bk.therapist.value=o.therapist;bk.dataset.thFixed=1;}
   $('#bkdlg').showModal();bk.child.focus();};
 })();</script>
