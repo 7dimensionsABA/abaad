@@ -4,7 +4,7 @@
 <p class="mut">بقي {{ founders_left }} مقعداً في برنامج الأعضاء المؤسسين. أول شهادة مهنية أو مؤهل يُوثَّق للأخصائي يمنحه رقم عضو مؤسس تلقائياً.</p>
 <div class="card"><h2 style="margin-top:0">بانتظار المراجعة ({{ pending|length }})</h2>
 {% for c in pending %}<div class="credrow" style="align-items:flex-start"><div>
-  <b>{{ c.title }}</b> · {{ c.get_kind_display }}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}
+  <b>{{ c.title }}</b>{% if c.aba_code %} <span class="pbadge aba">{{ c.aba_code }}</span>{% endif %} · {{ c.get_kind_display }}{% if c.expires_on %} · ينتهي {{ c.expires_on|date:"Y-m-d" }}{% endif %}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}
   <div class="mut" style="font-size:13px">{{ c.profile.user.name }} · {{ c.profile.user.center.name|default:"" }} · <a href="{% url 'network_profile' c.profile.slug %}">الملف</a></div>
   {% if c.number %}<div style="font-size:13px">الرقم: <code dir="ltr">{{ c.number }}</code></div>{% endif %}
   {% if c.verify_url %}<div style="font-size:13px"><a href="{{ c.verify_url }}" target="_blank" rel="noopener noreferrer" dir="ltr">{{ c.verify_url|truncatechars:60 }}</a></div>{% endif %}</div>

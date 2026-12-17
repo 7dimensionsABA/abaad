@@ -1,0 +1,5 @@
+<span class="abaf"><select name="aba" aria-label="اعتماد تحليل السلوك"><option value="">اعتماد تحليل السلوك: الكل</option>
+<optgroup label="مجموعات">{% for k, l in aba_groups %}<option value="{{ k }}" {% if f.aba == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</optgroup>
+<optgroup label="اعتماد محدد">{% for k, l in aba_codes %}<option value="{{ k }}" {% if f.aba == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</optgroup></select>
+<label class="chk" title="الاعتماد نفسه موثّق من فريق أبعاد"><input type="checkbox" name="aba_verified" value="1" {% if f.aba_verified %}checked{% endif %}> اعتماد موثّق</label>
+<label class="chk" title="غير منتهي الصلاحية"><input type="checkbox" name="aba_valid" value="1" {% if f.aba_valid %}checked{% endif %}> ساري</label></span>

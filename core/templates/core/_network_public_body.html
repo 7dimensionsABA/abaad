@@ -6,13 +6,14 @@
       <input name="q" value="{{ q }}" placeholder="أخصائي تخاطب في جدة" aria-label="ابحث في الشبكة">
       <button class="btn pri">بحث</button>
     </form>
-    <div class="pubchips">{% for k, l in disciplines %}<a class="pchip d-{{ k }}{% if disc == k %} on{% endif %}" href="?discipline={{ k }}{% if city %}&city={{ city|urlencode }}{% endif %}">{{ l }}</a>{% endfor %}</div>
+    <div class="pubchips abachips"><a class="pchip{% if f.aba == 'BCBA' %} on{% endif %}" href="?aba=BCBA">BCBA</a><a class="pchip{% if f.aba == 'BCaBA' %} on{% endif %}" href="?aba=BCaBA">BCaBA</a><a class="pchip{% if f.aba == 'RBT' %} on{% endif %}" href="?aba=RBT">RBT</a><a class="pchip{% if f.aba == 'QBA' %} on{% endif %}" href="?aba=QBA">QBA</a><a class="pchip{% if f.aba == 'IBA' %} on{% endif %}" href="?aba=IBA">IBA</a><a class="pchip{% if f.aba == 'supervisor' %} on{% endif %}" href="?aba=supervisor">مؤهَّل للإشراف</a></div>
+  <div class="pubchips">{% for k, l in disciplines %}<a class="pchip d-{{ k }}{% if disc == k %} on{% endif %}" href="?discipline={{ k }}{% if city %}&city={{ city|urlencode }}{% endif %}">{{ l }}</a>{% endfor %}</div>
   </section>
 
   <div class="pubstats">
     <div><b>{{ stats.members }}</b><span>أخصائي في الشبكة</span></div>
     <div><b>{{ stats.verified }}</b><span>ملف موثّق</span></div>
-    <div><b>{{ stats.supervisors }}</b><span>يقدّم إشرافاً</span></div>
+    <div><b>{{ stats.aba }}</b><span>باعتماد موثّق في تحليل السلوك</span></div>
     <div><b>{{ stats.founders_left }}</b><span>مقعد مؤسس متبقٍ</span></div>
   </div>
 
@@ -24,6 +25,7 @@
         <select name="city" aria-label="المدينة"><option value="">كل المدن</option>{% for c in cities %}<option {% if city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
         <label class="chk"><input type="checkbox" name="verified" value="1" {% if f.verified %}checked{% endif %}> موثّق</label>
         <label class="chk"><input type="checkbox" name="supervision" value="1" {% if f.supervision %}checked{% endif %}> يقدّم إشرافاً</label>
+        {% include "core/_aba_filter.html" %}
         <button class="btn sm">تصفية</button>{% if filtered %}<a class="btn sm" href="{% url 'network_public' %}">مسح</a>{% endif %}
       </form></div>
     <div class="pgrid" style="margin-top:12px">

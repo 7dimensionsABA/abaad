@@ -1299,6 +1299,28 @@ class ProProfile(models.Model):
     def verified(self):
         return self.credentials.filter(status="verified", kind__in=("cert", "license", "degree")).exists()
 
+    @property
+    def aba_creds(self):
+        """اعتمادات تحليل السلوك الموثّقة (لعرضها كشارات)."""
+        return [c for c in self.credentials.all() if c.aba_code and c.status == "verified"]
+
+
+ABA_CREDENTIALS = [
+    ("BCBA-D", "BCBA-D · محلل سلوك معتمد بدرجة الدكتوراه (BACB)"),
+    ("BCBA", "BCBA · محلل سلوك معتمد (BACB)"),
+    ("BCaBA", "BCaBA · مساعد محلل سلوك معتمد (BACB)"),
+    ("RBT", "RBT · فني سلوك مسجّل (BACB)"),
+    ("QBA", "QBA · محلل سلوك مؤهل (QABA)"),
+    ("QASP-S", "QASP-S · ممارس مؤهل لخدمات التوحد - مشرف (QABA)"),
+    ("ABAT", "ABAT · فني تحليل سلوك تطبيقي (QABA)"),
+    ("IBA", "IBA · محلل سلوك دولي (IBAO)"),
+    ("IBT", "IBT · فني سلوك دولي (IBAO)"),
+    ("LOCAL", "تصنيف أو ترخيص محلي في تحليل السلوك"),
+]
+ABA_BOARDS = {"BACB": ("BCBA-D", "BCBA", "BCaBA", "RBT"), "QABA": ("QBA", "QASP-S", "ABAT"), "IBAO": ("IBA", "IBT")}
+# الاعتمادات التي تؤهل صاحبها للإشراف على غيره
+ABA_SUPERVISORY = ("BCBA-D", "BCBA", "QBA", "QASP-S", "IBA")
+
 
 class Credential(models.Model):
     KINDS = [("cert", "شهادة مهنية"), ("license", "ترخيص مزاولة"), ("degree", "مؤهل علمي"), ("course", "دورة تدريبية")]
@@ -1308,6 +1330,9 @@ class Credential(models.Model):
     title = models.CharField("اسم الشهادة", max_length=200, help_text="مثل: BCBA، RBT، بكالوريوس تربية خاصة")
     issuer = models.CharField("الجهة المانحة", max_length=200, blank=True)
     year = models.PositiveSmallIntegerField("سنة الحصول", null=True, blank=True)
+    aba_code = models.CharField("اعتماد في تحليل السلوك التطبيقي", max_length=8, choices=ABA_CREDENTIALS, blank=True,
+                                help_text="اختره إن كانت الشهادة اعتماداً في تحليل السلوك، لتظهر في البحث المفلتر بالاعتمادات.")
+    expires_on = models.DateField("تاريخ انتهاء الاعتماد", null=True, blank=True)
     number = models.CharField("رقم الشهادة", max_length=100, blank=True)
     verify_url = models.URLField("رابط التحقق", blank=True, help_text="رابط سجل الجهة المانحة أو صفحة الشهادة، يسرّع التوثيق.")
     status = models.CharField("الحالة", max_length=9, choices=STATUSES, default="pending")

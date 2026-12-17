@@ -13,6 +13,11 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · البحث باعتمادات تحليل السلوك في الشبكة المهنية
+roles: therapist, supervisor, center_admin
+article: pro-network
+
+في الشبكة المهنية صار البحث مفلتراً باعتمادات تحليل السلوك: BCBA وBCaBA وRBT وQBA وIBA وغيرها، أو **مؤهَّل للإشراف**، مع **اعتماد موثّق** و**ساري**. أضف اعتمادك وتاريخ انتهائه من **+ إضافة شهادة** ليظهر في البحث بشارة باسمه.
 ## 2026-12-17 · بطاقة الإنجاز الشهرية
 roles: parent
 feature: parent_portal

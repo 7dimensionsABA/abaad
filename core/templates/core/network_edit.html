@@ -9,6 +9,7 @@
 
 <div><div class="card" id="creds"><h2 style="margin-top:0">الشهادات والدورات</h2>
 <p class="mut" style="font-size:13px">أضف شهاداتك المهنية ومؤهلاتك ودوراتك. بعد مراجعة فريق أبعاد للشهادة المهنية أو المؤهل تظهر شارة <span class="pbadge ok">✓ موثّق</span> في ملفك. رابط التحقق ورقم الشهادة يسرّعان المراجعة، ولا يظهر الرقم للآخرين.</p>
+<p class="mut" style="font-size:12.5px">لاعتمادات تحليل السلوك اختر الاعتماد من «اعتماد في تحليل السلوك التطبيقي»، فيظهر في البحث المفلتر بالاعتمادات. سجل التحقق: <a href="https://www.bacb.com/verify-certification/" target="_blank" rel="noopener" dir="ltr">BACB</a> · <a href="https://qababoard.com/" target="_blank" rel="noopener" dir="ltr">QABA</a></p>
 {% for c in creds %}<div class="credrow"><div><b>{{ c.title }}</b> <span class="mut">· {{ c.get_kind_display }}{% if c.issuer %} · {{ c.issuer }}{% endif %}{% if c.year %} · {{ c.year }}{% endif %}</span>
   <div>{% if c.status == "verified" %}<span class="pbadge ok">✓ موثّقة</span>{% elif c.status == "pending" %}<span class="pbadge">قيد المراجعة</span>{% else %}<span class="pbadge bad">لم تُوثَّق</span>{% if c.review_note %} <span class="mut" style="font-size:12px">{{ c.review_note }}</span>{% endif %}{% endif %}</div></div>
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="cred_delete"><input type="hidden" name="cid" value="{{ c.pk }}"><button class="btn sm" onclick="return confirm('حذف الشهادة؟')">حذف</button></form></div>
