@@ -3605,3 +3605,29 @@ class ScheduleServicesTests(Base):
         # الأخصائي لا يدير الخدمات
         self.login("th")
         self.assertEqual(self.client.get("/schedule/services/").status_code, 403)
+class ProPublicPageTests(Base):
+    def test_visitor_sees_only_public_profiles_and_filters(self):
+        from . import network as N
+        self.th.display_name, self.sup.display_name = "ريم الحربي", "خالد الزهراني"
+        self.th.save()
+        self.sup.save()
+        a = N.profile_for(self.th)
+        a.visibility, a.city, a.discipline, a.headline = "public", "جدة", "slp", "أخصائي تخاطب"
+        a.save()
+        b = N.profile_for(self.sup)
+        b.visibility, b.city = "members", "الرياض"
+        b.save()
+        r = self.client.get("/pro/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, self.th.name)
+        self.assertNotContains(r, self.sup.name)
+        self.assertContains(r, "انضم مجاناً")
+        r = self.client.get("/pro/?discipline=slp&city=جدة")
+        self.assertContains(r, "أخصائيو التخاطب والنطق في جدة")
+        self.assertContains(r, self.th.name)
+        self.assertNotContains(self.client.get("/pro/?discipline=ot"), self.th.name)
+        # العضو المسجّل يرى ملفات «للأعضاء» أيضاً
+        self.login("th")
+        r = self.client.get("/pro/")
+        self.assertContains(r, self.sup.name)
+        self.assertContains(r, "أكمل ملفك")

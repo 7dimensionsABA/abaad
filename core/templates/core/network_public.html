@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}{% block title %}{{ page_title }}{% endblock %}
+{% block head %}<meta name="description" content="{{ page_title }} — ابحث عن أخصائيي تحليل السلوك والتخاطب والعلاج الوظيفي والتربية الخاصة الموثّقين، أو أنشئ ملفك المهني مجاناً في أبعاد.">
+<meta property="og:title" content="{{ page_title }} · أبعاد"><meta property="og:type" content="website">
+<link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}{% if disc or city %}?{% if disc %}discipline={{ disc }}{% endif %}{% if disc and city %}&{% endif %}{% if city %}city={{ city|urlencode }}{% endif %}{% endif %}">
+{% if q or f.verified or f.supervision %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block content %}{% include "core/_network_public_body.html" %}{% endblock %}
+{% block anon %}<div class="anonwrap"><div class="row sb pubtop"><a href="{% url 'network_public' %}" class="pubbrand">أبعاد · الشبكة المهنية</a><span class="row"><a class="btn sm" href="/login/?next=/network/">دخول</a><a class="btn sm pri" href="{% url 'signup' %}">انضم مجاناً</a></span></div>{% include "core/_network_public_body.html" %}</div>{% endblock %}

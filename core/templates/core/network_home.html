@@ -3,7 +3,7 @@
 <div class="nethero">
   <div><h1 style="margin:0">الشبكة المهنية</h1>
   <p class="mut" style="margin:6px 0 0">ملفك المهني الموثّق، وسجل إنجازك من عملك الفعلي في أبعاد، وتواصل مع أخصائيي التأهيل في العالم العربي.</p></div>
-  <a class="btn pri" href="{% url 'network_edit' %}">{% if done.pct < 100 %}أكمل ملفك ({{ done.pct }}%){% else %}تعديل ملفي{% endif %}</a>
+  <div class="row"><a class="btn sm" href="{% url 'network_public' %}">صفحة الشبكة العامة</a><a class="btn pri" href="{% url 'network_edit' %}">{% if done.pct < 100 %}أكمل ملفك ({{ done.pct }}%){% else %}تعديل ملفي{% endif %}</a></div>
 </div>
 
 <div class="grid g2 netgrid">

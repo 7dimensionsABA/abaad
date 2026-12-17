@@ -457,3 +457,19 @@ details.svc.off{opacity:.65}
 .swatch i{display:block;width:28px;height:28px;border-radius:8px;border:3px solid #fff;box-shadow:0 0 0 1px var(--line)}
 .swatch input:checked+i{box-shadow:0 0 0 2px var(--ink)}.swatch input:focus-visible+i{outline:2px solid var(--p);outline-offset:2px}
 .calnav form select{width:auto;min-width:140px}.calnav form{flex-wrap:nowrap}
+/* صفحة الشبكة العامة */
+.pubtop{align-items:center;margin-bottom:8px}.pubbrand{font-weight:700;font-size:17px;color:var(--p);text-decoration:none}
+.pubhero{text-align:center;padding:26px 12px 18px}.pubhero h1{margin:0 0 8px;font-size:26px;line-height:1.5}.pubhero p{margin:0 auto 16px;color:var(--mut);max-width:560px}
+.pubsearch{display:flex;gap:8px;max-width:560px;margin:0 auto 12px}.pubsearch input{flex:1;min-height:44px;font-size:16px}
+.pubchips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.pchip{font-size:13px;padding:5px 12px;border-radius:999px;text-decoration:none;background:#e6f4f1;color:#0f5f58;border:1px solid transparent}
+.pchip.d-slp{background:#efeafe;color:#5b21b6}.pchip.d-ot{background:#fdeee6;color:#9a3412}.pchip.d-pt{background:#e6f1fb;color:#075985}.pchip.d-edu{background:#fdf3dd;color:#92400e}
+.pchip.on{border-color:currentColor;font-weight:600}
+.pubstats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 14px}
+.pubstats>div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}.pubstats b{display:block;font-size:24px;color:var(--p)}.pubstats span{font-size:12.5px;color:var(--mut)}
+@media (max-width:600px){.pubstats{grid-template-columns:repeat(2,1fr)}.pubhero h1{font-size:21px}}
+.pubfilter{gap:6px;flex-wrap:wrap}.pubfilter select{max-width:170px}
+.publock{margin-top:12px;background:#f6f7f7;border-radius:10px;padding:9px 12px;font-size:13px;color:#4b5563}
+.pubempty{grid-column:1/-1;text-align:center;padding:24px;border:1px dashed var(--line);border-radius:14px}
+.pubcta ul{margin:0 0 12px;padding-inline-start:18px;line-height:1.9;color:#374151}.pubcta h2{margin-top:0}
+.pubfoot{text-align:center;font-size:12.5px;margin:6px 0 20px}
