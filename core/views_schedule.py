@@ -317,6 +317,10 @@ def book(request):
             a = Appointment.objects.create(package=pkg, child=child, therapist=th, date=d, original_date=d, time=t, service=sv,
                                            minutes=None if pkg and minutes == pkg.minutes else minutes)
             N.later(N.booked, [a], request.user)
+            wl = request.POST.get("waitlist")
+            if str(wl or "").isdigit():
+                from .models import WaitlistEntry
+                WaitlistEntry.objects.filter(center=request.center, pk=wl, child=child).update(status="booked")
     if issues:
         messages.error(request, "تعذّر الحجز: " + "، ".join(i["text"] for i in issues))
         return redirect(back)
@@ -590,3 +594,57 @@ def prep(request, pk):
                 .select_related("therapist", "service", "package__service").order_by("date", "time").first())
     return render(request, "core/session_prep.html", {"nav": "schedule", **PR.build(child, appt),
                                                       "can_live": P.can(request, "sessions_record") and P.has_feature(request.center, "live_session")})
+
+
+# قائمة الانتظار ------------------------------------------------------------------
+
+@staff_required
+def waitlist(request):
+    from . import waitlist as W
+    from .models import WaitlistEntry
+    if not _feature(request):
+        return upgrade_page(request, "attendance")
+    require_perm(request, "attendance_manage")
+    c = request.center
+    if request.method == "POST":
+        act = request.POST.get("action")
+        if act == "add":
+            child = visible_children(request).filter(pk=request.POST.get("child") or 0).first() if str(request.POST.get("child") or "").isdigit() else None
+            name = (request.POST.get("name") or "").strip()[:150]
+            if not child and not name:
+                messages.error(request, "اختر طفلاً مسجلاً أو اكتب اسم الطفل الجديد.")
+                return redirect("schedule_waitlist")
+            days = sorted({int(x) for x in request.POST.getlist("days") if str(x).isdigit() and 0 <= int(x) <= 6})
+            e = WaitlistEntry.objects.create(center=c, child=child, name="" if child else name,
+                                             contact=(request.POST.get("contact") or "")[:40], days=days,
+                                             service=_service_get(request, request.POST.get("service")),
+                                             therapist=_staff_get(request, request.POST.get("therapist")),
+                                             time_from=SC.parse_time(request.POST.get("from")), time_to=SC.parse_time(request.POST.get("to")),
+                                             note=(request.POST.get("note") or "")[:300], created_by=request.user)
+            audit(request, "waitlist_add", e.label, "")
+            messages.success(request, f"أُضيف {e.label} لقائمة الانتظار.")
+        elif act in ("remove", "restore"):
+            e = WaitlistEntry.objects.filter(center=c, pk=request.POST.get("id") or 0).first()
+            if e:
+                e.status = "removed" if act == "remove" else "waiting"
+                e.save(update_fields=["status"])
+        return redirect(request.POST.get("back") if (request.POST.get("back") or "").startswith("/schedule/waitlist/") else "schedule_waitlist")
+    # وقت متفرّغ لاقتراح من ينتظره
+    d, t = SC.parse_date(request.GET.get("d")), SC.parse_time(request.GET.get("t"))
+    slot = None
+    if d and t:
+        minutes = _int(request.GET.get("m"), 10, 240, SC.DEFAULT_MINUTES)
+        th = _staff_get(request, request.GET.get("th"))
+        sv = _service_get(request, request.GET.get("sv"))
+        slot = {"d": d, "t": t, "minutes": minutes, "th": th, "sv": sv, "day": N.DAYS[d.weekday()],
+                "c": W.candidates(c, d, t, minutes, th.pk if th else None, sv.pk if sv else None, limit=10)}
+    entries = list(WaitlistEntry.objects.filter(center=c).exclude(status="booked").select_related("child", "service", "therapist")
+                   .order_by("status", "created_at"))
+    now = timezone.now()
+    for e in entries:
+        e.waiting_days = (now - e.created_at).days
+        e.day_names = "، ".join(N.DAYS[x] for x in sorted(e.days, key=lambda x: (x + 1) % 7)) if e.days else "أي يوم"
+    return render(request, "core/schedule_waitlist.html", {
+        "nav": "schedule", "entries": entries, "slot": slot, "services": _services(request), "staff": _staff_qs(request),
+        "kids": visible_children(request).filter(is_active=True).order_by("name"), "weekdays": A.WEEKDAYS,
+        "back": request.get_full_path(), "n_waiting": sum(1 for e in entries if e.status == "waiting")})

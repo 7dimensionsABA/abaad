@@ -4369,3 +4369,57 @@ class ContinuityTests(Base):
         self.assertContains(self.client.get("/attendance/"), "أطفال يحتاجون متابعة (1)")
         self.login("th")
         self.assertNotContains(self.client.get("/attendance/"), "أطفال يحتاجون متابعة")
+
+
+class WaitlistTests(Base):
+    def setUp(self):
+        super().setUp()
+        from .models import Service
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.kidb = Child.objects.create(center=self.c1, name="سلمان")
+        self.svc = Service.objects.create(center=self.c1, name="النطق", minutes=45)
+        today = timezone.localdate()
+        self.sun = today + timedelta(days=(6 - today.weekday()) % 7 + 7)
+
+    def test_matching_rules(self):
+        from datetime import time as T
+        from . import waitlist as W
+        from .models import Appointment, WaitlistEntry
+        e1 = WaitlistEntry.objects.create(center=self.c1, child=self.kidb, days=[6], time_from=T(8), time_to=T(12))
+        e2 = WaitlistEntry.objects.create(center=self.c1, name="طفل جديد", contact="0500000000", service=self.svc)
+        e3 = WaitlistEntry.objects.create(center=self.c1, name="بعد الظهر", time_from=T(14))
+        ids = lambda c: [m["entry"].pk for m in c]
+        self.assertEqual(set(ids(W.candidates(self.c1, self.sun, T(9), 60))), {e1.pk, e2.pk})
+        self.assertEqual(ids(W.candidates(self.c1, self.sun, T(11, 30), 60)), [e2.pk])  # يتجاوز نافذة e1
+        self.assertEqual(ids(W.candidates(self.c1, self.sun + timedelta(days=1), T(9), 60)), [e2.pk])  # الاثنين ليس من أيام e1
+        self.assertEqual(ids(W.candidates(self.c1, self.sun, T(9), 45, service_id=self.svc.pk))[0], e2.pk)  # الخدمة نفسها أولاً
+        Appointment.objects.create(child=self.kidb, date=self.sun, time=T(9))  # الطفل مشغول
+        self.assertNotIn(e1.pk, ids(W.candidates(self.c1, self.sun, T(9), 60)))
+        self.assertIn(e3.pk, ids(W.candidates(self.c1, self.sun, T(15), 60)))
+
+    def test_cancel_suggests_and_book_from_waitlist(self):
+        from datetime import time as T
+        from .models import Appointment, Notification, WaitlistEntry
+        self.login("sup")
+        self.client.post("/schedule/waitlist/", {"action": "add", "child": self.kidb.pk, "days": ["6"], "from": "08:00", "to": "12:00"})
+        e = WaitlistEntry.objects.get()
+        a = Appointment.objects.create(child=self.kid, therapist=self.th, date=self.sun, time=T(9))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/appointments/{a.pk}/", {"action": "delete"})
+        n = Notification.objects.filter(user=self.sup, text__contains="تفرّغ موعد").get()
+        self.assertIn("سلمان", n.text)
+        r = self.client.get(n.url)
+        self.assertContains(r, "احجز له هذا الوقت")
+        self.client.post("/schedule/book/", {"child": self.kidb.pk, "therapist": self.th.pk, "date": f"{self.sun:%Y-%m-%d}",
+                                             "time": "09:00", "minutes": "60", "waitlist": e.pk})
+        e.refresh_from_db()
+        self.assertEqual(e.status, "booked")
+        self.assertTrue(Appointment.objects.filter(child=self.kidb, date=self.sun).exists())
+        # الإزالة والإعادة
+        e2 = WaitlistEntry.objects.create(center=self.c1, name="جديد")
+        self.client.post("/schedule/waitlist/", {"action": "remove", "id": e2.pk})
+        e2.refresh_from_db()
+        self.assertEqual(e2.status, "removed")
+        self.login("th")
+        self.assertEqual(self.client.get("/schedule/waitlist/").status_code, 403)

@@ -72,6 +72,9 @@ TEMPLATES.append({"key": "prep_staff", "label": "تحضير الجلسة قبل 
 TEMPLATES.append({"key": "continuity_staff", "label": "تنبيه الاستمرارية", "group": STAFF, "channel": APP,
                   "vars": ["الطفل", "السبب"],
                   "subject": "", "body": "متابعة {الطفل}: {السبب}. يُقترح التواصل مع الأسرة أو مراجعة توزيع الأخصائيين."})
+TEMPLATES.append({"key": "slot_freed_staff", "label": "تفرّغ موعد ومقترح من قائمة الانتظار", "group": STAFF, "channel": APP,
+                  "vars": ["اليوم", "التاريخ", "الوقت", "الأخصائي", "المقترح"],
+                  "subject": "", "body": "تفرّغ موعد {اليوم} {التاريخ} {الوقت} مع {الأخصائي}. من قائمة الانتظار: {المقترح}"})
 PREP_MINUTES = 45
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
@@ -252,6 +255,28 @@ def cancelled(info, actor=None):
     _email(info["center"], "cancelled_parent", parent_recipients(info["child"]), info["ctx"])
     if info["therapist"] and (not actor or info["therapist"].pk != actor.pk):
         _app(info["center"], "cancelled_staff", [info["therapist"]], info["ctx"], f"/schedule/?d={info['date']:%Y-%m-%d}")
+
+
+def slot_freed(info):
+    """بعد إلغاء موعد قادم أو اعتذار عنه: اقتراح من قائمة الانتظار لمن يدير الحضور."""
+    from . import waitlist as W
+    center = info["center"]
+    if info["past"] or not _feature(center):
+        return 0
+    c = W.candidates(center, info["date"], info["time"], info["minutes"], info["therapist_id"], info["service_id"], limit=3)
+    if not c:
+        return 0
+    names = "، ".join(f"{m['entry'].label} (ينتظر منذ {m['waiting_days']} يوماً)" for m in c)
+    url = f"/schedule/waitlist/?d={info['date']:%Y-%m-%d}&t={info['time']:%H:%M}&m={info['minutes']}" \
+          + (f"&th={info['therapist_id']}" if info["therapist_id"] else "") + (f"&sv={info['service_id']}" if info["service_id"] else "")
+    return _app(center, "slot_freed_staff", managers(center), {**info["vars"], "المقترح": names}, url)
+
+
+def slot_info(a):
+    from . import scheduling as SC
+    sv = SC.service_of(a)
+    return {"center": a.child.center, "date": a.date, "time": a.time, "minutes": SC.duration(a), "therapist_id": a.therapist_id,
+            "service_id": sv.pk if sv else None, "past": a.date < timezone.localdate() or not a.time, "vars": appt_vars(a)}
 
 
 def status_changed(a):

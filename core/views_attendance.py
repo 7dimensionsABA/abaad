@@ -231,8 +231,10 @@ def appt_action(request, aid):
             messages.error(request, "لا يُحذف موعد مسجَّل حضوره. أعده لـ«مقرر» أولاً.")
             return _back(child, f"#a{a.pk}")
         info = N.cancelled_ctx(a)
+        slot = N.slot_info(a)
         a.delete()
         N.later(N.cancelled, info, request.user)
+        N.later(N.slot_freed, slot)
         audit(request, "appt_delete", child, str(aid))
         if request.POST.get("next") == "schedule":
             messages.success(request, "حُذف الموعد.")
@@ -298,6 +300,7 @@ def parent_apologize(request, aid):
     a.recorded_by, a.recorded_at = request.user, timezone.now()
     a.save()
     N.later(N.status_changed, a)
+    N.later(N.slot_freed, N.slot_info(a))
     first = a.child.name.split()[0] if a.child.name else ""
     txt = (f"اعتذرت أسرة {first} عن موعد {a.date:%Y-%m-%d}"
            + (" (متوافق مع الشروط — لا يُحسب)" if terms == "ok" else " (غير متوافق مع الشروط — يُحسب من الباقة)"))

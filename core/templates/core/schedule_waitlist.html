@@ -1,0 +1,41 @@
+{% extends "core/base.html" %}{% block title %}قائمة الانتظار{% endblock %}
+{% block content %}
+<div class="row sb"><h1>قائمة الانتظار <span class="mut" style="font-size:16px">({{ n_waiting }})</span></h1><a class="btn sm" href="{% url 'schedule' %}">→ الجدول</a></div>
+<p class="help">أضف من ينتظر وقتاً مناسباً بالأيام والأوقات والخدمة المفضلة. عند إلغاء موعد أو اعتذار أسرة يقترح أبعاد من ينتظر وقتاً مثله، ويصلك إشعار بذلك.</p>
+
+{% if slot %}<div class="card wlslot"><h2 style="margin-top:0">وقت متفرّغ: {{ slot.day }} {{ slot.d|date:"j/n" }} · <bdi dir="ltr">{{ slot.t|time:"H:i" }}</bdi>{% if slot.th %} · {{ slot.th.name }}{% endif %}{% if slot.sv %} · {{ slot.sv }}{% endif %}</h2>
+{% for m in slot.c %}<div class="wlrow"><div><b>{{ m.entry.label }}</b> <span class="mut">ينتظر منذ {{ m.waiting_days }} يوماً{% for r in m.reasons %} · {{ r }}{% endfor %}</span>
+  {% if not m.entry.child %}<div class="mut">طفل جديد غير مسجل{% if m.entry.contact %} · للتواصل: <bdi dir="ltr">{{ m.entry.contact }}</bdi>{% endif %}</div>{% endif %}</div>
+  {% if m.entry.child %}<form method="post" action="{% url 'schedule_book' %}">{% csrf_token %}<input type="hidden" name="child" value="{{ m.entry.child_id }}">
+    <input type="hidden" name="date" value="{{ slot.d|date:'Y-m-d' }}"><input type="hidden" name="time" value="{{ slot.t|time:'H:i' }}"><input type="hidden" name="minutes" value="{{ slot.minutes }}">
+    {% if slot.th %}<input type="hidden" name="therapist" value="{{ slot.th.pk }}">{% endif %}{% if slot.sv %}<input type="hidden" name="service" value="{{ slot.sv.pk }}">{% elif m.entry.service_id %}<input type="hidden" name="service" value="{{ m.entry.service_id }}">{% endif %}
+    <input type="hidden" name="waitlist" value="{{ m.entry.pk }}"><input type="hidden" name="back" value="/schedule/?d={{ slot.d|date:'Y-m-d' }}">
+    <button class="btn sm pri">احجز له هذا الوقت</button></form>{% endif %}
+</div>{% empty %}<p class="mut">لا أحد في قائمة الانتظار يناسبه هذا الوقت.</p>{% endfor %}
+</div>{% endif %}
+
+<div class="card">
+{% for e in entries %}<div class="wlrow{% if e.status == 'removed' %} off{% endif %}">
+  <div><b>{{ e.label }}</b>{% if not e.child %} <span class="tag">جديد</span>{% endif %} <span class="mut">منذ {{ e.waiting_days }} يوماً</span>
+    <div class="mut">{{ e.day_names }}{% if e.time_from or e.time_to %} · <bdi dir="ltr">{{ e.time_from|time:"H:i"|default:"…" }}–{{ e.time_to|time:"H:i"|default:"…" }}</bdi>{% endif %}{% if e.service %} · {{ e.service }}{% endif %}{% if e.therapist %} · يفضّل {{ e.therapist.name }}{% endif %}{% if e.contact %} · <bdi dir="ltr">{{ e.contact }}</bdi>{% endif %}</div>
+    {% if e.note %}<div class="mut">{{ e.note }}</div>{% endif %}</div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ e.pk }}"><input type="hidden" name="back" value="{{ back }}">
+    {% if e.status == 'removed' %}<button class="btn sm" name="action" value="restore">إعادة للقائمة</button>{% else %}<button class="btn sm" name="action" value="remove">إزالة</button>{% endif %}</form>
+</div>{% empty %}<p class="mut">القائمة فارغة.</p>{% endfor %}
+</div>
+
+<details class="card" {% if not entries %}open{% endif %}><summary><h2 style="display:inline">+ إضافة لقائمة الانتظار</h2></summary>
+<form method="post" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="add">
+  <div class="grid g3">
+    <p><label>طفل مسجل</label><select name="child"><option value="">—</option>{% for k in kids %}<option value="{{ k.pk }}">{{ k.name }}</option>{% endfor %}</select></p>
+    <p><label>أو اسم طفل جديد</label><input name="name" maxlength="150"></p>
+    <p><label>رقم التواصل</label><input name="contact" maxlength="40" dir="ltr"></p>
+    <p><label>الخدمة</label><select name="service"><option value="">أي خدمة</option>{% for x in services %}<option value="{{ x.pk }}">{{ x.name }}</option>{% endfor %}</select></p>
+    <p><label>الأخصائي المفضل</label><select name="therapist"><option value="">أي أخصائي</option>{% for u in staff %}<option value="{{ u.pk }}">{{ u.name }}</option>{% endfor %}</select></p>
+    <p><label>من الساعة – إلى الساعة</label><span class="row" style="gap:6px;flex-wrap:nowrap"><input type="time" name="from" step="900"><input type="time" name="to" step="900"></span></p>
+  </div>
+  <p><label>الأيام المناسبة (فارغة = أي يوم)</label><span class="row" style="flex-wrap:wrap">{% for n, l in weekdays %}<label class="chk"><input type="checkbox" name="days" value="{{ n }}"> {{ l }}</label>{% endfor %}</span></p>
+  <p><label>ملاحظة</label><input name="note" maxlength="300"></p>
+  <button class="btn pri">إضافة</button>
+</form></details>
+{% endblock %}
