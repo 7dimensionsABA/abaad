@@ -498,6 +498,12 @@ def services(request):
             sv.minutes = _int(request.POST.get("minutes"), 10, 240, 60)
             sv.buffer_before = _int(request.POST.get("before"), 0, 120, 0)
             sv.buffer_after = _int(request.POST.get("after"), 0, 120, 0)
+            if "price" in request.POST and P.can(request, "dashboard_view"):
+                try:
+                    pr = round(float(request.POST.get("price") or 0), 2)
+                    sv.price = pr if 0 < pr < 1000000 else None
+                except ValueError:
+                    sv.price = None
             sv.is_active = request.POST.get("active", "1") == "1"
             sv.save()
             ids = {int(x) for x in request.POST.getlist("providers") if str(x).isdigit()}
@@ -513,7 +519,7 @@ def services(request):
     for x in allsv:
         x.pids = {u.pk for u in x.providers.all()}
         x.n_upcoming = x.appointments.filter(status="scheduled", date__gte=timezone.localdate()).count()
-    return render(request, "core/schedule_services.html", {"nav": "schedule", "services": allsv, "staff": staff,
+    return render(request, "core/schedule_services.html", {"nav": "schedule", "services": allsv, "see_money": P.can(request, "dashboard_view"), "staff": staff,
                                                            "palette": COLORS})
 
 
@@ -648,3 +654,28 @@ def waitlist(request):
         "nav": "schedule", "entries": entries, "slot": slot, "services": _services(request), "staff": _staff_qs(request),
         "kids": visible_children(request).filter(is_active=True).order_by("name"), "weekdays": A.WEEKDAYS,
         "back": request.get_full_path(), "n_waiting": sum(1 for e in entries if e.status == "waiting")})
+
+
+# لوحة الإشغال --------------------------------------------------------------------
+
+@staff_required
+def occupancy(request):
+    from . import occupancy as O
+    if not _feature(request):
+        return upgrade_page(request, "attendance")
+    require_perm(request, "attendance_manage")
+    today = timezone.localdate()
+    period = "month" if request.GET.get("p") == "month" else "week"
+    d = SC.parse_date(request.GET.get("d")) or today
+    if period == "week":
+        start, days = week_start(d), 7
+        prev, nxt = start - timedelta(days=7), start + timedelta(days=7)
+    else:
+        start = d.replace(day=1)
+        nxt = (start + timedelta(days=32)).replace(day=1)
+        days, prev = (nxt - start).days, (start - timedelta(days=1)).replace(day=1)
+    see_money = P.can(request, "dashboard_view")
+    data = O.build(request.center, list(_staff_qs(request)), start, days, see_money=see_money)
+    return render(request, "core/schedule_occupancy.html", {
+        "nav": "schedule", "o": data, "period": period, "prev": prev, "next": nxt, "today": today,
+        "see_money": see_money, "has_waitlist": request.center.waitlist.filter(status="waiting").exists()})

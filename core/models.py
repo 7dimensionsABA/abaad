@@ -1156,6 +1156,8 @@ class Service(models.Model):
                                                     help_text="كتابة الملاحظات أو التسليم للأسرة.")
     providers = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="services",
                                        verbose_name="الأخصائيون المعيّنون")
+    price = models.DecimalField("سعر الجلسة", max_digits=8, decimal_places=2, null=True, blank=True,
+                                help_text="اختياري: لتقدير الإيرادات في لوحة الإشغال. يظهر لمن له صلاحية لوحة المركز فقط.")
     is_active = models.BooleanField("مفعّلة", default=True)
     order = models.PositiveSmallIntegerField("الترتيب", default=0)
 

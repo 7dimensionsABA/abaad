@@ -4423,3 +4423,43 @@ class WaitlistTests(Base):
         self.assertEqual(e2.status, "removed")
         self.login("th")
         self.assertEqual(self.client.get("/schedule/waitlist/").status_code, 403)
+
+
+class OccupancyTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import time as T
+        from .models import Service, WorkHours
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.svc = Service.objects.create(center=self.c1, name="النطق", minutes=60, price=200)
+        today = timezone.localdate()
+        self.mon = today + timedelta(days=(0 - today.weekday()) % 7 + 7)  # اثنين قادم
+        WorkHours.objects.create(center=self.c1, user=self.th, weekday=0, start=T(8), end=T(12))
+
+    def test_rates_gaps_and_money(self):
+        from datetime import time as T
+        from . import occupancy as O
+        from .models import Appointment, TimeOff
+        Appointment.objects.create(child=self.kid, therapist=self.th, date=self.mon, time=T(8), service=self.svc)
+        Appointment.objects.create(child=self.kid, therapist=self.th, date=self.mon, time=T(9), service=self.svc)
+        TimeOff.objects.create(center=self.c1, user=self.th, start_date=self.mon, end_date=self.mon, start_time=T(11), end_time=T(12))
+        start = self.mon - timedelta(days=1)  # الأحد
+        o = O.build(self.c1, [self.th], start, 7, see_money=True)
+        r = o["rows"][0]
+        self.assertEqual((r["avail"], r["booked"], r["rate"], r["sessions"]), (180, 120, 67, 2))
+        self.assertEqual([(g["s"], g["e"]) for g in o["gaps"]], [("10:00", "11:00")])
+        self.assertEqual(o["money"]["period"], 400)
+        # غياب بسبب الأخصائي يحرّر الوقت
+        Appointment.objects.filter(time=T(9)).update(status="absent", reason="therapist")
+        self.assertEqual(O.build(self.c1, [self.th], start, 7)["rows"][0]["booked"], 60)
+
+    def test_page_and_permissions(self):
+        self.login("sup")
+        r = self.client.get(f"/schedule/occupancy/?d={self.mon:%Y-%m-%d}")
+        self.assertContains(r, "نسبة الإشغال")
+        self.assertContains(r, "ريال إيرادات متوقعة")
+        self.assertNotContains(r, "ساعات العمل غير محددة لـ")
+        self.assertContains(self.client.get("/schedule/occupancy/?p=month"), "أوقات فارغة قادمة")
+        self.login("th")
+        self.assertEqual(self.client.get("/schedule/occupancy/").status_code, 403)
