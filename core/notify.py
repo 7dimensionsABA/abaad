@@ -61,6 +61,11 @@ TEMPLATES = [
      "vars": ["الطفل", "العدد"],
      "subject": "", "body": "غاب {الطفل} {العدد} مواعيد متتالية. يُقترح التواصل مع الأسرة."},
 ]
+TEMPLATES.insert(5, {"key": "session_summary_parent", "label": "ملخص ما بعد الجلسة", "group": PARENT, "channel": EMAIL,
+                     "button": "متابعة تقدّم {الطفل}", "feature": "parent_portal",
+                     "vars": ["الطفل", "المركز", "ولي_الأمر", "رابط_البوابة", "التاريخ", "اليوم", "الأخصائي", "الأهداف", "الإنجاز", "نشاط_البيت"],
+                     "subject": "ماذا تعلّم {الطفل} اليوم؟",
+                     "body": "مرحباً {ولي_الأمر}،\n\nعمل {الطفل} اليوم ({اليوم} {التاريخ}) مع {الأخصائي} على:\n{الأهداف}\n\n{الإنجاز}\n\nنشاط للبيت:\n{نشاط_البيت}\n\nتابعوا تقدّم {الطفل} من البوابة:\n{رابط_البوابة}"})
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 LOW_LEFT = 2
@@ -128,7 +133,7 @@ def _email(center, key, to, ctx):
     for addr, extra in to:
         c = {**ctx, **extra}
         try:
-            mailer.send(render(t["subject"], c)[:200], render(t["body"], c), addr, button=t.get("button"),
+            mailer.send(render(t["subject"], c)[:200], render(t["body"], c), addr, button=render(t.get("button") or "", c) or None,
                         center=center.name if center else None)
             n += 1
         except Exception:  # البريد لا يوقف العمل أبداً
@@ -268,6 +273,63 @@ def status_changed(a):
                  f"/children/{child.pk}/?tab=attendance")
 
 
+# ملخص ما بعد الجلسة ---------------------------------------------------------
+
+HOME_DEFAULT = "شجّعوا {الطفل} على استخدام ما تدرّب عليه اليوم في مواقف البيت اليومية، وامدحوه فور نجاحه."
+
+
+def session_summary(sess):
+    """ما عمل عليه الطفل في الجلسة: نسبة الأداء المستقل لكل هدف، والاتجاه مقارنة بالجلسة السابقة، وما حقق الإتقان."""
+    from . import services as S
+    from .models import TrialRecord
+    rows, achieved = [], []
+    seen = set()
+    for r in sess.trials.select_related("goal").order_by("recorded_at"):
+        g = r.goal
+        if g.pk in seen or g.status == "paused" or not r.total and r.value is None:
+            continue
+        seen.add(g.pk)
+        prev = (TrialRecord.objects.filter(goal=g, recorded_at__lt=r.recorded_at).exclude(session=sess)
+                .order_by("-recorded_at").first())
+        arrow = ""
+        if prev and (prev.total or prev.value is not None):
+            d = r.pct - prev.pct
+            arrow = "↑" if d >= 5 else "↓" if d <= -5 else ""
+        rows.append({"goal": g.title, "pct": round(r.pct), "arrow": arrow})
+        st = S.goal_status(g)
+        if st.get("mastery") and g.status != "mastered":
+            achieved.append(g.title)
+    return {"rows": rows, "achieved": achieved}
+
+
+def home_activity(child):
+    fg = child.family_goals.filter(is_active=True).order_by("-created_at").first()
+    if not fg:
+        return None
+    how = (fg.how_to or "").strip().split("\n")[0][:200]
+    return f"{fg.title}" + (f": {how}" if how else "")
+
+
+def send_session_summary(sess):
+    from . import permissions as P
+    child = sess.child
+    if not P.has_feature(child.center, "parent_portal") or not once("session_summary", sess.pk):
+        return 0
+    data = session_summary(sess)
+    if not data["rows"]:
+        return 0
+    day = timezone.localtime(sess.started_at).date()
+    ctx = {**child_vars(child), "رابط_البوابة": f"{settings.APP_URL}/parent/child/{child.pk}/",
+           "التاريخ": f"{day.day}/{day.month}", "اليوم": DAYS[day.weekday()],
+           "الأخصائي": sess.therapist.name if sess.therapist_id else "الفريق",
+           "الأهداف": "\n".join(f"• {x['goal']}: {x['pct']}% بدون مساعدة {x['arrow']}".rstrip() for x in data["rows"][:8]),
+           "الإنجاز": ("🎉 حقق {0} معيار الإتقان في: {1}".format(first_name(child), "، ".join(data["achieved"]))
+                       if data["achieved"] else "كل جلسة خطوة إلى الأمام، شكراً لمتابعتكم."),
+           }
+    ctx["نشاط_البيت"] = home_activity(child) or render(HOME_DEFAULT, ctx)
+    return _email(child.center, "session_summary_parent", parent_recipients(child), ctx)
+
+
 # المهمة المجدولة -------------------------------------------------------------
 
 def send_reminders(now=None):
@@ -321,4 +383,7 @@ SAMPLE = {"الطفل": "ريم", "المركز": "المركز", "ولي_الأ
           "التاريخ": "21/12", "اليوم": "الأحد", "الوقت": "09:00 إلى 10:00", "الخدمة": "تحليل السلوك التطبيقي",
           "الأخصائي": "أ. سارة", "الموعد_السابق": "الأحد 14/12 الساعة 16:00", "العدد": "3 مواعيد", "المتبقي": "جلستان",
           "المواعيد": "• الأحد 21/12 · 09:00 إلى 10:00 · تحليل السلوك التطبيقي مع أ. سارة\n• الثلاثاء 23/12 · 09:00 إلى 10:00 · تحليل السلوك التطبيقي مع أ. سارة\n• الأحد 28/12 · 11:00 إلى 11:45 · علاج النطق مع أ. محمد",
-          "المواعيد_مختصرة": "الأحد 21/12 09:00، الثلاثاء 23/12 09:00", "رابط_الجدول": f"{settings.APP_URL}/schedule/"}
+          "المواعيد_مختصرة": "الأحد 21/12 09:00، الثلاثاء 23/12 09:00", "رابط_الجدول": f"{settings.APP_URL}/schedule/",
+          "الأهداف": "• يطلب ما يريد بكلمة: 80% بدون مساعدة ↑\n• يتبع تعليمة من خطوتين: 60% بدون مساعدة",
+          "الإنجاز": "🎉 حقق ريم معيار الإتقان في: يطلب ما يريد بكلمة",
+          "نشاط_البيت": "اطلبوا منها اختيار الفاكهة بالكلمة قبل إعطائها لها"}

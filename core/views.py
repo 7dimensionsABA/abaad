@@ -591,6 +591,9 @@ def live_save(request, pk):
                 "participation": score("participation"), "homework": score("homework"),
                 "notes": str(fam.get("notes") or "")[:500], "recorded_by": request.user})
     audit(request, action, child, f"{n} blocks, {n_comm} board taps")
+    if n and action == "session_save":
+        from . import notify as N
+        N.later(N.send_session_summary, sess)
     if n and not data.get("session"):
         try:
             from .attendance import auto_attend
@@ -1280,7 +1283,13 @@ def parent_child(request, pk):
     fam_goals = [{"fg": fg, "week": fg.practices.filter(date__gte=week).count(), "recent": list(fg.practices.all()[:3])}
                  for fg in child.family_goals.filter(is_active=True)] if P.has_feature(child.center, "parent_portal") else []
     from .views_attendance import parent_ctx as att_ctx
-    return render(request, "core/parent_child.html", {**att_ctx(child, request.user, request.get_host()), "child": child, "goals": goals, "reports": reports, "notes": notes,
+    from . import notify as N
+    last_sess = child.sessions.filter(trials__isnull=False).select_related("therapist").distinct().first()
+    last_summary = None
+    if last_sess:
+        last_summary = {**N.session_summary(last_sess), "sess": last_sess, "home": N.home_activity(child)}
+    return render(request, "core/parent_child.html", {**att_ctx(child, request.user, request.get_host()), "child": child,
+                                                      "last_summary": last_summary, "goals": goals, "reports": reports, "notes": notes,
                                                       "initial_reports": initial_reports,
                                                       "intake": FamilyIntake.objects.filter(child=child).first(),
                                                       "fam_goals": fam_goals,

@@ -4150,3 +4150,70 @@ class EvidenceTests(Base):
                 self.assertIn(t["feature"], P.FEATURES)
             self.assertTrue(t["brief"] and t["principles"] and t["in_abaad"])
         self.assertEqual(set(E.all_ref_keys()), set(E.REFS), "مرجع معرّف لا يستخدمه أي محور")
+
+
+class SessionSummaryTests(Base):
+    def setUp(self):
+        super().setUp()
+        from .models import FamilyGoal
+        self.kid.name = "ريم أحمد"
+        self.kid.save()
+        self.parent.email, self.parent.display_name = "par@example.com", "أم ريم"
+        self.parent.save()
+        self.goal.title = "يطلب بكلمة"
+        self.goal.save()
+        FamilyGoal.objects.create(child=self.kid, title="الطلب بالكلمة وقت الوجبة", how_to="انتظروا ثانيتين قبل إعطائها الطعام\nسطر ثانٍ")
+
+    def save_session(self, seq):
+        body = {"location": "center", "blocks": [{"goal": self.goal.pk, "phase": "training", "seq": seq}]}
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps(body), content_type="application/json").json()
+
+    def test_summary_email_after_session_and_portal_card(self):
+        from django.core import mail
+        self.login("th")
+        self.save_session(["+", "-", "-", "-"])  # 25%
+        self.assertEqual(len(mail.outbox), 1)
+        self.save_session(["+", "+", "+", "-"])  # 75% ↑
+        self.assertEqual(len(mail.outbox), 2)
+        m = mail.outbox[1]
+        self.assertEqual(m.to, ["par@example.com"])
+        self.assertEqual(m.subject, "ماذا تعلّم ريم اليوم؟")
+        self.assertIn("يطلب بكلمة: 75% بدون مساعدة ↑", m.body)
+        self.assertIn("الطلب بالكلمة وقت الوجبة: انتظروا ثانيتين", m.body)
+        self.assertNotIn("سطر ثانٍ", m.body)
+        self.assertNotIn("أحمد", m.subject + m.body)
+        self.assertIn("متابعة تقدّم ريم", m.alternatives[0][0])
+        # تعديل الجلسة لا يعيد الإرسال
+        j = self.save_session(["+"])
+        body = {"session": j["session"], "location": "center", "blocks": [{"goal": self.goal.pk, "phase": "training", "seq": ["+", "+"]}]}
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps(body), content_type="application/json")
+        self.assertEqual(len(mail.outbox), 3)
+        # البوابة: بطاقة آخر جلسة
+        self.login("par")
+        r = self.client.get(f"/parent/child/{self.kid.pk}/")
+        self.assertContains(r, "✨ آخر جلسة")
+        self.assertContains(r, "نشاط للبيت:")
+
+    def test_disabled_template_or_no_portal_feature(self):
+        from django.core import mail
+        from .models import NotifyTemplate
+        NotifyTemplate.objects.create(center=self.c1, key="session_summary_parent", enabled=False)
+        self.login("th")
+        self.save_session(["+", "-"])
+        self.assertEqual(len(mail.outbox), 0)
+        NotifyTemplate.objects.all().delete()
+        self.c1.features_override = {"parent_portal": False}
+        self.c1.save()
+        self.save_session(["+", "+"])
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_mastery_is_announced(self):
+        from django.core import mail
+        self.goal.mastery_sessions, self.goal.mastery_pct = 2, 80
+        self.goal.save()
+        self.login("th")
+        self.save_session(["+", "+", "+", "+", "+"])
+        self.save_session(["+", "+", "+", "+", "-"])
+        self.assertIn("🎉 حقق ريم معيار الإتقان في: يطلب بكلمة", mail.outbox[-1].body)

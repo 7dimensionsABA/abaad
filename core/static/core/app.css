@@ -518,3 +518,8 @@ details.ntpl.off{opacity:.7}.ntpl-sum{max-width:45%;white-space:nowrap;overflow:
 .appprev{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff;font-size:14px;line-height:1.7}
 .appprev-dot{width:8px;height:8px;border-radius:50%;background:var(--p);margin-top:8px;flex-shrink:0}
 @media(max-width:800px){.ntpl-grid{grid-template-columns:1fr}.ntpl-sum{display:none}}
+/* آخر جلسة */
+.ls-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #f0f0f0}
+.ls-pct{font-weight:800;white-space:nowrap}.ls-pct .up{color:#047857}.ls-pct .down{color:#b45309}
+.ls-win{background:#e7f6ee;color:#065f46;border-radius:10px;padding:8px 12px;font-weight:700;margin:8px 0 0}
+.ls-home{background:var(--p2);border-radius:10px;padding:8px 12px;margin:8px 0 0}
