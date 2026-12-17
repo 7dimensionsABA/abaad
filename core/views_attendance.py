@@ -271,7 +271,11 @@ def today(request):
     rows = list(appts)
     stats = {"total": len(rows), "attended": sum(1 for a in rows if a.status == "attended"),
              "absent": sum(1 for a in rows if a.status == "absent"), "pending": sum(1 for a in rows if a.status == "scheduled")}
-    return render(request, "core/attendance_today.html", {
+    alerts = []
+    if P.can(request, "attendance_manage"):
+        from . import continuity as C
+        alerts = C.center_alerts(request.center, visible=visible_children(request))
+    return render(request, "core/attendance_today.html", {"alerts": alerts,
         "rows": rows, "d": d, "prev": d - timedelta(days=1), "next": d + timedelta(days=1), "stats": stats, "mine": mine,
         "reasons": Appointment.REASONS, "terms_opts": Appointment.TERMS, "nav": "attendance",
         "is_today": d == timezone.localdate(), "today": timezone.localdate(), "can_manage": P.can(request, "attendance_manage")})

@@ -13,6 +13,13 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · تنبيه الاستمرارية
+roles: supervisor, center_admin
+feature: attendance
+article: attendance
+
+قائمة **🔔 أطفال يحتاجون متابعة** في **حضور اليوم**، وإشعار بكل حالة: طفل انقطع عن جلساته 14 يوماً، أو تغيّر أخصائيه 3 مرات في آخر 6 جلسات.
+
 ## 2026-12-17 · الانتظام مقابل التقدّم
 roles: therapist, supervisor, center_admin, parent
 feature: attendance

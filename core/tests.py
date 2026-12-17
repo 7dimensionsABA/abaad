@@ -4324,3 +4324,48 @@ class RegularityTests(Base):
         self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "📈 الانتظام والتقدّم")
         self.login("sup")
         self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=attendance"), "data-reg=")
+
+
+class ContinuityTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.kid.name = "ريم"
+        self.kid.save()
+
+    def att(self, days_ago, th):
+        from datetime import time as T
+        from .models import Appointment
+        return Appointment.objects.create(child=self.kid, therapist=th, date=timezone.localdate() - timedelta(days=days_ago),
+                                          time=T(9), status="attended")
+
+    def test_gap_and_churn_detection(self):
+        from . import continuity as C
+        self.att(20, self.th)
+        issues = C.check_child(self.kid)
+        self.assertEqual([i["kind"] for i in issues], ["gap"])
+        self.assertIn("منذ 20 يوماً", issues[0]["text"])
+        self.assertIn("ولا موعد قادم له", issues[0]["text"])
+        self.att(2, self.th2)
+        self.assertEqual(C.check_child(self.kid), [])
+        self.att(4, self.sup)
+        self.att(6, self.th)
+        issues = C.check_child(self.kid)
+        self.assertEqual([i["kind"] for i in issues], ["churn"])
+        self.assertIn("3 أخصائيين مختلفين", issues[0]["text"])
+
+    def test_notification_once_and_today_page(self):
+        from datetime import datetime, time as T
+        from . import notify as N
+        from .models import Notification
+        self.att(30, self.th)
+        now = timezone.make_aware(datetime.combine(timezone.localdate(), T(8)))
+        self.assertEqual(N.send_continuity(now), 2)  # المشرف + أخصائي الطفل
+        self.assertTrue(Notification.objects.filter(user=self.th, text__contains="متابعة ريم").exists())
+        self.assertEqual(N.send_continuity(now + timedelta(hours=1)), 0)  # مرة واحدة في اليوم
+        self.assertEqual(N.send_continuity(now + timedelta(days=1)), 0)  # الحالة نفسها لا تتكرر
+        self.login("sup")
+        self.assertContains(self.client.get("/attendance/"), "أطفال يحتاجون متابعة (1)")
+        self.login("th")
+        self.assertNotContains(self.client.get("/attendance/"), "أطفال يحتاجون متابعة")
