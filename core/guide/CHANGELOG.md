@@ -13,6 +13,13 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · لوحة إشغال الأخصائيين
+roles: supervisor, center_admin
+feature: attendance
+article: schedule
+
+من الجدول ← **الإشغال**: نسبة الساعات المحجوزة لكل أخصائي أسبوعياً أو شهرياً، والأوقات الفارغة القادمة مع اقتراح من قائمة الانتظار، وتقدير الإيرادات لمن له صلاحية لوحة المركز.
+
 ## 2026-12-17 · قائمة انتظار ذكية
 roles: supervisor, center_admin
 feature: attendance

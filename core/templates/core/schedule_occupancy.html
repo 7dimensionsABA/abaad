@@ -1,0 +1,38 @@
+{% extends "core/base.html" %}{% load humanize %}{% block title %}إشغال الأخصائيين{% endblock %}
+{% block content %}
+<div class="row sb"><h1>إشغال الأخصائيين</h1><a class="btn sm" href="{% url 'schedule' %}">→ الجدول</a></div>
+<div class="row sb occnav">
+  <span class="seg"><a class="btn sm{% if period == 'week' %} pri{% endif %}" href="?p=week&d={{ o.start|date:'Y-m-d' }}">أسبوع</a><a class="btn sm{% if period == 'month' %} pri{% endif %}" href="?p=month&d={{ o.start|date:'Y-m-d' }}">شهر</a></span>
+  <span class="row" style="gap:6px"><a class="btn sm" href="?p={{ period }}&d={{ prev|date:'Y-m-d' }}">→ السابق</a>
+  <b>{{ o.start|date:"j/n" }} – {{ o.end|date:"j/n/Y" }}</b>
+  <a class="btn sm" href="?p={{ period }}&d={{ next|date:'Y-m-d' }}">التالي ←</a></span>
+</div>
+
+<div class="grid g4" style="margin:10px 0">
+  <div class="kpi"><b>{% if o.rate is not None %}{{ o.rate }}٪{% else %}—{% endif %}</b><span>نسبة الإشغال</span></div>
+  <div class="kpi"><b>{{ o.booked_h }}</b><span>ساعة محجوزة</span></div>
+  <div class="kpi"><b>{{ o.free_h }}</b><span>ساعة متاحة غير محجوزة</span></div>
+  {% if see_money and o.money %}<div class="kpi"><b>{{ o.money.period|floatformat:0|intcomma }}</b><span>ريال إيرادات متوقعة للفترة{% if o.money.n_pending %}<br><small class="mut">و{{ o.money.pending|floatformat:0|intcomma }} ريال في جلسات الباقات غير المجدولة ({{ o.money.n_pending }})</small>{% endif %}</span></div>{% endif %}
+</div>
+{% if see_money and o.money and o.money.unpriced %}<p class="help">{{ o.money.unpriced }} موعداً بلا سعر. حدّد سعر الجلسة لكل خدمة من <a href="{% url 'schedule_services' %}">الخدمات</a> ليكتمل التقدير.</p>{% endif %}
+{% if o.undefined %}<p class="help">ساعات العمل غير محددة لـ: {% for u in o.undefined %}{{ u.name }}{% if not forloop.last %}، {% endif %}{% endfor %}. حدّدها من <a href="{% url 'schedule_hours' %}">ساعات العمل</a> لتُحسب نسبتهم.</p>{% endif %}
+
+<div class="card">
+<h2 style="margin-top:0">لكل أخصائي</h2>
+{% for r in o.rows %}<div class="occrow">
+  <div class="occname"><a href="{% url 'schedule' %}?t={{ r.u.pk }}&d={{ o.start|date:'Y-m-d' }}">{{ r.u.name }}</a><span class="mut">{{ r.sessions }} موعد</span></div>
+  {% if r.rate is None %}<div class="mut">ساعات العمل غير محددة</div>{% else %}
+  <div class="occbar {{ r.level }}" title="{{ r.rate }}٪"><i style="width:{% if r.rate > 100 %}100{% else %}{{ r.rate }}{% endif %}%"></i></div>
+  <div class="occnum"><b>{{ r.rate }}٪</b> <span class="mut">{% widthratio r.booked 60 1 %} من {% widthratio r.avail 60 1 %} ساعة</span></div>{% endif %}
+</div>{% empty %}<p class="mut">لا يوجد أخصائيون.</p>{% endfor %}
+<p class="help" style="margin-bottom:0"><span class="occkey high"></span> 90٪ فأكثر: قريب من الامتلاء · <span class="occkey ok"></span> 60–89٪ · <span class="occkey low"></span> أقل من 60٪: وقت فارغ كثير</p>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">أوقات فارغة قادمة <span class="mut" style="font-size:14px">({{ o.n_gaps }}، {{ min_gap|default:45 }} دقيقة فأكثر)</span></h2>
+{% for g in o.gaps %}<div class="occgap"><span><b>{{ g.day }} {{ g.d|date:"j/n" }}</b> · <bdi dir="ltr">{{ g.s }}–{{ g.e }}</bdi> · {{ g.u.name }} <span class="mut">({{ g.minutes }} دقيقة)</span></span>
+  <span class="row" style="gap:6px"><a class="btn sm" href="{% url 'schedule' %}?view=day&d={{ g.d|date:'Y-m-d' }}&t={{ g.u.pk }}">افتح في الجدول</a>{% if has_waitlist %}<a class="btn sm" href="{% url 'schedule_waitlist' %}?d={{ g.d|date:'Y-m-d' }}&t={{ g.s }}&th={{ g.u.pk }}">من ينتظر؟</a>{% endif %}</span></div>
+{% empty %}<p class="mut">لا أوقات فارغة قادمة في هذه الفترة.</p>{% endfor %}
+{% if o.n_gaps > 60 %}<p class="mut">تظهر أول 60.</p>{% endif %}
+</div>
+{% endblock %}
