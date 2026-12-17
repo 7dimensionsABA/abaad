@@ -258,10 +258,10 @@ class PlanAndRoleTests(Base):
         return self.client.post(f"/api/children/{self.kid.pk}/session/", json.dumps({"blocks": [{"goal": self.goal.pk, "phase": "training", "seq": ["+"]}]}), content_type="application/json")
 
     def test_pro_plan_limits_and_self_approval(self):
-        self.c1.plan = "pro"
+        self.c1.plan, self.c1.account_type = "pro", "solo"
         self.c1.save()
         admin = User.objects.create_user("solo", password=PW, role="center_admin", center=self.c1)
-        User.objects.create_user("th3", password=PW, role="therapist", center=self.c1)  # 5 حسابات = حد المحترف
+        User.objects.create_user("th3", password=PW, role="therapist", center=self.c1)  # أكثر من حسابين = فوق حد المستقل
         self.kid.therapists.add(admin)
         self.login("solo")
         # لا لوحة مركز ولا سجل عمليات في هذه الباقة
