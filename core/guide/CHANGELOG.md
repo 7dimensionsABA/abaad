@@ -13,6 +13,13 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · تحضير الجلسة في صفحة واحدة
+roles: therapist, supervisor, center_admin
+feature: attendance
+article: session-prep
+
+قبل كل جلسة: أهداف اليوم مرتبة بما يحتاج قراراً، وأين توقفتم، وخطة السلوك، والمعززات المفضلة، وممارسة البيت. افتحها من الموعد في **الجدول** ← **تحضير الجلسة**، ويصلك إشعار بها قبل الموعد.
+
 ## 2026-12-17 · ماذا تعلّم طفلكم اليوم؟
 roles: parent
 feature: parent_portal

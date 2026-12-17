@@ -87,7 +87,7 @@ var cur=null;
 document.addEventListener('click',function(e){var b=e.target.closest('.ev');if(!b)return;e.stopPropagation();var ev=JSON.parse(b.dataset.ev);cur=ev;
   $('#evbody').innerHTML='<h3 style="margin-top:0">'+esc(ev.child)+'</h3><p class="mut">'+esc(ev.date)+' · '+(ev.time?'<span dir="ltr">'+esc(ev.time)+'–'+esc(ev.end)+'</span>':'بدون وقت')+' · '+ev.minutes+' دقيقة</p><p>الأخصائي: <b>'+esc(ev.therapist)+'</b><br>الحالة: <b>'+esc(ev.status_label)+'</b>'+(ev.reason?' ('+esc(ev.reason)+')':'')+(ev.service?'<br>الخدمة: <b>'+esc(ev.service)+'</b>':'')+(ev.pkg?'<br>'+esc(ev.pkg):'')+'</p>';
   var a='<a class="btn sm" href="/children/'+ev.child_id+'/?tab=attendance#a'+ev.id+'">ملف الطفل</a>';
-  if(ev.status==='scheduled'){a+='<a class="btn sm pri" href="/children/'+ev.child_id+'/live/">بدء الجلسة</a><button type="button" class="btn sm" data-act="attend">حضر</button><button type="button" class="btn sm" data-act="absent">لم يحضر</button>';if(MANAGE)a+='<button type="button" class="btn sm danger" data-act="delete">حذف الموعد</button>';}
+  if(ev.status==='scheduled'){a+='<a class="btn sm" href="/children/'+ev.child_id+'/prep/?a='+ev.id+'">تحضير الجلسة</a><a class="btn sm pri" href="/children/'+ev.child_id+'/live/">بدء الجلسة</a><button type="button" class="btn sm" data-act="attend">حضر</button><button type="button" class="btn sm" data-act="absent">لم يحضر</button>';if(MANAGE)a+='<button type="button" class="btn sm danger" data-act="delete">حذف الموعد</button>';}
   else a+='<button type="button" class="btn sm" data-act="reset">إعادة إلى «مقرر»</button>';
   $('#evacts').innerHTML=a;
   var mv=$('#evmove');if(mv){mv.hidden=ev.status!=='scheduled';mv.open=false;$('#mv-date').value=ev.date;$('#mv-time').value=ev.time;$('#mv-th').value=ev.therapist_id;}

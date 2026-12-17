@@ -6,7 +6,7 @@
   <td>{% if a.status == "attended" %}<span class="tag ok">✓ حضر</span>{% if a.session_id %} <a class="mut" href="{% url 'session_note' a.child_id a.session_id %}">الجلسة</a>{% endif %}
     {% elif a.status == "absent" %}<span class="tag bad">✗ لم يحضر</span>
     <div style="font-size:12.5px;margin-top:2px">{{ a.get_reason_display }}{% if a.terms %} · {{ a.get_terms_display }}{% endif %}{% if a.by_parent %} · اعتذار عبر البوابة{% endif %}</div>
-    {% elif a.date < today %}<span class="tag warn">لم يُسجَّل</span>{% else %}<span class="tag">مقرر</span>{% endif %}
+    {% elif a.date < today %}<span class="tag warn">لم يُسجَّل</span>{% else %}<span class="tag">مقرر</span> <a class="mut noprint" href="{% url 'session_prep' a.child_id %}?a={{ a.pk }}">تحضير</a>{% endif %}
     {% if a.note %}<div class="mut" style="font-size:12px">{{ a.note }}</div>{% endif %}</td>
   <td>{% if a.status == "attended" or a.status == "absent" and a.counts %}<b>تُحسب</b>{% elif a.status == "absent" %}<span style="color:#047857">لا تُحسب</span>{% else %}—{% endif %}</td>
   <td class="noprint">

@@ -523,3 +523,13 @@ details.ntpl.off{opacity:.7}.ntpl-sum{max-width:45%;white-space:nowrap;overflow:
 .ls-pct{font-weight:800;white-space:nowrap}.ls-pct .up{color:#047857}.ls-pct .down{color:#b45309}
 .ls-win{background:#e7f6ee;color:#065f46;border-radius:10px;padding:8px 12px;font-weight:700;margin:8px 0 0}
 .ls-home{background:var(--p2);border-radius:10px;padding:8px 12px;margin:8px 0 0}
+/* تحضير الجلسة */
+.prephead{align-items:flex-end;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+.prepgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+.prepgoal{padding:10px 0;border-bottom:1px solid #f0f0f0}.prepgoal .mut{margin-top:3px}
+.prepgoal.mastery b,.prepgoal.stagnant b{color:#92400e}
+.prepflag{display:inline-block;margin-top:6px;background:#fff6e6;color:#92400e;border-radius:8px;padding:3px 10px;font-size:13px;font-weight:700}
+.prepnote{background:#f7fafc;border-radius:10px;padding:8px 12px;margin:10px 0 0}
+.prepbeh{padding:8px 0;border-bottom:1px solid #f0f0f0;line-height:1.8}
+@media(max-width:800px){.prepgrid{grid-template-columns:1fr}}
+@media print{.prepgrid{grid-template-columns:1fr 1fr}}

@@ -573,3 +573,20 @@ def notifications(request):
         "nav": "schedule", "groups": groups, "center": c, "sample": {**N.SAMPLE, "المركز": c.name},
         "hours_opts": [(0, "بلا تذكير"), (2, "قبل ساعتين"), (6, "قبل 6 ساعات"), (12, "قبل 12 ساعة"), (24, "قبل يوم"), (48, "قبل يومين")],
         "daily_opts": list(range(5, 13)), "no_email": no_email, "me_email": request.user.email})
+
+
+# تحضير الجلسة -------------------------------------------------------------------
+
+@staff_required
+def prep(request, pk):
+    from . import prep as PR
+    child = get_child(request, pk)
+    appt = None
+    aid = request.GET.get("a")
+    if str(aid or "").isdigit():
+        appt = Appointment.objects.filter(pk=aid, child=child).select_related("therapist", "service", "package__service").first()
+    if not appt:
+        appt = (child.appointments.filter(status="scheduled", date__gte=timezone.localdate())
+                .select_related("therapist", "service", "package__service").order_by("date", "time").first())
+    return render(request, "core/session_prep.html", {"nav": "schedule", **PR.build(child, appt),
+                                                      "can_live": P.can(request, "sessions_record") and P.has_feature(request.center, "live_session")})
