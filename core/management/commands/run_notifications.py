@@ -14,4 +14,5 @@ class Command(BaseCommand):
         r = N.send_reminders()
         d = N.send_daily()
         pr = N.send_prep()
-        self.stdout.write(f"reminders={r} daily={d} prep={pr}")
+        c = N.send_continuity()
+        self.stdout.write(f"reminders={r} daily={d} prep={pr} continuity={c}")

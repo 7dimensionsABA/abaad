@@ -9,6 +9,10 @@
   <div class="card kpi"><div class="mut">لم يحضر</div><b style="color:#b91c1c">{{ stats.absent }}</b></div>
   <div class="card kpi"><div class="mut">لم يُسجَّل</div><b>{{ stats.pending }}</b></div>
 </div>
+{% if alerts %}<details class="card contcard" {% if alerts|length <= 5 %}open{% endif %}><summary><b>🔔 أطفال يحتاجون متابعة ({{ alerts|length }})</b> <span class="mut">انقطاع عن الجلسات أو تغيّر متكرر للأخصائي</span></summary>
+{% for x in alerts %}<div class="controw"><span class="tag {% if x.kind == 'gap' %}bad{% else %}warn{% endif %}">{% if x.kind == 'gap' %}انقطاع{% else %}تغيّر الأخصائي{% endif %}</span>
+  <a href="{% url 'child' x.child.pk %}?tab=attendance"><b>{{ x.child.name }}</b></a> <span>{{ x.text }}</span></div>{% endfor %}
+</details>{% endif %}
 <div class="card">{% if rows %}<table class="atttbl"><tr><th>الطفل</th><th>التاريخ</th><th>اليوم والوقت</th><th>الأخصائي</th><th>الحضور</th><th>الباقة</th><th class="noprint"></th></tr>
 {% with show_child=1 %}{% for a in rows %}{% include "core/_att_row.html" %}{% endfor %}{% endwith %}</table>
 {% else %}<p class="mut">لا توجد مواعيد في هذا اليوم. تُضاف المواعيد من تبويب «الحضور والباقات» في ملف كل طفل.</p>{% endif %}</div>

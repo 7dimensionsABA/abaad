@@ -69,6 +69,9 @@ TEMPLATES.insert(5, {"key": "session_summary_parent", "label": "ملخص ما ب
 TEMPLATES.append({"key": "prep_staff", "label": "تحضير الجلسة قبل موعدها", "group": STAFF, "channel": APP,
                   "vars": ["الطفل", "الوقت", "الخدمة"],
                   "subject": "", "body": "جلسة {الطفل} الساعة {الوقت} ({الخدمة}) بعد قليل. التحضير جاهز: الأهداف وأين توقفتم."})
+TEMPLATES.append({"key": "continuity_staff", "label": "تنبيه الاستمرارية", "group": STAFF, "channel": APP,
+                  "vars": ["الطفل", "السبب"],
+                  "subject": "", "body": "متابعة {الطفل}: {السبب}. يُقترح التواصل مع الأسرة أو مراجعة توزيع الأخصائيين."})
 PREP_MINUTES = 45
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
@@ -373,6 +376,25 @@ def send_prep(now=None):
                 v = appt_vars(a)
                 n += _app(center, "prep_staff", [a.therapist], {"الطفل": first_name(a.child), "الوقت": _hm(a.time), "الخدمة": v["الخدمة"]},
                           f"/children/{a.child_id}/prep/?a={a.pk}")
+    return n
+
+
+def send_continuity(now=None):
+    """مرة يومياً بعد ساعة الملخص: تنبيه الإدارة وأخصائيي الطفل بالانقطاع أو كثرة تغيّر الأخصائي. مرة لكل حالة."""
+    from . import continuity as C
+    from .models import Center
+    now = now or timezone.now()
+    local = timezone.localtime(now)
+    n = 0
+    for center in Center.objects.filter(is_active=True):
+        if not _feature(center) or local.hour < center.daily_hour or not once("continuity_run", f"{center.pk}:{local.date()}"):
+            continue
+        mgr = managers(center)
+        for x in C.center_alerts(center, today=local.date()):
+            if once("continuity_" + x["kind"], x["ref"]):
+                users = mgr + list(x["child"].therapists.all())
+                n += _app(center, "continuity_staff", users, {"الطفل": first_name(x["child"]), "السبب": x["text"]},
+                          f"/children/{x['child'].pk}/?tab=attendance")
     return n
 
 
