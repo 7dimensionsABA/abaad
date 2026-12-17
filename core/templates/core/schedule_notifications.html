@@ -1,0 +1,54 @@
+{% extends "core/base.html" %}{% load abaad %}{% block title %}الإشعارات وقوالب البريد{% endblock %}
+{% block content %}
+<div class="row sb"><h1>الإشعارات وقوالب البريد</h1><div class="row"><a class="btn sm" href="{% url 'schedule_services' %}">الخدمات</a><a class="btn sm" href="{% url 'schedule' %}">→ الجدول</a></div></div>
+<p class="help">يُرسل أبعاد للأسرة رسائل بريد عند الحجز والتغيير والإلغاء، وتذكيراً قبل الموعد، وللفريق إشعارات داخل البرنامج وملخصاً يومياً. عدّل نص أي رسالة، أو أوقفها.</p>
+
+{% if no_email %}<div class="card" style="background:#fff6e6;border-color:#f3d9a4"><b>{{ no_email }} طفل</b> لا يوجد لأي من أولياء أمورهم بريد إلكتروني في حسابه، فلن تصلهم رسائل البريد. تصلهم المواعيد في البوابة، ويمكنهم إضافتها لتقويم الجوال.</div>{% endif %}
+
+<div class="card">
+<h2 style="margin-top:0">التوقيت</h2>
+<form method="post" class="grid g3">{% csrf_token %}<input type="hidden" name="action" value="settings">
+  <p><label>تذكير الأسرة قبل الموعد</label><select name="reminder_hours">{% for v, l in hours_opts %}<option value="{{ v }}" {% if center.reminder_hours == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></p>
+  <p><label>وقت ملخص الأخصائي اليومي</label><select name="daily_hour">{% for h in daily_opts %}<option value="{{ h }}" {% if center.daily_hour == h %}selected{% endif %}>{{ h }}:00 صباحاً</option>{% endfor %}</select></p>
+  <p style="align-self:end"><button class="btn pri">حفظ</button></p>
+</form>
+</div>
+
+{% for gname, items in groups %}
+<h2>{{ gname }}</h2>
+{% for t in items %}
+<details class="card ntpl{% if not t.enabled %} off{% endif %}" id="{{ t.key }}">
+  <summary class="row sb"><span class="row" style="gap:8px"><b>{{ t.label }}</b><span class="tag">{% if t.channel == "email" %}بريد إلكتروني{% else %}داخل البرنامج{% endif %}</span>{% if not t.enabled %}<span class="tag bad">موقوف</span>{% elif t.custom %}<span class="tag p">نص مخصص</span>{% endif %}</span>
+    <span class="mut ntpl-sum">{{ t.preview_subject|default:t.preview_body|truncatechars:70 }}</span></summary>
+  <div class="ntpl-grid">
+    <form method="post" class="ntpl-form">{% csrf_token %}<input type="hidden" name="action" value="save"><input type="hidden" name="key" value="{{ t.key }}">
+      <p><label class="chk"><input type="checkbox" name="enabled" value="1" {% if t.enabled %}checked{% endif %}> مفعّل</label></p>
+      {% if t.channel == "email" %}<p><label>عنوان الرسالة</label><input name="subject" maxlength="200" value="{{ t.subject }}" data-preview="s"></p>{% endif %}
+      <p><label>{% if t.channel == "email" %}نص الرسالة{% else %}نص الإشعار{% endif %}</label><textarea name="body" rows="{% if t.channel == 'email' %}9{% else %}3{% endif %}" data-preview="b">{{ t.body }}</textarea></p>
+      <p class="mut" style="margin:0 0 6px">اضغط على متغيّر لإضافته في مكان المؤشر:</p>
+      <div class="vars">{% for v in t.vars %}<button type="button" class="var" data-v="{{ v }}">{{ "{" }}{{ v }}{{ "}" }}</button>{% endfor %}</div>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn pri">حفظ</button>
+        {% if t.custom %}<button class="btn sm" name="action" value="reset" onclick="return confirm('استعادة النص الافتراضي؟')">استعادة النص الافتراضي</button>{% endif %}
+        {% if t.channel == "email" %}<button class="btn sm" name="action" value="test" title="{{ me_email|default:'أضف بريدك في حسابك' }}">إرسال تجربة لبريدي</button>{% endif %}</div>
+      {% if t.channel == "email" %}<span class="helptext">«إرسال تجربة» يرسل النص المحفوظ ببيانات تجريبية. احفظ تعديلاتك أولاً.</span>{% endif %}
+    </form>
+    <div class="ntpl-prev"><div class="mut" style="margin-bottom:6px">معاينة ببيانات تجريبية</div>
+      {% if t.channel == "email" %}<div class="mailprev"><div class="mailprev-h"><b data-out="s">{{ t.preview_subject }}</b><span>{{ center.name }}</span></div><div class="mailprev-b" data-out="b">{{ t.preview_body }}</div>{% if t.button %}<span class="btn sm pri mailprev-btn">{{ t.button }}</span>{% endif %}</div>
+      {% else %}<div class="appprev"><span class="appprev-dot"></span><span data-out="b">{{ t.preview_body }}</span></div>{% endif %}
+    </div>
+  </div>
+</details>
+{% endfor %}{% endfor %}
+<p class="mut">الرسائل تُرسل باسم المركز من بريد أبعاد. التذكير والملخص اليومي يُرسلان مرة واحدة لكل موعد ولكل يوم.</p>
+{{ sample|json_script:"sample-data" }}
+<script>(function(){var S=JSON.parse(document.getElementById('sample-data').textContent);
+function fill(t){return (t||'').replace(/\{([^{}\n]{1,30})\}/g,function(m,k){return k in S?S[k]:m;});}
+function strip(t){return t.replace(/https?:\/\/\S+/g,'').replace(/\n{3,}/g,'\n\n').trim();}
+document.querySelectorAll('.ntpl').forEach(function(card){var last=null;
+  card.querySelectorAll('[data-preview]').forEach(function(f){f.addEventListener('focus',function(){last=f;});
+    f.addEventListener('input',function(){var o=card.querySelector('[data-out="'+f.dataset.preview+'"]');if(o)o.textContent=f.dataset.preview==='b'&&card.querySelector('.mailprev')?strip(fill(f.value)):fill(f.value);});});
+  card.querySelectorAll('.var').forEach(function(b){b.addEventListener('click',function(){var f=last||card.querySelector('textarea');var tok='{'+b.dataset.v+'}';
+    var s=f.selectionStart||f.value.length,e=f.selectionEnd||s;f.value=f.value.slice(0,s)+tok+f.value.slice(e);f.focus();f.selectionStart=f.selectionEnd=s+tok.length;f.dispatchEvent(new Event('input'));});});
+  var mb=card.querySelector('.mailprev-b');if(mb)mb.textContent=strip(mb.textContent);});
+if(location.hash){var d=document.querySelector(location.hash);if(d&&d.tagName==='DETAILS')d.open=true;}})();</script>
+{% endblock %}

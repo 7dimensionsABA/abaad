@@ -65,6 +65,10 @@ class Center(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     terms_url = models.URLField("رابط شروط وأحكام الخدمة", blank=True,
                                 help_text="يظهر للأسرة عند الاعتذار عن موعد، ويُستند إليه في قرار احتساب الغياب.")
+    reminder_hours = models.PositiveSmallIntegerField("التذكير قبل الموعد (ساعة)", default=24,
+                                                      help_text="يُرسل للأسرة تذكير بالبريد قبل الموعد بهذه المدة. 0 = بلا تذكير.")
+    daily_hour = models.PositiveSmallIntegerField("وقت ملخص الأخصائي اليومي", default=7,
+                                                  help_text="الساعة التي يصل فيها لكل أخصائي جدول يومه بالبريد (0–23).")
     notice_hours = models.PositiveSmallIntegerField("مهلة الاعتذار حسب الشروط (ساعة)", default=24,
                                                     help_text="اعتذار الأسرة قبل الموعد بهذه المدة أو أكثر يُقترح «متوافقاً مع الشروط».")
     share_code = models.CharField("رمز المركز لأولياء الأمور", max_length=12, null=True, blank=True, unique=True)
@@ -1533,3 +1537,28 @@ class Recognition(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class NotifyTemplate(models.Model):
+    """تخصيص المركز لنص إشعار أو رسالة بريد. غياب الصف = النص الافتراضي من core/notify.py."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="notify_templates")
+    key = models.CharField(max_length=40)
+    subject = models.CharField("العنوان", max_length=200, blank=True)
+    body = models.TextField("النص", blank=True)
+    enabled = models.BooleanField("مفعّل", default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("center", "key")]
+        verbose_name = "قالب إشعار"
+        verbose_name_plural = "قوالب الإشعارات"
+
+
+class NotifyLog(models.Model):
+    """سجل ما أُرسل مرة واحدة (تذكير موعد، ملخص يومي، تنبيه باقة) حتى لا يتكرر."""
+    kind = models.CharField(max_length=30)
+    ref = models.CharField(max_length=80)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("kind", "ref")]

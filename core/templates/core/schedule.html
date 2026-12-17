@@ -11,7 +11,7 @@
     <form method="get" class="row" style="gap:6px"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="d" value="{{ d|date:'Y-m-d' }}">
       <select name="t" onchange="this.form.submit()" aria-label="الأخصائي"><option value="">كل الأخصائيين</option>{% for u in staff %}<option value="{{ u.pk }}" {% if sel and sel.pk == u.pk %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select>
       {% if services %}<select name="s" onchange="this.form.submit()" aria-label="الخدمة"><option value="">كل الخدمات</option>{% for x in services %}<option value="{{ x.pk }}" {% if ssel and ssel.pk == x.pk %}selected{% endif %}>{{ x.name }}</option>{% endfor %}</select>{% endif %}</form>
-    {% if manage %}<a class="btn sm" href="{% url 'schedule_services' %}">الخدمات</a><a class="btn sm" href="{% url 'schedule_hours' %}">ساعات العمل والإجازات</a>
+    {% if manage %}<a class="btn sm" href="{% url 'schedule_notifications' %}">الإشعارات</a><a class="btn sm" href="{% url 'schedule_services' %}">الخدمات</a><a class="btn sm" href="{% url 'schedule_hours' %}">ساعات العمل والإجازات</a>
     <button type="button" class="btn sm pri" onclick="schBook({})">+ موعد جديد</button>{% endif %}
   </div>
 </div>

@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import attendance as A
+from . import notify as N
 from . import permissions as P
 from . import scheduling as SC
 from .access import audit, get_child, require_perm, staff_required, upgrade_page, visible_children
@@ -300,6 +301,7 @@ def book(request):
                     day += timedelta(days=1)
                     guard += 1
         sk = rep.get("skipped") or []
+        N.later(N.booked, made, request.user)
         if made:
             messages.success(request, f"جُدول {len(made)} موعداً لـ{child.name}" + (" من رصيد الباقة." if pkg else " (بدون باقة)."))
         else:
@@ -314,6 +316,7 @@ def book(request):
         if not issues:
             a = Appointment.objects.create(package=pkg, child=child, therapist=th, date=d, original_date=d, time=t, service=sv,
                                            minutes=None if pkg and minutes == pkg.minutes else minutes)
+            N.later(N.booked, [a], request.user)
     if issues:
         messages.error(request, "تعذّر الحجز: " + "، ".join(i["text"] for i in issues))
         return redirect(back)
@@ -347,9 +350,11 @@ def move_api(request):
         issues = SC.blocking(SC.check(request.center, th, child, d, t, SC.duration(a), exclude=a, service=SC.service_of(a)),
                              bool(j.get("force")))
         if not issues:
+            prev = (a.date, a.time, a.therapist_id)
             a.original_date = a.original_date or a.date
             a.date, a.time, a.therapist = d, t, th
             a.save()
+            N.later(N.moved, a, *prev, request.user)
     if issues:
         return JsonResponse({"issues": issues, "soft": not any(i["hard"] for i in issues),
                              "suggestions": SC.suggest(request.center, th, child, d, t, SC.duration(a), exclude=a,
@@ -506,3 +511,65 @@ def services(request):
         x.n_upcoming = x.appointments.filter(status="scheduled", date__gte=timezone.localdate()).count()
     return render(request, "core/schedule_services.html", {"nav": "schedule", "services": allsv, "staff": staff,
                                                            "palette": COLORS})
+
+
+# الإشعارات وقوالب البريد ----------------------------------------------------------
+
+@staff_required
+def notifications(request):
+    from .models import NotifyTemplate
+    if not _feature(request):
+        return upgrade_page(request, "attendance")
+    require_perm(request, "attendance_manage")
+    c = request.center
+    if request.method == "POST":
+        act, key = request.POST.get("action"), request.POST.get("key")
+        if act == "settings":
+            c.reminder_hours = _int(request.POST.get("reminder_hours"), 0, 72, 24)
+            c.daily_hour = _int(request.POST.get("daily_hour"), 0, 23, 7)
+            c.save(update_fields=["reminder_hours", "daily_hour"])
+            audit(request, "notify_settings", "", f"تذكير {c.reminder_hours} ساعة، ملخص {c.daily_hour}:00")
+            messages.success(request, "حُفظت الإعدادات.")
+        elif key in N.BY_KEY and act == "save":
+            base = N.BY_KEY[key]
+            subject = (request.POST.get("subject") or "").strip()[:200]
+            body = (request.POST.get("body") or "").replace("\r\n", "\n").strip()[:3000]
+            row, _ = NotifyTemplate.objects.get_or_create(center=c, key=key)
+            row.subject = "" if subject == base["subject"] else subject
+            row.body = "" if body == base["body"] else body
+            row.enabled = request.POST.get("enabled") == "1"
+            row.save()
+            audit(request, "notify_template", base["label"], "مفعّل" if row.enabled else "موقوف")
+            messages.success(request, f"حُفظ «{base['label']}».")
+        elif key in N.BY_KEY and act == "reset":
+            NotifyTemplate.objects.filter(center=c, key=key).update(subject="", body="")
+            messages.success(request, f"أُعيد النص الافتراضي لـ«{N.BY_KEY[key]['label']}».")
+        elif key in N.BY_KEY and act == "test":
+            t = N.template(c, key)
+            if t["channel"] != N.EMAIL:
+                messages.error(request, "هذا إشعار داخل البرنامج، لا رسالة بريد.")
+            elif not request.user.email:
+                messages.error(request, "أضف بريدك الإلكتروني في حسابك لتصلك الرسالة التجريبية.")
+            else:
+                from . import mailer
+                ctx = {**N.SAMPLE, "المركز": c.name, "الأخصائي": request.user.name if key == "daily_staff" else N.SAMPLE["الأخصائي"]}
+                try:
+                    mailer.send("[تجربة] " + N.render(t["subject"], ctx)[:190], N.render(t["body"], ctx), request.user.email,
+                                button=t.get("button"), center=c.name)
+                    messages.success(request, f"أُرسلت رسالة تجريبية إلى {request.user.email}.")
+                except Exception:
+                    messages.error(request, "تعذّر إرسال الرسالة التجريبية. تأكد من إعدادات البريد أو حاول لاحقاً.")
+        return redirect(f"{request.path}#{key}" if key else request.path)
+    rows = []
+    for t in N.TEMPLATES:
+        cur = N.template(c, t["key"])
+        rows.append({**cur, "default_subject": t["subject"], "default_body": t["body"],
+                     "preview_subject": N.render(cur["subject"], {**N.SAMPLE, "المركز": c.name}),
+                     "preview_body": N.render(cur["body"], {**N.SAMPLE, "المركز": c.name})})
+    groups = [(g, [r for r in rows if r["group"] == g]) for g in (N.PARENT, N.STAFF)]
+    from .models import Child
+    no_email = Child.objects.filter(center=c, is_active=True, parents__isnull=False).exclude(parents__email__gt="").distinct().count()
+    return render(request, "core/schedule_notifications.html", {
+        "nav": "schedule", "groups": groups, "center": c, "sample": {**N.SAMPLE, "المركز": c.name},
+        "hours_opts": [(0, "بلا تذكير"), (2, "قبل ساعتين"), (6, "قبل 6 ساعات"), (12, "قبل 12 ساعة"), (24, "قبل يوم"), (48, "قبل يومين")],
+        "daily_opts": list(range(5, 13)), "no_email": no_email, "me_email": request.user.email})

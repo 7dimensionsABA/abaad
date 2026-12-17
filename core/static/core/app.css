@@ -505,3 +505,16 @@ details.svc.off{opacity:.65}
 .pcal input[readonly]{font-size:12px;margin-top:4px}
 .pcal{margin:4px 0 14px}
 @media(max-width:700px){.pappt{flex-direction:column;align-items:stretch;gap:6px}.pappt>details{align-self:flex-start}}
+/* الإشعارات */
+details.ntpl summary{cursor:pointer;list-style:none;gap:10px}details.ntpl summary::-webkit-details-marker{display:none}
+details.ntpl.off{opacity:.7}.ntpl-sum{max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ntpl-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;margin-top:12px}
+.ntpl textarea{width:100%;font:inherit;line-height:1.7;border:1px solid #cdd6e0;border-radius:10px;padding:10px 12px}
+.vars{display:flex;flex-wrap:wrap;gap:6px}.var{border:1px dashed #b9c7d4;background:#f7fafc;border-radius:8px;padding:3px 8px;font:inherit;font-size:12px;cursor:pointer;color:var(--p)}
+.var:hover{background:var(--p2)}
+.mailprev{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.mailprev-h{background:#123c36;color:#fff;padding:10px 14px;display:flex;flex-direction:column;gap:2px}.mailprev-h span{font-size:12px;color:#9cc7be}
+.mailprev-b{padding:12px 14px;white-space:pre-line;line-height:1.8;font-size:14px}.mailprev-btn{margin:0 14px 14px}
+.appprev{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff;font-size:14px;line-height:1.7}
+.appprev-dot{width:8px;height:8px;border-radius:50%;background:var(--p);margin-top:8px;flex-shrink:0}
+@media(max-width:800px){.ntpl-grid{grid-template-columns:1fr}.ntpl-sum{display:none}}
