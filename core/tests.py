@@ -4527,3 +4527,51 @@ class HomeChallengeTests(Base):
         self.client.force_login(other)
         r = self.client.post(f"/parent/child/{self.kid.pk}/challenge/", {"id": ch.pk, "date": f"{timezone.localdate():%Y-%m-%d}"})
         self.assertEqual(r.status_code, 404)
+
+
+class AchievementCardTests(Base):
+    def setUp(self):
+        super().setUp()
+        from .models import Goal
+        self.c1.features_override = {"parent_portal": True}
+        self.c1.save()
+        self.parent = User.objects.create_user("par_ac", password="x", role="parent", center=self.c1, email="pa@example.com")
+        self.kid.parents.add(self.parent)
+        self.m = timezone.localdate().replace(day=1)
+        Goal.objects.create(child=self.kid, title="يطلب الماء بكلمة", status="mastered", mastered_at=self.m)
+
+    def test_build_and_pages(self):
+        from datetime import datetime, time as T
+        from . import achievement as AC
+        from .models import Appointment, Goal, TrialRecord
+        g = Goal.objects.create(child=self.kid, title="يتبع تعليمة من خطوتين")
+        d0 = timezone.make_aware(datetime.combine(self.m, T(10)))
+        TrialRecord.objects.create(goal=g, phase="intervention", correct=3, incorrect=7, recorded_at=d0)
+        TrialRecord.objects.create(goal=g, phase="intervention", correct=8, incorrect=2, recorded_at=d0 + timedelta(hours=2))
+        Appointment.objects.create(child=self.kid, date=self.m, time=T(9), status="attended")
+        c = AC.build(self.kid, self.m)
+        self.assertEqual((c["n_mastered"], c["attended"], c["best"]["from"], c["best"]["to"]), (1, 1, 30, 80))
+        self.assertIn("أتقن 1 مهارة جديدة", c["headline"])
+        self.client.force_login(self.parent)
+        r = self.client.get(f"/parent/child/{self.kid.pk}/achievement/?m={self.m:%Y-%m}")
+        self.assertContains(r, "مهارات أتقنها هذا الشهر")
+        self.assertContains(r, "يطلب الماء بكلمة")
+        self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "بطاقة إنجاز")
+        other = Child.objects.create(center=self.c1, name="آخر")
+        self.assertEqual(self.client.get(f"/parent/child/{other.pk}/achievement/").status_code, 404)
+        self.login("sup")
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/achievement/"), "مشاركة الصورة")
+        # شهر بلا بيانات
+        old = (self.m - timedelta(days=40)).replace(day=1)
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/achievement/?m={old:%Y-%m}"), "لا توجد بيانات كافية")
+
+    def test_monthly_email_once(self):
+        from datetime import datetime
+        from django.core import mail
+        from . import notify as N
+        nxt = (self.m + timedelta(days=32)).replace(day=1)
+        now = timezone.make_aware(datetime(nxt.year, nxt.month, 1, 12, 0))
+        self.assertEqual(N.send_achievements(now), 1)
+        self.assertIn("بطاقة إنجاز", mail.outbox[0].subject)
+        self.assertEqual(N.send_achievements(now), 0)
+        self.assertEqual(N.send_achievements(now + timedelta(days=1)), 0)

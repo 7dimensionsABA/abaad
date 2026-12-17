@@ -37,6 +37,7 @@
 <div class="card"><h2>الأهداف</h2>
 {% for x in goals %}<div class="goal"><div class="row sb"><div class="gt">{{ x.g.title }}</div><span class="tag {% if x.g.status == 'mastered' %}ok{% else %}p{% endif %}">{% if x.g.status == 'mastered' %}تم الإتقان{% else %}قيد التدريب{% endif %}</span></div>
 {% if x.explain %}<p class="famx">💬 {{ x.explain }}</p>{% endif %}{% if x.chart.values and charts_on %}<div class="chartbox"><canvas data-goal="{{ x.chart|tojson }}"></canvas></div>{% endif %}</div>{% empty %}<p class="mut">لا توجد أهداف بعد.</p>{% endfor %}</div>
+{% if ach_ok %}<a class="card achlink" href="{% url 'parent_achievement' child.pk %}"><span style="font-size:34px">🏅</span><span><b>بطاقة إنجاز {{ ach_label }}</b><br><span class="mut">صورة بإنجازات {{ child.name|first_word }} هذا الشهر، جاهزة للمشاركة</span></span></a>{% endif %}
 {% if chal %}<div class="card chcard" id="challenge"><h2 style="margin-top:0">🏠 تحدي هذا الأسبوع</h2>
 <div class="chtitle">{{ chal.ch.title }}</div>
 {% if chal.ch.how_to %}<div class="help">{{ chal.ch.how_to|linebreaksbr }}</div>{% endif %}

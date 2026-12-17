@@ -55,3 +55,8 @@ def streak(n):
         return streak_label(int(n))
     except (TypeError, ValueError):
         return ""
+
+
+@register.filter
+def first_word(s):
+    return (s or "").split()[0] if (s or "").split() else ""
