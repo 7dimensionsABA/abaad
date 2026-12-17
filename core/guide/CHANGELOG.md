@@ -13,6 +13,13 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · قائمة انتظار ذكية
+roles: supervisor, center_admin
+feature: attendance
+article: schedule
+
+من الجدول ← **قائمة الانتظار**: سجّل من ينتظر بالأيام والأوقات والخدمة المفضلة. عند إلغاء موعد أو اعتذار أسرة يقترح أبعاد من يناسبه الوقت، وتحجز له بضغطة.
+
 ## 2026-12-17 · تنبيه الاستمرارية
 roles: supervisor, center_admin
 feature: attendance

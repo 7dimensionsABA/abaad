@@ -1562,3 +1562,31 @@ class NotifyLog(models.Model):
 
     class Meta:
         unique_together = [("kind", "ref")]
+
+
+class WaitlistEntry(models.Model):
+    """طفل (مسجّل أو جديد) ينتظر وقتاً مناسباً، بالخدمة والأيام والأوقات المفضلة."""
+    STATUSES = [("waiting", "ينتظر"), ("booked", "حُجز له"), ("removed", "أُزيل")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="waitlist")
+    child = models.ForeignKey(Child, null=True, blank=True, on_delete=models.CASCADE, related_name="waitlist", verbose_name="الطفل")
+    name = models.CharField("اسم الطفل (إن لم يكن مسجلاً)", max_length=150, blank=True)
+    contact = models.CharField("رقم التواصل", max_length=40, blank=True)
+    service = models.ForeignKey("Service", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="الخدمة")
+    therapist = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                  verbose_name="الأخصائي المفضل")
+    days = models.JSONField("الأيام المناسبة", default=list, blank=True)  # [6, 0, 1] ؛ فارغة = أي يوم
+    time_from = models.TimeField("من الساعة", null=True, blank=True)
+    time_to = models.TimeField("إلى الساعة", null=True, blank=True)
+    note = models.CharField("ملاحظة", max_length=300, blank=True)
+    status = models.CharField("الحالة", max_length=10, choices=STATUSES, default="waiting")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        verbose_name = "قائمة الانتظار"
+        verbose_name_plural = "قائمة الانتظار"
+
+    @property
+    def label(self):
+        return self.child.name if self.child_id else (self.name or "—")
