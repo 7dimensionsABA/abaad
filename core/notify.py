@@ -76,6 +76,15 @@ TEMPLATES.append({"key": "slot_freed_staff", "label": "تفرّغ موعد وم�
                   "vars": ["اليوم", "التاريخ", "الوقت", "الأخصائي", "المقترح"],
                   "subject": "", "body": "تفرّغ موعد {اليوم} {التاريخ} {الوقت} مع {الأخصائي}. من قائمة الانتظار: {المقترح}"})
 PREP_MINUTES = 45
+TEMPLATES.insert(6, {"key": "challenge_parent", "label": "تحدي البيت الأسبوعي", "group": PARENT, "channel": EMAIL,
+                     "button": "سجّلوا أيام التحدي", "feature": "parent_portal",
+                     "vars": ["الطفل", "المركز", "ولي_الأمر", "رابط_البوابة", "التحدي", "الطريقة", "الأيام"],
+                     "subject": "تحدي هذا الأسبوع مع {الطفل} 🏠",
+                     "body": "مرحباً {ولي_الأمر}،\n\nتحدي هذا الأسبوع: {التحدي}\n\nكيف تطبقونه:\n{الطريقة}\n\nالمطلوب {الأيام} أيام من الأحد إلى السبت. "
+                             "بعد كل يوم سجّلوه بضغطة من البوابة:\n{رابط_البوابة}"})
+TEMPLATES.append({"key": "challenge_done_staff", "label": "اكتمال تحدي البيت", "group": STAFF, "channel": APP,
+                  "vars": ["الطفل", "التحدي", "الأيام"],
+                  "subject": "", "body": "🏆 أكملت أسرة {الطفل} تحدي البيت: {التحدي} ({الأيام} أيام)"})
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 LOW_LEFT = 2
@@ -255,6 +264,25 @@ def cancelled(info, actor=None):
     _email(info["center"], "cancelled_parent", parent_recipients(info["child"]), info["ctx"])
     if info["therapist"] and (not actor or info["therapist"].pk != actor.pk):
         _app(info["center"], "cancelled_staff", [info["therapist"]], info["ctx"], f"/schedule/?d={info['date']:%Y-%m-%d}")
+
+
+def challenge_launched(ch):
+    child = ch.child
+    if not once("challenge", ch.pk):
+        return 0
+    ctx = {**child_vars(child), "رابط_البوابة": f"{settings.APP_URL}/parent/child/{child.pk}/#challenge",
+           "التحدي": ch.title, "الأيام": ch.target_days}
+    ctx["الطريقة"] = render(ch.how_to or "", ctx) or "اسألوا الأخصائي عن طريقة التطبيق."
+    return _email(child.center, "challenge_parent", parent_recipients(child), ctx)
+
+
+def challenge_done(ch):
+    child = ch.child
+    if not once("challenge_done", ch.pk):
+        return 0
+    users = list(child.therapists.all()) + ([ch.created_by] if ch.created_by_id else [])
+    return _app(child.center, "challenge_done_staff", users,
+                {"الطفل": first_name(child), "التحدي": ch.title, "الأيام": ch.target_days}, f"/children/{child.pk}/?tab=family")
 
 
 def slot_freed(info):

@@ -545,3 +545,11 @@ details.ntpl.off{opacity:.7}.ntpl-sum{max-width:45%;white-space:nowrap;overflow:
 .occkey{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:middle}
 .occnum{white-space:nowrap}.occgap{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f0f0f0;flex-wrap:wrap}
 @media(max-width:600px){.occrow{grid-template-columns:1fr auto}.occbar{grid-column:1/-1;grid-row:2}}
+.chcard{border-color:#f3d48a;background:linear-gradient(180deg,#fffbf0,#fff 60%)}.chtitle{font-weight:800;font-size:17px;margin:6px 0 2px}
+.chdays{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:10px 0 8px}.chdays form{margin:0}
+.chday{width:100%;border:2px dashed #d8dee6;background:#fff;border-radius:12px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;cursor:default;min-height:64px}
+button.chday{cursor:pointer}.chday i{font-style:normal;font-size:22px;height:28px;line-height:28px}.chday span{font-size:11px;color:#5b6773}
+.chday.ind{border:2px solid #e0a23b;background:#fff4d6}.chday.help{border:2px solid #1f7a6d;background:#e9f6f2}.chday.today{box-shadow:0 0 0 3px #cfe3ff}.chday.future{opacity:.45}
+.chbar{height:8px;background:#f1ece0;border-radius:4px;overflow:hidden}.chbar i{display:block;height:100%;background:#e0a23b}
+.chstat{margin-top:6px;gap:8px;flex-wrap:wrap}.chsug{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f3ecdc}
+.chhist{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}

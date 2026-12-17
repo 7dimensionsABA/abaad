@@ -13,6 +13,20 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · تحدي البيت الأسبوعي
+roles: therapist, supervisor, center_admin
+feature: parent_portal
+article: family-training
+
+من تبويب الأسرة ← **🏠 تحدي البيت الأسبوعي**: أطلق تحدياً بمهارة أتقنها الطفل أو قريبة من الإتقان، وتسجله الأسرة يوماً بيوم، ويصلك إشعار عند اكتماله.
+
+## 2026-12-17 · تحدي هذا الأسبوع
+roles: parent
+feature: parent_portal
+article: parent-practice
+
+قد يطلق الأخصائي تحدياً أسبوعياً يظهر في صفحة طفلكم. اضغطوا على كل يوم تمارسونه، واجمعوا النجوم حتى يكتمل التحدي 🏆.
+
 ## 2026-12-17 · لوحة إشغال الأخصائيين
 roles: supervisor, center_admin
 feature: attendance

@@ -46,3 +46,12 @@ def jsval(v):
     from django.utils.safestring import mark_safe
     s = json.dumps(v, ensure_ascii=False, default=str)
     return mark_safe(s.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
+
+
+@register.filter
+def streak(n):
+    from ..challenge import streak_label
+    try:
+        return streak_label(int(n))
+    except (TypeError, ValueError):
+        return ""

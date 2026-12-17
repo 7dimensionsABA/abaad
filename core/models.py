@@ -1592,3 +1592,37 @@ class WaitlistEntry(models.Model):
     @property
     def label(self):
         return self.child.name if self.child_id else (self.name or "—")
+
+
+class HomeChallenge(models.Model):
+    """تحدي البيت الأسبوعي: مهارة واحدة تنقلها الأسرة من المركز إلى البيت خلال أسبوع (من الأحد إلى السبت)."""
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="challenges")
+    goal = models.ForeignKey("Goal", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="الهدف المرتبط")
+    title = models.CharField("التحدي", max_length=200)
+    how_to = models.TextField("كيف تطبقونه في البيت", blank=True)
+    week_start = models.DateField("بداية الأسبوع (الأحد)")
+    target_days = models.PositiveSmallIntegerField("عدد الأيام المطلوبة", default=5)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-week_start"]
+        unique_together = [("child", "week_start")]
+        verbose_name = "تحدي البيت الأسبوعي"
+        verbose_name_plural = "تحديات البيت الأسبوعية"
+
+    def __str__(self):
+        return self.title
+
+
+class ChallengeDay(models.Model):
+    RESULTS = [("ind", "بنفسه"), ("help", "بمساعدة")]
+    challenge = models.ForeignKey(HomeChallenge, on_delete=models.CASCADE, related_name="days")
+    date = models.DateField()
+    result = models.CharField(max_length=5, choices=RESULTS, default="ind")
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date"]
+        unique_together = [("challenge", "date")]

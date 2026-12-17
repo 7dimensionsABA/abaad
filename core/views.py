@@ -198,6 +198,14 @@ def child_detail(request, pk):
         ctx["fam_goals_all"] = child.family_goals.filter(is_active=False)[:20]
         ctx["plan_goals"] = child.goals.filter(status="active")
         ctx["today"] = timezone.localdate()
+        from . import challenge as C
+        cur = C.current(child)
+        ctx["chal"] = C.state(cur) if cur else None
+        ctx["chal_streak"] = C.streak(child)
+        ctx["chal_hist"] = C.history(child)
+        ctx["chal_suggest"] = [] if cur else C.suggest(child)
+        ctx["chal_how"] = C.HOW_DEFAULT
+        ctx["chal_goals"] = child.goals.exclude(status="paused")
     elif tab == "prefs":
         prefs = []
         from . import preferences as PF
@@ -1293,8 +1301,17 @@ def parent_child(request, pk):
                                                       "initial_reports": initial_reports,
                                                       "intake": FamilyIntake.objects.filter(child=child).first(),
                                                       "fam_goals": fam_goals,
+                                                      **_parent_challenge(child),
                                                       "charts_on": P.has_feature(child.center, "charts"),
                                                       "family_on": P.has_feature(child.center, "family_report")})
+
+
+def _parent_challenge(child):
+    from . import challenge as C
+    if not P.has_feature(child.center, "parent_portal"):
+        return {}
+    cur = C.current(child)
+    return {"chal": C.state(cur) if cur else None, "chal_streak": C.streak(child) if cur else 0}
 
 
 @require_POST
