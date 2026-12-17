@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}{% block title %}التدريب (BST){% endblock %}
+{% block content %}
+<div class="row sb"><h1>التدريب على المهارات السلوكية (BST)</h1><a class="btn pri" href="{% url 'training_module_new' %}">+ وحدة تدريب</a></div>
+<p class="help">كل وحدة تمر بأربع مراحل: <b>تعليمات</b> يقرؤها المتدرب، ثم <b>نمذجة</b> يعرضها المدرب، ثم <b>تمرين</b> يُقيَّم بقائمة البنود، ثم <b>تغذية راجعة</b> بعد كل محاولة، حتى يحقق معيار الإتقان. الوحدات الإلزامية تُسند تلقائياً لكل من ينضم للفريق.</p>
+<div class="card"><table class="t"><tr><th>الوحدة</th><th>قائمة التقييم</th><th>الإتقان</th><th>أتقنها</th><th>إسناد</th></tr>
+{% for m in mods %}<tr {% if not m.is_active %}style="opacity:.55"{% endif %}><td><a href="{% url 'training_module_edit' m.pk %}"><b>{{ m.title }}</b></a>{% if m.required %} <span class="tag">إلزامية</span>{% endif %}</td>
+<td>{{ m.procedure.title|default:"بنود خاصة" }}</td><td>{{ m.mastery_pct }}% × {{ m.mastery_runs }}</td><td>{{ m.passed }} / {{ m.n }}</td>
+<td><details><summary class="btn sm">إسناد</summary><form method="post" action="{% url 'training_assign' m.pk %}" style="margin-top:8px">{% csrf_token %}
+<ul class="inl">{% for u in staff %}<li><label><input type="checkbox" name="staff" value="{{ u.pk }}">{{ u.name }}</label></li>{% endfor %}</ul>
+<p><label>موعد الإتمام</label><input type="date" name="due_date"></p><button class="btn sm pri">إسناد</button></form></details></td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا توجد وحدات بعد. ابدأ بوحدة على الإجراء الأكثر استخداماً في مركزكم.</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>قيد التدريب</h2><table class="t"><tr><th>الموظف</th><th>الوحدة</th><th>المرحلة</th><th>الموعد</th><th></th></tr>
+{% for a in assigns %}<tr><td>{{ a.staff.name }}</td><td>{{ a.module.title }}</td>
+<td>{% if a.status == 'assigned' %}لم يبدأ{% elif not a.instructions_read_at %}التعليمات{% elif not a.modeled_at %}النمذجة{% else %}التمرين{% endif %}</td>
+<td>{% if a.due_date %}<span class="{% if a.due_date < today %}tag bad{% endif %}">{{ a.due_date|date:"Y-m-d" }}</span>{% else %}-{% endif %}</td>
+<td><a class="btn sm pri" href="{% url 'training_assignment' a.pk %}">فتح</a></td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا يوجد تدريب قائم.</td></tr>{% endfor %}</table></div>
+{% endblock %}

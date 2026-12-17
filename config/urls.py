@@ -24,6 +24,7 @@ from core import views_referrals as vref
 from core import views_signup as vsign
 from core import views_bip as vbip
 from core import views_guide as vg
+from core import views_obm as vo
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -58,6 +59,31 @@ urlpatterns = [
     path("competency/<int:aid>/", vs.competency_detail, name="competency_detail"),
     path("my/competency/", vs.my_competency, name="my_competency"),
     path("notifications/", vs.notifications, name="notifications"),
+    # إدارة الأداء (OBM)
+    path("my/performance/", vo.my_performance, name="my_performance"),
+    path("performance/", vo.performance_team, name="performance_team"),
+    path("performance/settings/", vo.performance_settings, name="performance_settings"),
+    path("performance/system/", vo.obm_system, name="obm_system"),
+    path("performance/<int:uid>/", vo.performance_staff, name="performance_staff"),
+    path("performance/<int:uid>/feedback/", vo.feedback_add, name="feedback_add"),
+    path("performance/<int:uid>/goals/", vo.perf_goal_save, name="perf_goal_save"),
+    path("performance/goals/<int:gid>/", vo.perf_goal_update, name="perf_goal_update"),
+    path("performance/diagnosis/", vo.pdc_list, name="pdc_list"),
+    path("performance/diagnosis/new/", vo.pdc_new, name="pdc_new"),
+    path("performance/diagnosis/<int:did>/", vo.pdc_detail, name="pdc_detail"),
+    path("integrity/", vo.integrity_list, name="integrity_list"),
+    path("integrity/new/", vo.integrity_new, name="integrity_new"),
+    path("integrity/procedures/", vo.integrity_procedures, name="integrity_procedures"),
+    path("integrity/<int:cid>/", vo.integrity_detail, name="integrity_detail"),
+    path("supervision/", vo.supervision_list, name="supervision_list"),
+    path("supervision/new/", vo.supervision_new, name="supervision_new"),
+    path("supervision/<int:lid>/delete/", vo.supervision_delete, name="supervision_delete"),
+    path("training/", vo.training_list, name="training_list"),
+    path("training/module/new/", vo.training_module_edit, name="training_module_new"),
+    path("training/module/<int:mid>/", vo.training_module_edit, name="training_module_edit"),
+    path("training/module/<int:mid>/assign/", vo.training_assign, name="training_assign"),
+    path("training/a/<int:aid>/", vo.training_assignment, name="training_assignment"),
+    path("recognition/", vo.recognition_wall, name="recognition_wall"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
     path("children/<int:pk>/intake/", vin.intake_review, name="intake_review"),

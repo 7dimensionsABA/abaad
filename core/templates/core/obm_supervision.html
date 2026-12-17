@@ -1,0 +1,31 @@
+{% extends "core/base.html" %}{% block title %}الإشراف{% endblock %}
+{% block content %}
+<div class="row sb"><h1>الإشراف</h1><div class="row"><form method="get"><select name="month" onchange="this.form.submit()" style="width:auto">{% for m in months %}<option value="{{ m|date:'Y-m' }}" {% if m == month %}selected{% endif %}>{{ m|date:"Y-m" }}</option>{% endfor %}</select></form>
+{% if can.performance_manage %}<a class="btn sm" href="{% url 'performance_settings' %}">المطلوب: {{ st.supervision_pct }}% من ساعات الخدمة</a>{% endif %}</div></div>
+<p class="help">ساعات الخدمة تُحسب تلقائياً من الجلسات المنفذة في الجدول (أو مدة الجلسات المسجلة)، والإشراف المطلوب نسبة منها. كل سجل إشراف يصل الموظف ليوقّع عليه من «أدائي».</p>
+<div class="card"><table class="t"><tr><th>الموظف</th><th>ساعات الخدمة</th><th>الإشراف</th><th>منه مباشر</th><th>النسبة</th><th>المتبقي</th><th>بلا توقيع</th><th></th></tr>
+{% for r in rows %}<tr><td><b>{{ r.user.name }}</b></td><td>{% widthratio r.s.service 60 1 %} س <span class="mut">({{ r.s.service }} د)</span></td><td>{{ r.s.minutes }} د</td><td>{{ r.s.direct }} د</td>
+<td>{% if r.s.pct is not None %}<span class="tag {{ r.tag }}">{{ r.s.pct }}%</span>{% else %}<span class="mut">لا خدمة</span>{% endif %}</td>
+<td>{% if r.s.short %}<b>{{ r.s.short }} د</b>{% else %}✓{% endif %}</td><td>{% if r.s.unsigned %}<span class="tag warn">{{ r.s.unsigned }}</span>{% else %}-{% endif %}</td>
+<td><a class="btn sm" href="?month={{ month|date:'Y-m' }}&staff={{ r.user.pk }}#new">تسجيل</a></td></tr>
+{% empty %}<tr><td colspan="8" class="mut">لا يوجد أخصائيون.</td></tr>{% endfor %}</table></div>
+
+<div class="card" id="new"><h2>+ تسجيل جلسة إشراف</h2><form method="post" action="{% url 'supervision_new' %}">{% csrf_token %}<div class="grid g3">
+<p><label>الموظف</label><select name="supervisee" required><option value="">—</option>{% for u in staff %}{% if u != user %}<option value="{{ u.pk }}" {% if u.pk == sel %}selected{% endif %}>{{ u.name }}</option>{% endif %}{% endfor %}</select></p>
+<p><label>التاريخ</label><input type="date" name="date" value="{{ today|date:'Y-m-d' }}"></p>
+<p><label>المدة (دقيقة)</label><input type="number" name="minutes" min="5" max="600" value="60" required></p>
+<p><label>طبيعة الإشراف</label><select name="kind">{% for k, l in kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>النوع</label><select name="mode">{% for k, l in modes %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>طريقة التقديم</label><select name="delivery">{% for k, l in delivery %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>الطفل (للإشراف المباشر)</label><select name="child"><option value="">—</option>{% for k in kids %}<option value="{{ k.pk }}">{{ k.name }}</option>{% endfor %}</select></p></div>
+<p><label>ما نوقش ولوحظ</label><textarea name="topics" rows="3"></textarea></p>
+<p><label>المطلوب حتى الإشراف القادم</label><textarea name="actions" rows="2"></textarea></p>
+<button class="btn pri">حفظ وإرسال للتوقيع</button></form></div>
+
+<div class="card"><h2>سجلات {{ month|date:"Y-m" }}</h2><table class="t"><tr><th>التاريخ</th><th>الموظف</th><th>المشرف</th><th>المدة</th><th>النوع</th><th>التوقيع</th><th></th></tr>
+{% for l in logs %}<tr><td>{{ l.date|date:"Y-m-d" }}</td><td>{{ l.supervisee.name }}</td><td>{{ l.supervisor.name|default:"-" }}</td><td>{{ l.minutes }} د</td>
+<td>{{ l.get_kind_display }} · {{ l.get_mode_display }} · {{ l.get_delivery_display }}{% if l.child %}<div class="mut">{{ l.child.name }}</div>{% endif %}</td>
+<td>{% if l.signed_at %}<span class="tag ok">✓</span>{% else %}<span class="tag warn">لم يوقّع</span>{% endif %}</td>
+<td>{% if not l.signed_at and l.supervisor == user or not l.signed_at and user.role == 'center_admin' %}<form method="post" action="{% url 'supervision_delete' l.pk %}" onsubmit="return confirm('حذف السجل؟')">{% csrf_token %}<button class="btn sm danger">حذف</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="mut">لا توجد سجلات في هذا الشهر.</td></tr>{% endfor %}</table></div>
+{% endblock %}

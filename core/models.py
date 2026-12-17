@@ -1315,3 +1315,219 @@ class Credential(models.Model):
 
     def __str__(self):
         return self.title
+
+
+# =================================================================== إدارة السلوك التنظيمي (OBM)
+class OBMSettings(models.Model):
+    """إعدادات إدارة الأداء في المركز: مؤشرات بطاقة الأداء وأوزانها، ومعايير الجودة والإشراف."""
+    center = models.OneToOneField(Center, on_delete=models.CASCADE, related_name="obm_settings")
+    metrics = models.JSONField("مؤشرات بطاقة الأداء", default=dict, blank=True,
+                               help_text='{"notes_timely": {"on": true, "w": 2, "min": 60, "goal": 95}}')
+    integrity_goal = models.PositiveSmallIntegerField("معيار سلامة التطبيق %", default=90)
+    ioa_goal = models.PositiveSmallIntegerField("معيار اتفاق الملاحظين %", default=80)
+    supervision_pct = models.FloatField("نسبة الإشراف المطلوبة من ساعات الخدمة %", default=5)
+    note_hours = models.PositiveSmallIntegerField("مهلة إنهاء ملاحظة الجلسة (ساعة)", default=24)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class IntegrityProcedure(models.Model):
+    """إجراء تُلاحَظ سلامة تطبيقه (DTT، NET، التلقين…) ببنود قائمة الملاحظة الخاصة بالمركز."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="integrity_procedures")
+    title = models.CharField("اسم الإجراء", max_length=150)
+    description = models.CharField("وصف مختصر", max_length=300, blank=True)
+    items = models.JSONField("بنود الملاحظة", default=list)
+    discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, default="aba")
+    order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField("مفعّل", default=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class IntegrityCheck(models.Model):
+    """ملاحظة مباشرة لتطبيق أخصائي لإجراء: نسبة البنود المطبقة بشكل صحيح + تغذية راجعة فورية."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="integrity_checks")
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="integrity_checks", verbose_name="الأخصائي")
+    observer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+", verbose_name="الملاحِظ")
+    child = models.ForeignKey(Child, null=True, blank=True, on_delete=models.SET_NULL, related_name="integrity_checks", verbose_name="الطفل")
+    procedure = models.ForeignKey(IntegrityProcedure, null=True, blank=True, on_delete=models.SET_NULL, related_name="checks")
+    procedure_title = models.CharField("الإجراء", max_length=150)
+    date = models.DateField("التاريخ", default=date.today)
+    items = models.JSONField(default=list, help_text="[{t, v: 1 صحيح / 0 خطأ / null لا ينطبق}]")
+    pct = models.FloatField("النسبة %", default=0)
+    praise = models.TextField("ما أُحسن تطبيقه", blank=True)
+    corrective = models.TextField("ما يحتاج تعديلاً", blank=True)
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+
+class SupervisionLog(models.Model):
+    """جلسة إشراف لموظف: مدتها ونوعها، ويوقّع عليها الموظف المشرَف عليه."""
+    MODES = [("individual", "فردي"), ("group", "جماعي")]
+    KINDS = [("direct", "مباشر (بحضور الطفل)"), ("indirect", "غير مباشر (مراجعة بيانات/خطط)")]
+    DELIVERY = [("in_person", "حضوري"), ("remote", "عن بُعد")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="supervision_logs")
+    supervisee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="supervision_received", verbose_name="الموظف")
+    supervisor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="supervision_given", verbose_name="المشرف")
+    date = models.DateField("التاريخ", default=date.today)
+    minutes = models.PositiveSmallIntegerField("المدة (دقيقة)", default=60)
+    mode = models.CharField("النوع", max_length=10, choices=MODES, default="individual")
+    kind = models.CharField("طبيعة الإشراف", max_length=10, choices=KINDS, default="direct")
+    delivery = models.CharField("طريقة التقديم", max_length=10, choices=DELIVERY, default="in_person")
+    child = models.ForeignKey(Child, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="الطفل")
+    topics = models.TextField("ما نوقش", blank=True)
+    actions = models.TextField("المطلوب حتى الإشراف القادم", blank=True)
+    signed_at = models.DateTimeField("وقّع الموظف", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+
+class TrainingModule(models.Model):
+    """وحدة تدريب بأسلوب BST: تعليمات ← نمذجة ← تمرين ← تغذية راجعة، حتى معيار الإتقان."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="training_modules")
+    title = models.CharField("عنوان الوحدة", max_length=200)
+    instructions = models.TextField("التعليمات المكتوبة", blank=True)
+    resource_url = models.URLField("رابط مادة التدريب أو فيديو النمذجة", blank=True)
+    procedure = models.ForeignKey(IntegrityProcedure, null=True, blank=True, on_delete=models.SET_NULL, related_name="modules",
+                                  verbose_name="قائمة التقييم (من إجراءات سلامة التطبيق)")
+    items = models.JSONField("بنود التقييم الخاصة", default=list, blank=True, help_text="تُستخدم إن لم تُختر قائمة إجراء")
+    mastery_pct = models.PositiveSmallIntegerField("معيار الإتقان %", default=90)
+    mastery_runs = models.PositiveSmallIntegerField("عدد المحاولات المتتالية", default=2)
+    required = models.BooleanField("إلزامية لكل الأخصائيين الجدد", default=False)
+    is_active = models.BooleanField("مفعّلة", default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["title"]
+
+    def __str__(self):
+        return self.title
+
+    def checklist(self):
+        if self.procedure_id and self.procedure and self.procedure.items:
+            return list(self.procedure.items)
+        return list(self.items or [])
+
+
+class TrainingAssignment(models.Model):
+    STATUSES = [("assigned", "لم يبدأ"), ("in_progress", "قيد التدريب"), ("passed", "أتقن")]
+    module = models.ForeignKey(TrainingModule, on_delete=models.CASCADE, related_name="assignments")
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="training_assignments")
+    assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    due_date = models.DateField("موعد الإتمام", null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUSES, default="assigned")
+    instructions_read_at = models.DateTimeField("قرأ التعليمات", null=True, blank=True)
+    modeled_at = models.DateTimeField("شاهد النمذجة", null=True, blank=True)
+    passed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["status", "due_date", "-id"]
+        unique_together = [("module", "staff")]
+
+
+class TrainingAttempt(models.Model):
+    KINDS = [("rehearsal", "تمرين (لعب أدوار)"), ("in_situ", "تطبيق مع طفل")]
+    assignment = models.ForeignKey(TrainingAssignment, on_delete=models.CASCADE, related_name="attempts")
+    kind = models.CharField("نوع المحاولة", max_length=10, choices=KINDS, default="rehearsal")
+    date = models.DateField("التاريخ", default=date.today)
+    items = models.JSONField(default=list)
+    pct = models.FloatField(default=0)
+    feedback = models.TextField("التغذية الراجعة", blank=True)
+    assessor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date", "id"]
+
+
+class PerformanceDiagnosis(models.Model):
+    """تشخيص سبب مشكلة أداء محددة قبل اختيار التدخل (مستوحى من PDC-HS)."""
+    STATUSES = [("open", "قيد المتابعة"), ("resolved", "تحسّن الأداء"), ("closed", "أُغلق")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="performance_diagnoses")
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="performance_diagnoses", verbose_name="الموظف")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    date = models.DateField("التاريخ", default=date.today)
+    pinpoint = models.CharField("الأداء المستهدف (سلوك قابل للملاحظة)", max_length=300)
+    metric = models.CharField("المؤشر المرتبط", max_length=30, blank=True)
+    current_level = models.CharField("المستوى الحالي", max_length=100, blank=True)
+    desired_level = models.CharField("المستوى المطلوب", max_length=100, blank=True)
+    answers = models.JSONField(default=dict)
+    scores = models.JSONField(default=dict)
+    interventions = models.JSONField("التدخلات المختارة", default=list, blank=True)
+    plan = models.TextField("خطة التدخل", blank=True)
+    follow_up = models.DateField("موعد المتابعة", null=True, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="open")
+    outcome = models.TextField("النتيجة", blank=True)
+    resolved_at = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["status", "-date", "-id"]
+
+
+class PerformanceGoal(models.Model):
+    """هدف أداء متفق عليه بين المشرف والموظف، يُقاس تلقائياً من مؤشر في بطاقة الأداء أو يدوياً."""
+    STATUSES = [("active", "جارٍ"), ("met", "تحقق"), ("not_met", "لم يتحقق"), ("cancelled", "أُلغي")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="performance_goals")
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="performance_goals", verbose_name="الموظف")
+    set_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    metric = models.CharField("المؤشر", max_length=30, blank=True, help_text="فارغ = هدف يُتابَع يدوياً")
+    title = models.CharField("الهدف", max_length=300)
+    baseline = models.FloatField("خط الأساس", null=True, blank=True)
+    target = models.FloatField("القيمة المستهدفة")
+    current = models.FloatField("القيمة الحالية (للهدف اليدوي)", null=True, blank=True)
+    start_date = models.DateField("من", default=date.today)
+    end_date = models.DateField("إلى")
+    status = models.CharField(max_length=10, choices=STATUSES, default="active")
+    agreed_at = models.DateTimeField("وافق الموظف", null=True, blank=True)
+    diagnosis = models.ForeignKey(PerformanceDiagnosis, null=True, blank=True, on_delete=models.SET_NULL, related_name="goals")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["status", "end_date", "-id"]
+
+
+class PerformanceFeedback(models.Model):
+    """سجل التغذية الراجعة لكل موظف: يدوية، أو آلية من ملاحظة سلامة التطبيق والتدريب."""
+    KINDS = [("praise", "إشادة"), ("corrective", "تصحيحية"), ("both", "إشادة وتصحيح")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="performance_feedback")
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="feedback_received")
+    given_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    date = models.DateField("التاريخ", default=date.today)
+    kind = models.CharField("النوع", max_length=12, choices=KINDS, default="praise")
+    metric = models.CharField("المؤشر", max_length=30, blank=True)
+    text = models.TextField("التغذية الراجعة")
+    source = models.CharField(max_length=20, blank=True)  # manual / integrity / training
+    url = models.CharField(max_length=200, blank=True)
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+
+class Recognition(models.Model):
+    """شكر وتقدير بين أعضاء الفريق. يُعرض في لوحة الفريق بلا ترتيب ولا مقارنة."""
+    VALUES = [("quality", "جودة التطبيق"), ("teamwork", "روح الفريق"), ("families", "التواصل مع الأسر"),
+              ("commitment", "الالتزام والدقة"), ("initiative", "المبادرة"), ("growth", "التطور المهني")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="recognitions")
+    from_user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    to_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="recognitions_received")
+    value = models.CharField("القيمة", max_length=12, choices=VALUES, default="quality")
+    message = models.CharField("الرسالة", max_length=500)
+    public = models.BooleanField("يظهر للفريق", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]

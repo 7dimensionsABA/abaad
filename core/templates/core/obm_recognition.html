@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}{% block title %}الشكر والتقدير{% endblock %}
+{% block content %}
+<h1>الشكر والتقدير</h1>
+<p class="help">اشكر زميلاً على سلوك محدد لاحظته، مثل «جهّزت مواد جلستي حين تأخرت». الشكر الوصفي يُبقي الأداء الجيد. لا يوجد هنا ترتيب أو مقارنة بين الزملاء. وصلك حتى الآن {{ mine }}.</p>
+<form method="post" class="card">{% csrf_token %}<div class="grid g2">
+<p><label>إلى</label><select name="to" required><option value="">—</option>{% for u in team %}<option value="{{ u.pk }}">{{ u.name }}</option>{% endfor %}</select></p>
+<p><label>القيمة</label><select name="value">{% for k, l in values %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p></div>
+<p><label>الرسالة</label><textarea name="message" rows="2" maxlength="500" required placeholder="ما الذي فعله تحديداً؟ وما أثره؟"></textarea></p>
+<div class="row"><button class="btn pri">إرسال الشكر 🌟</button><label style="font-weight:500"><input type="checkbox" name="private"> خاص (يراه الزميل فقط)</label></div></form>
+{% for r in items %}<div class="kudo"><div class="row sb"><b>{{ r.from_user.name|default:"أبعاد" }} ← {{ r.to_user.name }}</b><span class="tag">{{ r.get_value_display }}</span></div>
+<div>{{ r.message }}</div><div class="mut">{{ r.created_at|date:"Y-m-d" }}{% if not r.public %} · خاص{% endif %}</div></div>
+{% empty %}<p class="mut">لا يوجد شكر بعد. كن أول من يشكر زميلاً.</p>{% endfor %}
+{% endblock %}

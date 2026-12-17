@@ -3653,3 +3653,191 @@ class ProPublicPageTests(Base):
         r = self.client.get("/pro/")
         self.assertContains(r, self.sup.name)
         self.assertContains(r, "أكمل ملفك")
+
+
+class OBMTests(Base):
+    """إدارة الأداء: سلامة التطبيق، الإشراف، التدريب BST، بطاقة الأداء، التشخيص، الأهداف، التقدير، ونظام الأداء."""
+
+    def setUp(self):
+        super().setUp()
+        self.c1.plan = "center"
+        self.c1.save()
+
+    def test_pages_render_for_supervisor_and_therapist(self):
+        self.login("sup")
+        for url in ["/integrity/", "/integrity/new/", "/integrity/procedures/", "/supervision/", "/training/", "/training/module/new/",
+                    "/performance/", "/performance/settings/", "/performance/system/", f"/performance/{self.th.pk}/",
+                    "/performance/diagnosis/", "/performance/diagnosis/new/", "/recognition/", "/my/performance/"]:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        self.login("th")
+        self.assertEqual(self.client.get("/my/performance/").status_code, 200)
+        self.assertEqual(self.client.get("/recognition/").status_code, 200)
+        for url in ["/integrity/", "/supervision/", "/training/", "/performance/", "/performance/diagnosis/", f"/performance/{self.th2.pk}/"]:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+
+    def test_plan_gating(self):
+        self.c1.plan = "pro"
+        self.c1.save()
+        self.login("sup")
+        self.assertEqual(self.client.get("/integrity/").status_code, 200)
+        self.assertEqual(self.client.get("/supervision/").status_code, 200)
+        self.assertEqual(self.client.get("/performance/").status_code, 402)
+        self.assertEqual(self.client.get("/performance/diagnosis/").status_code, 402)
+        self.assertEqual(self.client.get("/performance/system/").status_code, 402)
+        self.c1.plan = "free"
+        self.c1.save()
+        self.assertEqual(self.client.get("/integrity/").status_code, 402)
+
+    def test_other_center_staff_isolated(self):
+        self.login("other")
+        self.assertEqual(self.client.get(f"/performance/{self.th.pk}/").status_code, 404)
+
+    def test_integrity_check_feeds_feedback_and_scorecard(self):
+        from . import obm as O
+        from .models import IntegrityCheck, IntegrityProcedure, PerformanceFeedback, Notification
+        self.login("sup")
+        self.client.get("/integrity/")
+        proc = IntegrityProcedure.objects.filter(center=self.c1).first()
+        data = {"procedure": proc.pk, "staff": self.th.pk, "child": self.kid.pk, "i0": "1", "i1": "1", "i2": "1", "i3": "0", "i4": "",
+                "praise": "قدّم المعزز فوراً", "corrective": "انتظر قبل التلقين"}
+        r = self.client.post("/integrity/new/", data)
+        chk = IntegrityCheck.objects.get()
+        self.assertRedirects(r, f"/integrity/{chk.pk}/", fetch_redirect_response=False)
+        self.assertEqual(chk.pct, 75.0)
+        fb = PerformanceFeedback.objects.get(staff=self.th)
+        self.assertEqual((fb.kind, fb.source), ("both", "integrity"))
+        self.assertTrue(Notification.objects.filter(user=self.th, url=f"/integrity/{chk.pk}/").exists())
+        today = timezone.localdate()
+        self.assertEqual(O.metric_value(self.c1, self.th, "integrity", today.replace(day=1), today), 75.0)
+        # الأخصائي يطّلع فيُعلَّم الاطلاع على التغذية الراجعة المرتبطة
+        self.login("th")
+        self.client.post(f"/integrity/{chk.pk}/")
+        fb.refresh_from_db()
+        self.assertIsNotNone(fb.acknowledged_at)
+        # لا يرى ملاحظة زميله
+        self.login("th2")
+        self.assertEqual(self.client.get(f"/integrity/{chk.pk}/").status_code, 403)
+
+    def test_supervision_percentage_and_signature(self):
+        from datetime import datetime, time
+        from . import obm as O
+        from .models import Session, SupervisionLog
+        now = timezone.now()
+        start = now.replace(hour=9, minute=0, second=0, microsecond=0) if now.hour > 12 else now - timedelta(hours=3)
+        Session.objects.create(child=self.kid, therapist=self.th, started_at=start, ended_at=start + timedelta(minutes=600))
+        self.login("sup")
+        self.client.post("/supervision/new/", {"supervisee": self.th.pk, "minutes": 30, "kind": "direct", "mode": "individual",
+                                               "date": timezone.localdate().isoformat()})
+        log = SupervisionLog.objects.get()
+        today = timezone.localdate()
+        s = O.supervision_summary(self.c1, self.th, today.replace(day=1), today)
+        self.assertEqual((s["minutes"], s["service"], s["pct"], s["required"]), (30, 600, 5.0, 30))
+        self.assertEqual(s["of_goal"], 100.0)
+        self.login("th")
+        self.client.post("/my/performance/", {"action": "sign_supervision", "id": log.pk})
+        log.refresh_from_db()
+        self.assertIsNotNone(log.signed_at)
+
+    def test_bst_mastery_after_consecutive_attempts(self):
+        from .models import Recognition, TrainingAssignment, TrainingModule
+        self.login("sup")
+        self.client.post("/training/module/new/", {"title": "DTT", "items": "بند 1\nبند 2", "mastery_pct": 90, "mastery_runs": 2})
+        m = TrainingModule.objects.get()
+        self.client.post(f"/training/module/{m.pk}/assign/", {"staff": [self.th.pk]})
+        a = TrainingAssignment.objects.get()
+        self.login("th")
+        self.client.post(f"/training/a/{a.pk}/", {"action": "read"})
+        # الأخصائي لا يسجّل محاولات لنفسه
+        self.client.post(f"/training/a/{a.pk}/", {"action": "attempt", "i0": "1", "i1": "1"})
+        self.assertEqual(a.attempts.count(), 0)
+        self.login("sup")
+        self.client.post(f"/training/a/{a.pk}/", {"action": "modeled"})
+        self.client.post(f"/training/a/{a.pk}/", {"action": "attempt", "i0": "1", "i1": "0"})
+        a.refresh_from_db()
+        self.assertEqual(a.status, "in_progress")
+        self.client.post(f"/training/a/{a.pk}/", {"action": "attempt", "i0": "1", "i1": "1"})
+        a.refresh_from_db()
+        self.assertEqual(a.status, "in_progress")  # محاولة واحدة فقط تحقق المعيار
+        self.client.post(f"/training/a/{a.pk}/", {"action": "attempt", "i0": "1", "i1": "1"})
+        a.refresh_from_db()
+        self.assertEqual(a.status, "passed")
+        self.assertTrue(Recognition.objects.filter(to_user=self.th, value="growth").exists())
+
+    def test_required_training_assigned_on_join(self):
+        from . import obm as O
+        from .models import TrainingModule
+        TrainingModule.objects.create(center=self.c1, title="إلزامية", items=["أ"], required=True)
+        self.assertEqual(O.assign_required(self.c1, self.th2), 1)
+        self.assertEqual(O.assign_required(self.c1, self.th2), 0)
+
+    def test_scorecard_weights_and_settings(self):
+        from . import obm as O
+        self.assertEqual(O.metric_score(80, {"min": 70, "goal": 90}), 50.0)
+        self.assertEqual(O.metric_score(60, {"min": 70, "goal": 90}), 0.0)
+        self.assertEqual(O.metric_score(95, {"min": 70, "goal": 90}), 100.0)
+        self.login("sup")
+        post = {"std_integrity_goal": 85, "std_ioa_goal": 80, "std_supervision_pct": 5, "std_note_hours": 24}
+        for k, m in O.METRICS.items():
+            post.update({f"{k}_on": "on", f"{k}_w": m["w"], f"{k}_min": m["min"], f"{k}_goal": m["goal"]})
+        post.pop("ioa_on")
+        self.client.post("/performance/settings/", post)
+        cfg = O.metric_config(self.c1)
+        self.assertFalse(cfg["ioa"]["on"])
+        self.assertEqual(O.settings_for(self.c1).integrity_goal, 85)
+        r = self.client.get("/performance/?export=xlsx")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("spreadsheetml", r["Content-Type"])
+
+    def test_pdc_scoring_and_plan(self):
+        from . import obm as O
+        from .models import PerformanceDiagnosis
+        self.login("sup")
+        ans = {q: "yes" for d in O.PDC_DOMAINS.values() for q, _ in d["questions"]}
+        ans.update({"q1": "no", "q2": "no", "q3": "no", "c2": "no"})
+        r = self.client.post("/performance/diagnosis/new/", dict(ans, staff=self.th.pk, pinpoint="تسجيل كل محاولة"))
+        d = PerformanceDiagnosis.objects.get()
+        self.assertRedirects(r, f"/performance/diagnosis/{d.pk}/", fetch_redirect_response=False)
+        recs = O.pdc_recommendations(d.scores)
+        self.assertEqual(recs[0]["key"], "consequences")
+        self.assertEqual(d.scores["training"]["issues"], 0)
+        iv = O.PDC_DOMAINS["consequences"]["interventions"][0]
+        self.client.post(f"/performance/diagnosis/{d.pk}/", {"action": "plan", "interventions": [iv, "تدخل غير موجود"], "share": "on"})
+        d.refresh_from_db()
+        self.assertEqual(d.interventions, [iv])
+        self.assertTrue(self.th.feedback_received.filter(source="pdc").exists())
+
+    def test_performance_goal_metric_and_agreement(self):
+        from .models import PerformanceGoal
+        self.login("sup")
+        self.client.post(f"/performance/{self.th.pk}/goals/", {"metric": "integrity", "target": 90,
+                                                              "end_date": (timezone.localdate() + timedelta(days=30)).isoformat()})
+        g = PerformanceGoal.objects.get()
+        self.assertEqual(g.title, "سلامة التطبيق")
+        self.login("th")
+        self.client.post("/my/performance/", {"action": "agree_goal", "id": g.pk})
+        g.refresh_from_db()
+        self.assertIsNotNone(g.agreed_at)
+        self.login("th2")
+        self.assertEqual(self.client.post("/my/performance/", {"action": "agree_goal", "id": g.pk}).status_code, 404)
+
+    def test_recognition_private_visibility(self):
+        from .models import Recognition
+        self.login("th")
+        self.client.post("/recognition/", {"to": self.th2.pk, "message": "شكراً على تجهيز المواد", "value": "teamwork", "private": "on"})
+        self.assertEqual(Recognition.objects.get().public, False)
+        self.login("sup")
+        self.assertNotContains(self.client.get("/recognition/"), "شكراً على تجهيز المواد")
+        self.login("th2")
+        self.assertContains(self.client.get("/recognition/"), "شكراً على تجهيز المواد")
+        # لا يُرسل لمركز آخر
+        self.login("th")
+        self.assertEqual(self.client.post("/recognition/", {"to": self.other.pk, "message": "x"}).status_code, 404)
+
+    def test_system_overview_flags(self):
+        from . import obm as O
+        from .models import IntegrityCheck
+        IntegrityCheck.objects.create(center=self.c1, staff=self.th, procedure_title="DTT", pct=60, items=[])
+        o = O.system_overview(self.c1)
+        self.assertTrue(any("سلامة التطبيق" in f["text"] for f in o["flags"]))
+        self.login("sup")
+        self.assertContains(self.client.get("/performance/system/"), "ما يحتاج انتباهك")

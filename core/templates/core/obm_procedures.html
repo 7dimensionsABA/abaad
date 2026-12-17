@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}{% block title %}الإجراءات وبنود الملاحظة{% endblock %}
+{% block content %}
+<h1>الإجراءات وبنود الملاحظة</h1>
+<p class="help">قوائم ملاحظة سلامة التطبيق لكل إجراء. اكتب كل بند في سطر بصيغة سلوك يُلاحظ (مثل «قدّم المعزز خلال 3 ثوانٍ»). تُستخدم القوائم نفسها لتقييم التمرين في وحدات التدريب. الملاحظات السابقة تبقى ببنودها وقت الملاحظة.</p>
+{% for p in procs %}<details class="card" {% if not p.is_active %}style="opacity:.6"{% endif %}><summary><b>{{ p.title }}</b> <span class="mut">{{ p.items|length }} بنداً{% if not p.is_active %} · موقوف{% endif %}</span></summary>
+<form method="post" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}">
+<p><label>اسم الإجراء</label><input name="title" value="{{ p.title }}"></p><p><label>وصف مختصر</label><input name="description" value="{{ p.description }}"></p>
+<p><label>البنود (كل بند في سطر)</label><textarea name="items" rows="8">{{ p.items_text }}</textarea></p>
+<div class="row"><button class="btn pri sm">حفظ</button><button class="btn sm" name="action" value="toggle">{% if p.is_active %}إيقاف{% else %}تفعيل{% endif %}</button></div></form></details>{% endfor %}
+<div class="card"><h2>+ إجراء جديد</h2><form method="post">{% csrf_token %}
+<p><label>اسم الإجراء</label><input name="title" required></p><p><label>وصف مختصر</label><input name="description"></p>
+<p><label>البنود (كل بند في سطر)</label><textarea name="items" rows="6" required></textarea></p><button class="btn pri">إضافة</button></form></div>
+{% endblock %}

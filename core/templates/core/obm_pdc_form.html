@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}{% block title %}تشخيص سبب الأداء{% endblock %}
+{% block content %}
+<h1>تشخيص سبب الأداء</h1>
+<p class="help">أجب بعد ملاحظة الموظف ومقابلته. «لا» تعني سبباً محتملاً في المجال. أجب «لا ينطبق» عندما لا يناسب السؤال الموقف.</p>
+<form method="post">{% csrf_token %}
+<div class="card"><div class="grid g2">
+<p><label>الموظف</label><select name="staff" required><option value="">—</option>{% for u in staff_list %}<option value="{{ u.pk }}" {% if u.pk == sel %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></p>
+<p><label>المؤشر المرتبط (اختياري)</label><select name="metric"><option value="">—</option>{% for k, m in metrics.items %}<option value="{{ k }}">{{ m.label }}</option>{% endfor %}</select></p></div>
+<p><label>الأداء المستهدف: سلوك محدد قابل للملاحظة</label><input name="pinpoint" value="{{ pin }}" required placeholder="مثل: تسجيل بيانات كل محاولة أثناء الجلسة"></p>
+<div class="grid g2"><p><label>المستوى الحالي</label><input name="current_level" placeholder="مثل: 60% من الجلسات"></p><p><label>المستوى المطلوب</label><input name="desired_level" placeholder="مثل: 100% من الجلسات"></p></div></div>
+{% for k, d in domains.items %}<div class="card"><h2>{{ d.name }}</h2>{% for q, t in d.questions %}<div class="citem"><div>{{ t }}</div><div class="cscale">
+<label><input type="radio" name="{{ q }}" value="yes"> نعم</label><label><input type="radio" name="{{ q }}" value="no"> لا</label><label><input type="radio" name="{{ q }}" value="na"> لا ينطبق</label></div></div>{% endfor %}</div>{% endfor %}
+<button class="btn pri">عرض النتيجة والتدخلات المقترحة</button></form>
+{% endblock %}

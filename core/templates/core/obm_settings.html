@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% block title %}مؤشرات الأداء ومعاييره{% endblock %}
+{% block content %}
+<h1>مؤشرات الأداء ومعاييره</h1>
+<p class="help">حدد ما يُقاس في بطاقة الأداء، ووزن كل مؤشر، والحد الأدنى (0 نقطة) والهدف (100 نقطة). المؤشرات غير المتاحة في باقتكم أو بلا بيانات لا تدخل في الحساب.</p>
+<form method="post">{% csrf_token %}
+<div class="card"><h2>معايير الجودة والإشراف</h2><div class="grid g4">
+<p><label>معيار سلامة التطبيق %</label><input type="number" name="std_integrity_goal" min="50" max="100" value="{{ st.integrity_goal }}"></p>
+<p><label>معيار اتفاق الملاحظين %</label><input type="number" name="std_ioa_goal" min="50" max="100" value="{{ st.ioa_goal }}"></p>
+<p><label>الإشراف المطلوب من ساعات الخدمة %</label><input type="number" step="0.5" name="std_supervision_pct" min="0" max="50" value="{{ st.supervision_pct }}"><span class="helptext">مثل 5% لمتطلبات إشراف RBT</span></p>
+<p><label>مهلة إنهاء ملاحظة الجلسة (ساعة)</label><input type="number" name="std_note_hours" min="1" max="168" value="{{ st.note_hours }}"></p>
+</div></div>
+<div class="card"><h2>مؤشرات بطاقة الأداء</h2><table class="t"><tr><th>المؤشر</th><th>مفعّل</th><th>الوزن</th><th>الحد الأدنى</th><th>الهدف</th></tr>
+{% for k, m in cfg.items %}<tr><td><b>{{ m.label }}</b><div class="mut">{{ m.help }}{% if not m.available %} · <span class="tag">غير متاح في باقتكم</span>{% endif %}</div></td>
+<td><input type="checkbox" name="{{ k }}_on" {% if m.on %}checked{% endif %}></td>
+<td><input type="number" name="{{ k }}_w" min="0" max="10" value="{{ m.w }}" style="width:80px"></td>
+<td><input type="number" name="{{ k }}_min" min="0" max="1000" value="{{ m.min }}" style="width:90px"></td>
+<td><input type="number" name="{{ k }}_goal" min="0" max="1000" value="{{ m.goal }}" style="width:90px"></td></tr>{% endfor %}</table>
+<button class="btn pri">حفظ</button></div></form>
+{% endblock %}

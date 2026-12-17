@@ -1,0 +1,101 @@
+{% extends "core/base.html" %}{% block title %}{% if is_self %}أدائي{% else %}أداء {{ staff.name }}{% endif %}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>{% if is_self %}أدائي{% else %}أداء {{ staff.name }} <span class="mut">{{ staff.get_role_display }}</span>{% endif %}</h1>
+{% if card %}<form method="get" class="row"><input type="month" name="month" value="{{ month|date:'Y-m' }}" style="width:auto" onchange="this.form.submit()"></form>{% endif %}</div>
+<p class="help">{% if is_self %}هذه الصفحة لك وحدك: ترى فيها أداءك مقارنةً بأدائك السابق، والتغذية الراجعة، والإشراف، والتدريب. لا تُعرض نتيجتك لزملائك ولا تُقارن بهم.{% else %}ما يراه الموظف في صفحة «أدائي»، مع أدوات المشرف. المؤشرات تقيس التطبيق والتوثيق والالتزام، لا تقدّم الأطفال.{% endif %}</p>
+
+{% if not is_self %}<div class="card row">
+{% if "integrity" in feats and can.integrity_observe %}<a class="btn sm pri" href="{% url 'integrity_new' %}?staff={{ staff.pk }}">👁 ملاحظة سلامة تطبيق</a>{% endif %}
+{% if "supervision" in feats and can.supervision_log %}<a class="btn sm" href="{% url 'supervision_list' %}?staff={{ staff.pk }}#new">📝 تسجيل إشراف</a>{% endif %}
+{% if "competency" in feats and can.competency_assess %}<a class="btn sm" href="{% url 'competency_new' staff.pk %}">📋 تقييم كفاءة</a>{% endif %}
+{% if "pdc" in feats %}<a class="btn sm" href="{% url 'pdc_new' %}?staff={{ staff.pk }}">🧭 تشخيص سبب الأداء</a>{% endif %}
+{% if "bst" in feats and can.training_manage %}<a class="btn sm" href="{% url 'training_list' %}">🎓 إسناد تدريب</a>{% endif %}
+</div>{% endif %}
+
+{% if card %}
+<div class="grid g2">
+<div class="card"><h2>بطاقة الأداء · {{ month|date:"Y-m" }}</h2>
+  <div class="score"><span class="big">{% if card.overall is not None %}{{ card.overall }}{% else %}—{% endif %}</span><div><span class="tag {{ card.level.1 }}">{{ card.level.0 }}</span><div class="mut">من 100، بأوزان المؤشرات التي حددها المركز</div></div></div>
+  <div style="margin-top:10px">{% for r in card.rows %}<div class="mrow" title="{{ r.help }}">
+    <div><b>{{ r.label }}</b><div class="mut">الهدف {{ r.goal }}{% if not r.of_goal %}%{% else %}% من المطلوب{% endif %} · الحد الأدنى {{ r.min }}</div></div>
+    <div class="meter"><i class="{{ r.tag }}" style="width:{% if r.score is not None %}{{ r.score|floatformat:0 }}{% else %}0{% endif %}%"></i></div>
+    <div>{% if r.value is not None %}<b>{{ r.value|floatformat:"-1" }}%</b>{% else %}<span class="mut">لا بيانات</span>{% endif %}</div>
+  </div>{% endfor %}</div>
+</div>
+<div class="card"><h2>مقارنة بأدائك السابق</h2><div class="chartbox lg"><canvas id="c-trend"></canvas></div>
+<p class="mut">النتيجة العامة لآخر 6 أشهر. اضغط على اسم المؤشر في المفتاح لإظهاره.</p></div>
+</div>
+{{ trend|json_script:"trend-data" }}
+{% endif %}
+
+{% if goals is not None %}<div class="card"><h2>🎯 أهداف الأداء</h2>
+{% for g in goals %}<div class="goal"><div class="row sb"><div><span class="gt">{{ g.title }}</span> <span class="tag {% if g.status == 'met' %}ok{% elif g.status == 'not_met' %}bad{% endif %}">{{ g.get_status_display }}</span>
+<div class="mut">{% if g.metric_label %}المؤشر: {{ g.metric_label }} · {% endif %}{% if g.baseline is not None %}البداية {{ g.baseline|floatformat:"-1" }} · {% endif %}الهدف {{ g.target|floatformat:"-1" }} · حتى {{ g.end_date|date:"Y-m-d" }}</div></div>
+<div>{% if g.progress.current is not None %}<b>{{ g.progress.current|floatformat:"-1" }}</b>{% endif %}</div></div>
+{% if g.progress.pct is not None %}<div class="meter" style="margin:8px 0"><i class="{% if g.progress.met %}ok{% else %}warn{% endif %}" style="width:{{ g.progress.pct }}%"></i></div>{% endif %}
+{% if g.agreed_at %}<span class="mut">✓ وافق الموظف {{ g.agreed_at|date:"Y-m-d" }}</span>{% elif is_self %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="agree_goal"><input type="hidden" name="id" value="{{ g.pk }}"><button class="btn sm pri">أوافق على الهدف</button></form>{% else %}<span class="tag warn">بانتظار موافقة الموظف</span>{% endif %}
+{% if not is_self and g.status == 'active' %}<form method="post" action="{% url 'perf_goal_update' g.pk %}" class="row" style="margin-top:8px">{% csrf_token %}
+{% if not g.metric %}<input type="number" step="any" name="current" placeholder="القيمة الحالية" style="width:140px">{% endif %}
+<button class="btn sm" name="status" value="active">تحديث</button><button class="btn sm" name="status" value="met">✓ تحقق</button><button class="btn sm" name="status" value="not_met">لم يتحقق</button><button class="btn sm danger" name="status" value="cancelled">إلغاء</button></form>{% endif %}
+</div>{% empty %}<p class="mut">لا توجد أهداف أداء.</p>{% endfor %}
+{% if not is_self and can.performance_manage %}<details><summary class="btn sm">+ هدف أداء جديد</summary>
+<form method="post" action="{% url 'perf_goal_save' staff.pk %}" style="margin-top:10px">{% csrf_token %}<div class="grid g2">
+<p><label>المؤشر</label><select name="metric"><option value="">هدف يُتابَع يدوياً</option>{% for k, l in metric_choices %}<option value="{{ k }}">{{ l }} (يُقاس تلقائياً)</option>{% endfor %}</select></p>
+<p><label>نص الهدف</label><input name="title" placeholder="مثل: إنهاء ملاحظات الجلسات في نفس اليوم"></p>
+<p><label>القيمة المستهدفة</label><input type="number" step="any" name="target" required></p>
+<p><label>حتى تاريخ</label><input type="date" name="end_date" required></p></div>
+<p class="help">الهدف الجيد محدد وقابل للقياس ويتفق عليه الطرفان. يصل الموظف إشعار للموافقة، ويُحسب خط الأساس من الشهر السابق تلقائياً.</p>
+<button class="btn pri">حفظ وإرسال للموظف</button></form></details>{% endif %}
+</div>{% endif %}
+
+{% if feedback is not None %}<div class="card"><h2>💬 التغذية الراجعة</h2>
+{% if not is_self and can.integrity_observe or not is_self and can.performance_manage %}<form method="post" action="{% url 'feedback_add' staff.pk %}" class="card" style="background:#fafcfd">{% csrf_token %}
+<div class="grid g2"><p><label>النوع</label><select name="kind">{% for k, l in kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>المؤشر (اختياري)</label><select name="metric"><option value="">—</option>{% for k, l in metric_choices %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p></div>
+<p><textarea name="text" rows="3" placeholder="صف السلوك المحدد الذي لاحظته وأثره، ثم ما المطلوب تحديداً. ابدأ بما أُحسن." required></textarea></p>
+<button class="btn pri sm">إرسال للموظف</button></form>{% endif %}
+{% for f in feedback %}<div class="feed {{ f.kind }}"><div class="row sb"><b>{{ f.get_kind_display }}</b><span class="mut">{{ f.date|date:"Y-m-d" }}{% if f.given_by %} · {{ f.given_by.name }}{% endif %}</span></div>
+<div class="ft">{{ f.text }}</div>
+<div class="row">{% if f.url and f.url != '/my/performance/' %}<a class="mut" href="{{ f.url }}">التفاصيل</a>{% endif %}
+{% if f.acknowledged_at %}<span class="mut">✓ اطّلع</span>{% elif is_self %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="ack_feedback"><input type="hidden" name="id" value="{{ f.pk }}"><button class="btn sm">اطّلعت</button></form>{% else %}<span class="tag warn">لم يطّلع</span>{% endif %}</div></div>
+{% empty %}<p class="mut">لا توجد تغذية راجعة بعد.</p>{% endfor %}</div>{% endif %}
+
+{% if checks is not None %}<div class="card"><h2>👁 سلامة التطبيق</h2>
+{% if integrity_chart.data %}<div class="chartbox"><canvas id="c-int"></canvas></div>{{ integrity_chart|json_script:"int-data" }}{% endif %}
+<table class="t"><tr><th>التاريخ</th><th>الإجراء</th><th>الطفل</th><th>النسبة</th><th>الملاحِظ</th></tr>
+{% for x in checks %}<tr><td><a href="{% url 'integrity_detail' x.pk %}">{{ x.date|date:"Y-m-d" }}</a></td><td>{{ x.procedure_title }}</td><td>{{ x.child.name|default:"-" }}</td>
+<td><span class="tag {% if x.pct >= integrity_chart.goal %}ok{% else %}bad{% endif %}">{{ x.pct }}%</span></td><td>{{ x.observer.name|default:"-" }}{% if not x.acknowledged_at %} <span class="tag warn">جديد</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="mut">لا توجد ملاحظات بعد.</td></tr>{% endfor %}</table></div>{% endif %}
+
+{% if sup %}<div class="card"><h2>📝 الإشراف · {{ month|date:"Y-m" }}</h2>
+<div class="grid g4"><div class="kpi"><b>{{ sup.minutes }}</b><span>دقيقة إشراف</span></div><div class="kpi"><b>{{ sup.service }}</b><span>دقيقة خدمة مباشرة</span></div>
+<div class="kpi"><b>{% if sup.pct is not None %}{{ sup.pct }}%{% else %}—{% endif %}</b><span>النسبة (المطلوب {{ sup.required_pct }}%)</span></div>
+<div class="kpi"><b>{{ sup.short }}</b><span>دقيقة متبقية هذا الشهر</span></div></div>
+<table class="t" style="margin-top:10px"><tr><th>التاريخ</th><th>المدة</th><th>النوع</th><th>المشرف</th><th>ما نوقش</th><th>التوقيع</th></tr>
+{% for l in sup_logs %}<tr><td>{{ l.date|date:"Y-m-d" }}</td><td>{{ l.minutes }} د</td><td>{{ l.get_kind_display }} · {{ l.get_mode_display }}</td><td>{{ l.supervisor.name|default:"-" }}</td>
+<td>{{ l.topics|linebreaksbr }}{% if l.actions %}<div class="mut">المطلوب: {{ l.actions }}</div>{% endif %}</td>
+<td>{% if l.signed_at %}<span class="tag ok">✓ {{ l.signed_at|date:"Y-m-d" }}</span>{% elif is_self %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="sign_supervision"><input type="hidden" name="id" value="{{ l.pk }}"><button class="btn sm pri">توقيع</button></form>{% else %}<span class="tag warn">لم يوقّع</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="mut">لا توجد سجلات إشراف.</td></tr>{% endfor %}</table></div>{% endif %}
+
+{% if trainings is not None %}<div class="card"><h2>🎓 التدريب</h2><table class="t"><tr><th>الوحدة</th><th>الحالة</th><th>الموعد</th><th></th></tr>
+{% for t in trainings %}<tr><td><b>{{ t.module.title }}</b>{% if t.module.required %} <span class="tag">إلزامية</span>{% endif %}</td>
+<td><span class="tag {% if t.status == 'passed' %}ok{% elif t.status == 'in_progress' %}warn{% endif %}">{{ t.get_status_display }}</span></td>
+<td>{{ t.due_date|date:"Y-m-d"|default:"-" }}</td><td><a class="btn sm" href="{% url 'training_assignment' t.pk %}">فتح</a></td></tr>
+{% empty %}<tr><td colspan="4" class="mut">لا توجد وحدات تدريب مسندة.</td></tr>{% endfor %}</table></div>{% endif %}
+
+{% if diagnoses %}<div class="card"><h2>🧭 تشخيصات الأداء</h2>{% for d in diagnoses %}<div class="kv"><a href="{% url 'pdc_detail' d.pk %}">{{ d.pinpoint }}</a><span class="tag {% if d.status == 'resolved' %}ok{% elif d.status == 'open' %}warn{% endif %}">{{ d.get_status_display }}</span></div>{% endfor %}</div>{% endif %}
+
+{% if recognitions is not None %}<div class="card"><h2>🌟 الشكر والتقدير</h2>
+{% for r in recognitions %}<div class="kudo"><b>{{ r.get_value_display }}</b> · <span class="mut">{{ r.from_user.name|default:"أبعاد" }} · {{ r.created_at|date:"Y-m-d" }}</span><div>{{ r.message }}</div></div>
+{% empty %}<p class="mut">لا يوجد بعد.</p>{% endfor %}<a class="btn sm" href="{% url 'recognition_wall' %}">لوحة الشكر والتقدير</a></div>{% endif %}
+{% endblock %}
+{% block js %}<script>
+(function(){if(!window.Chart)return;
+var t=document.getElementById('trend-data');if(t){var d=JSON.parse(t.textContent),pal=['#1f7a6d','#d99a1e','#3b6fb6','#8e5bb5','#c2410c','#4b9e5f','#b23a6b','#6b7a8a'];
+var ds=[{label:'النتيجة العامة',data:d.overall,borderColor:'#123c36',backgroundColor:'#123c36',borderWidth:3,spanGaps:true,tension:.25}];
+d.series.forEach(function(s,i){ds.push({label:s.label,data:s.data,borderColor:pal[i%pal.length],backgroundColor:pal[i%pal.length],hidden:true,spanGaps:true,tension:.25});});
+new Chart(document.getElementById('c-trend'),{type:'line',data:{labels:d.labels,datasets:ds},options:{animation:false,plugins:{legend:{position:'bottom'}},scales:{y:{min:0,max:100}}}});}
+var i=document.getElementById('int-data');if(i){var e=JSON.parse(i.textContent);
+new Chart(document.getElementById('c-int'),{type:'line',data:{labels:e.labels,datasets:[{label:'سلامة التطبيق %',data:e.data,borderColor:'#1f7a6d',backgroundColor:'#1f7a6d',tension:.2}]},
+options:{animation:false,plugins:{legend:{display:false},annotation:{annotations:{g:{type:'line',yMin:e.goal,yMax:e.goal,borderColor:'#d64545',borderDash:[6,4],label:{display:true,content:'المعيار '+e.goal+'%'}}}}},scales:{y:{min:0,max:100}}}});}
+})();</script>{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "core/base.html" %}{% block title %}تشخيص الأداء{% endblock %}
+{% block content %}
+<div class="row sb"><h1>تشخيص الأداء: {{ d.staff.name }}</h1><span class="tag {% if d.status == 'resolved' %}ok{% elif d.status == 'open' %}warn{% endif %}">{{ d.get_status_display }}</span></div>
+<div class="card"><b>الأداء المستهدف:</b> {{ d.pinpoint }}<div class="mut">{% if d.current_level %}الحالي: {{ d.current_level }} · {% endif %}{% if d.desired_level %}المطلوب: {{ d.desired_level }} · {% endif %}{{ d.date|date:"Y-m-d" }}
+{% if metric_label %} · {{ metric_label }} آخر 30 يوماً: <b>{% if current is not None %}{{ current }}%{% else %}لا بيانات{% endif %}</b>{% endif %}</div></div>
+<div class="card"><h2>المجالات</h2>{% for s in scores %}<div class="mrow"><b>{{ s.name }}</b><div class="meter"><i class="{% if s.pct >= 50 %}bad{% elif s.pct %}warn{% else %}ok{% endif %}" style="width:{{ s.pct }}%"></i></div><span>{{ s.issues }} / {{ s.answered }}</span></div>{% endfor %}
+<p class="mut">الشريط الأطول = المجال الأرجح أن يكون سبب المشكلة.</p></div>
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="plan"><h2>التدخلات المقترحة</h2>
+{% for r in recs %}<div class="sec">{{ r.name }} ({{ r.pct }}%)</div>{% for i in r.interventions %}<label style="font-weight:500"><input type="checkbox" name="interventions" value="{{ i }}" {% if i in d.interventions %}checked{% endif %}>{{ i }}</label>{% endfor %}
+{% empty %}<p class="mut">لم تظهر أسباب في المجالات الأربعة. راجع تعريف الأداء المستهدف أو طريقة قياسه.</p>{% endfor %}
+<p style="margin-top:12px"><label>خطة التدخل (من، ماذا، متى)</label><textarea name="plan" rows="4">{{ d.plan }}</textarea></p>
+<div class="grid g2"><p><label>موعد المتابعة</label><input type="date" name="follow_up" value="{{ d.follow_up|date:'Y-m-d' }}"></p>
+<p><label style="margin-top:28px"><input type="checkbox" name="share"> أرسل الخطة للموظف في سجل التغذية الراجعة</label></p></div>
+<div class="row"><button class="btn pri">حفظ الخطة</button>
+{% if feat.bst and can.training_manage %}<a class="btn sm" href="{% url 'training_list' %}">🎓 إسناد تدريب</a>{% endif %}
+<a class="btn sm" href="{% url 'performance_staff' d.staff_id %}">ملف الأداء</a></div></form>
+{% if can_goals %}<div class="card"><h2>🎯 هدف أداء مرتبط</h2>{% for g in goals %}<div class="kv">{{ g.title }} <span class="tag">{{ g.get_status_display }}</span></div>{% endfor %}
+<form method="post" action="{% url 'perf_goal_save' d.staff_id %}">{% csrf_token %}<input type="hidden" name="diagnosis" value="{{ d.pk }}"><input type="hidden" name="metric" value="{{ d.metric }}"><input type="hidden" name="next" value="{% url 'pdc_detail' d.pk %}">
+<div class="grid g3"><p><label>الهدف</label><input name="title" value="{{ d.pinpoint }}"></p><p><label>القيمة المستهدفة</label><input type="number" step="any" name="target" required></p>
+<p><label>حتى</label><input type="date" name="end_date" value="{{ d.follow_up|date:'Y-m-d' }}" required></p></div><button class="btn sm pri">إضافة الهدف</button></form></div>{% endif %}
+{% if d.status == 'open' %}<form method="post" class="card">{% csrf_token %}<h2>إغلاق التشخيص</h2><p><label>النتيجة: ماذا تغيّر بعد التدخل؟</label><textarea name="outcome" rows="2"></textarea></p>
+<div class="row"><button class="btn pri" name="action" value="resolved">✓ تحسّن الأداء</button><button class="btn" name="action" value="closed">إغلاق دون تحسن</button></div></form>
+{% else %}<div class="card"><b>النتيجة:</b> {{ d.outcome|default:"-" }} <span class="mut">{{ d.resolved_at|date:"Y-m-d" }}</span></div>{% endif %}
+<details class="card"><summary><b>الإجابات</b></summary>{% for name, qs in answers %}<div class="sec">{{ name }}</div>{% for t, a in qs %}<div class="kv">{{ t }}<span>{% if a == 'yes' %}نعم{% elif a == 'no' %}<b class="bad">لا</b>{% else %}—{% endif %}</span></div>{% endfor %}{% endfor %}</details>
+{% endblock %}

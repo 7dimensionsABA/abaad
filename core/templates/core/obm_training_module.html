@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}{% block title %}{% if m %}{{ m.title }}{% else %}وحدة تدريب جديدة{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if m %}{{ m.title }}{% else %}وحدة تدريب جديدة{% endif %}</h1>
+<form method="post">{% csrf_token %}
+<div class="card"><p><label>عنوان الوحدة</label><input name="title" value="{{ m.title|default:'' }}" required></p>
+<p><label>1. التعليمات المكتوبة</label><textarea name="instructions" rows="7" placeholder="خطوات الإجراء، ولماذا، وأمثلة على التطبيق الصحيح والخاطئ">{{ m.instructions|default:'' }}</textarea></p>
+<p><label>2. رابط مادة التدريب أو فيديو النمذجة (اختياري)</label><input type="url" name="resource_url" value="{{ m.resource_url|default:'' }}" placeholder="https://"><span class="helptext">مثل درس على منصة التدريب أو فيديو داخلي.</span></p></div>
+<div class="card"><h2>3. قائمة تقييم التمرين</h2>
+<p><label>من إجراءات سلامة التطبيق</label><select name="procedure"><option value="">— بنود خاصة بهذه الوحدة —</option>{% for p in procs %}<option value="{{ p.pk }}" {% if m.procedure_id == p.pk %}selected{% endif %}>{{ p.title }} ({{ p.items|length }} بنداً)</option>{% endfor %}</select>
+<span class="helptext">باختيار إجراء، يُقيَّم التمرين بنفس بنود ملاحظة سلامة التطبيق، فيتدرب الأخصائي على ما سيُلاحَظ عليه.</span></p>
+<p><label>أو بنود خاصة (كل بند في سطر)</label><textarea name="items" rows="5">{{ items_text }}</textarea></p>
+<div class="grid g2"><p><label>معيار الإتقان %</label><input type="number" name="mastery_pct" min="50" max="100" value="{{ m.mastery_pct|default:90 }}"></p>
+<p><label>عدد المحاولات المتتالية التي تحقق المعيار</label><input type="number" name="mastery_runs" min="1" max="5" value="{{ m.mastery_runs|default:2 }}"></p></div></div>
+<div class="card"><p><label><input type="checkbox" name="required" {% if m.required %}checked{% endif %}> إلزامية: تُسند تلقائياً لكل من ينضم للفريق</label></p>
+<p><label><input type="checkbox" name="assign_all"> أسندها الآن لكل الأخصائيين الحاليين (للإلزامية)</label></p>
+{% if m %}<p><label><input type="checkbox" name="inactive" {% if not m.is_active %}checked{% endif %}> إيقاف الوحدة</label></p>{% endif %}
+<div class="row"><button class="btn pri">حفظ</button><a class="btn" href="{% url 'training_list' %}">رجوع</a></div></div></form>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}{% block title %}ملاحظة سلامة التطبيق{% endblock %}
+{% block content %}
+<h1>ملاحظة سلامة التطبيق</h1>
+<form method="get" class="card row"><label style="margin:0">الإجراء</label><select name="procedure" onchange="this.form.submit()" style="width:auto">
+{% for p in procs %}<option value="{{ p.pk }}" {% if p == proc %}selected{% endif %}>{{ p.title }}</option>{% endfor %}</select>
+{% if sel_staff %}<input type="hidden" name="staff" value="{{ sel_staff }}">{% endif %}<span class="mut">{{ proc.description }}</span></form>
+{% if proc %}<form method="post">{% csrf_token %}<input type="hidden" name="procedure" value="{{ proc.pk }}">
+<div class="card"><div class="grid g3">
+<p><label>الأخصائي</label><select name="staff" required><option value="">—</option>{% for u in staff_list %}<option value="{{ u.pk }}" {% if u.pk == sel_staff %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></p>
+<p><label>الطفل (اختياري)</label><select name="child"><option value="">—</option>{% for k in kids %}<option value="{{ k.pk }}">{{ k.name }}</option>{% endfor %}</select></p>
+<p><label>التاريخ</label><input type="date" name="date" value="{{ today|date:'Y-m-d' }}"></p></div></div>
+<div class="card"><h2>{{ proc.title }}</h2><p class="help">لكل بند: صحيح، أو خطأ، أو لا ينطبق (لا يدخل في النسبة).</p>
+{% for t in proc.items %}<div class="citem"><div>{{ t }}</div><div class="cscale">
+<label><input type="radio" name="i{{ forloop.counter0 }}" value="1"> ✓ صحيح</label><label><input type="radio" name="i{{ forloop.counter0 }}" value="0"> ✗ خطأ</label><label><input type="radio" name="i{{ forloop.counter0 }}" value="" checked> لا ينطبق</label></div></div>{% endfor %}
+<div style="margin-top:8px"><b>النسبة: <span id="pct">—</span></b></div></div>
+<div class="card"><p><label>ما أُحسن تطبيقه (إشادة وصفية)</label><textarea name="praise" rows="2" placeholder="مثل: قدّمت المعزز فوراً بعد كل استجابة صحيحة"></textarea></p>
+<p><label>ما يحتاج تعديلاً (محدد وقابل للتطبيق)</label><textarea name="corrective" rows="2" placeholder="مثل: انتظر 3 ثوانٍ قبل التلقين كما في الخطة"></textarea></p>
+<button class="btn pri">حفظ وإرسال التغذية الراجعة</button></div></form>{% endif %}
+{% endblock %}
+{% block js %}<script>(function(){function c(){var y=0,n=0;document.querySelectorAll('.cscale input:checked').forEach(function(i){if(i.value==='1')y++;else if(i.value==='0')n++;});
+document.getElementById('pct').textContent=(y+n)?Math.round(y*1000/(y+n))/10+'%':'—';}document.addEventListener('change',c);})();</script>{% endblock %}
