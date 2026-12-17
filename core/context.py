@@ -21,15 +21,15 @@ def _guide(request, center):
     from . import guide
     try:
         u = request.user
-        new = guide.unseen(u, center)
+        new = guide.unseen(u, center) if guide.SHOW_NEWS else []
         m = getattr(request, "resolver_match", None)
         page = None
         if m and m.url_name and not m.url_name.startswith("help"):
             page = guide.article_for_page(m.url_name, request.GET.get("tab") or ("skills" if m.url_name == "child" else ""),
                                           guide.guide_role(u), center)
-        return {"guide_new": new, "page_help": page}
+        return {"guide_new": new, "page_help": page, "show_news": guide.SHOW_NEWS}
     except Exception:  # الدليل لا يُسقط أي صفحة
-        return {"guide_new": [], "page_help": None}
+        return {"guide_new": [], "page_help": None, "show_news": False}
 
 
 def app_context(request):

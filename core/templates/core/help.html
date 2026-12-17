@@ -21,5 +21,5 @@
 {% for a in items %}<a class="gitem" href="{% url 'help_article' a.slug %}{% if role != own_role %}?role={{ role }}{% endif %}"><b>{{ a.title }}</b>{% if a.summary %}<span class="mut">{{ a.summary }}</span>{% endif %}</a>{% endfor %}
 </div>{% empty %}<p class="mut">لا توجد مقالات لهذا الدور بعد.</p>{% endfor %}
 </div>
-<p class="mut">لم تجد ما تبحث عنه؟ في أعلى أي صفحة زر «؟ شرح هذه الصفحة» يفتح الشرح الخاص بها مباشرة.{% if own_role != 'center_admin' %} ولأي سؤال آخر تواصل مع مدير المركز.{% endif %}</p>
+<p class="mut">لم تجد ما تبحث عنه؟ في أعلى أي صفحة زر «شرح الصفحة ؟» يفتح الشرح الخاص بها مباشرة.{% if own_role != 'center_admin' %} ولأي سؤال آخر تواصل مع مدير المركز.{% endif %}</p>
 {% endblock %}

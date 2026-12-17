@@ -35,7 +35,7 @@ def help_home(request):
         words = [w for w in q.split() if w]
         results = [a for _, items in sections for a in items
                    if all(w in (a["title"] + " " + a["summary"] + " " + G.plain(a["body"], role)) for w in words)]
-    recent = G.changes_for(role, center)[:3]
+    recent = G.changes_for(role, center)[:3] if G.SHOW_NEWS else []
     return render(request, "core/help.html", _ctx(request, role, allowed, sections=sections, q=q, results=results,
                                                     recent=recent, unseen_n=len(G.unseen(request.user, center))))
 
@@ -58,7 +58,7 @@ def help_article(request, slug):
     i = next((n for n, x in enumerate(flat) if x["slug"] == slug), None)
     nxt = flat[i + 1] if i is not None and i + 1 < len(flat) else None
     prev = flat[i - 1] if i else None
-    related = [c for c in G.changes_for(role, center) if c["article"] == slug][:3]
+    related = [c for c in G.changes_for(role, center) if c["article"] == slug][:3] if G.SHOW_NEWS else []
     return render(request, "core/help_article.html", _ctx(
         request, role, allowed, a=a, html=G.render(a["body"], role), sections=sections, nxt=nxt, prev=prev,
         related=related, other_roles=[(r, G.ROLE_LABEL[r]) for r in allowed if r in a["roles"] and r != role]))
@@ -66,6 +66,8 @@ def help_article(request, slug):
 
 @login_required
 def help_new(request):
+    if not G.SHOW_NEWS:
+        return redirect("help")
     role, allowed = _role(request)
     center = getattr(request, "center", None)
     since = G.seen_since(request.user)
@@ -86,5 +88,5 @@ def help_print(request):
     sections = [(s, [dict(a, html=G.render(a["body"], role)) for a in items]) for s, items in G.grouped(role, center)]
     return render(request, "core/help_print.html", {"role": role, "role_label": G.ROLE_LABEL[role], "sections": sections,
                                                     "center": center, "today": timezone.localdate(),
-                                                    "latest": (G.changes_for(role, center) or [None])[0]})
+                                                    "latest": (G.changes_for(role, center) or [None])[0] if G.SHOW_NEWS else None})
 
