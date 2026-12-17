@@ -3841,3 +3841,92 @@ class OBMTests(Base):
         self.assertTrue(any("سلامة التطبيق" in f["text"] for f in o["flags"]))
         self.login("sup")
         self.assertContains(self.client.get("/performance/system/"), "ما يحتاج انتباهك")
+
+
+class ParentScheduleTests(Base):
+    def setUp(self):
+        super().setUp()
+        from datetime import time as T
+        from .models import Appointment, Service, SessionPackage
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.kid.name = "ريم أحمد العتيبي"
+        self.kid.save()
+        self.aba = Service.objects.create(center=self.c1, name="تحليل السلوك", color="#1f7a6d", minutes=60)
+        self.sp = Service.objects.create(center=self.c1, name="النطق", color="#3b5bdb", minutes=45)
+        self.p1 = SessionPackage.objects.create(child=self.kid, size=12, start_date=timezone.localdate(), service=self.aba)
+        self.p2 = SessionPackage.objects.create(child=self.kid, size=8, start_date=timezone.localdate(), service=self.sp, minutes=45)
+        d = timezone.localdate() + timedelta(days=2)
+        self.a1 = Appointment.objects.create(package=self.p1, child=self.kid, therapist=self.th, date=d, time=T(9), service=self.aba)
+        self.a2 = Appointment.objects.create(package=self.p2, child=self.kid, therapist=self.th2, date=d, time=T(11), service=self.sp)
+        self.a3 = Appointment.objects.create(package=self.p1, child=self.kid, date=d + timedelta(days=21), time=T(9), service=self.aba)
+
+    def test_portal_shows_each_service_package_and_appointment(self):
+        self.login("par")
+        r = self.client.get(f"/parent/child/{self.kid.pk}/")
+        self.assertContains(r, "<b>تحليل السلوك</b> · باقة 12 جلسة")
+        self.assertContains(r, "<b>النطق</b> · باقة 8 جلسة")
+        self.assertContains(r, "09:00–10:00")
+        self.assertContains(r, "11:00–11:45")  # مدة باقة النطق
+        self.assertContains(r, "أسبوع ")  # موعد بعد ثلاثة أسابيع في مجموعة أسبوعه
+        self.assertContains(r, "اشتراك في التقويم")
+        self.assertContains(r, "أعتذر عن الموعد", count=3)
+
+    def test_calendar_feed(self):
+        self.login("par")
+        self.client.get(f"/parent/child/{self.kid.pk}/")
+        self.parent.refresh_from_db()
+        key = self.parent.calendar_key
+        self.assertGreaterEqual(len(key), 20)
+        self.client.logout()
+        r = self.client.get(f"/cal/{key}/{self.kid.pk}.ics")  # بدون دخول
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r["Content-Type"].startswith("text/calendar"))
+        body = r.content.decode()
+        unfolded = body.replace("\r\n ", "")
+        self.assertTrue(body.startswith("BEGIN:VCALENDAR\r\n") and body.endswith("END:VCALENDAR\r\n"))
+        self.assertEqual(unfolded.count("BEGIN:VEVENT"), 3)
+        self.assertIn("SUMMARY:تحليل السلوك — ريم", unfolded)
+        self.assertIn("SUMMARY:النطق — ريم", unfolded)
+        self.assertNotIn("العتيبي", unfolded)  # الاسم الأول فقط
+        self.assertIn(f"UID:abaad-appt-{self.a1.pk}@", unfolded)
+        self.assertIn("TRIGGER:-P1D", unfolded)
+        # 9:00 بتوقيت الرياض = 06:00 UTC
+        self.assertIn(f"DTSTART:{self.a1.date:%Y%m%d}T060000Z", unfolded)
+        self.assertIn(f"DTEND:{self.a2.date:%Y%m%d}T084500Z", unfolded)
+        self.assertTrue(all(len(line.encode()) <= 75 for line in body.split("\r\n")))
+        # الاعتذار يلغي الموعد في التقويم
+        self.login("par")
+        self.client.post(f"/parent/appointments/{self.a2.pk}/apologize/")
+        self.client.logout()
+        unfolded = self.client.get(f"/cal/{key}/{self.kid.pk}.ics").content.decode().replace("\r\n ", "")
+        ev = [e for e in unfolded.split("BEGIN:VEVENT") if f"abaad-appt-{self.a2.pk}@" in e][0]
+        self.assertIn("STATUS:CANCELLED", ev)
+        # مفتاح خاطئ، أو طفل لا يخص ولي الأمر: 404
+        self.assertEqual(self.client.get(f"/cal/{'x' * 32}/{self.kid.pk}.ics").status_code, 404)
+        self.assertEqual(self.client.get(f"/cal/{key}/{self.kid2.pk}.ics").status_code, 404)
+        self.assertEqual(self.client.get(f"/cal/short/{self.kid.pk}.ics").status_code, 404)
+        # إيقاف الرابط ينشئ مفتاحاً جديداً ويبطل القديم
+        self.login("par")
+        self.client.post(f"/parent/child/{self.kid.pk}/calendar/reset/")
+        self.parent.refresh_from_db()
+        self.assertNotEqual(self.parent.calendar_key, key)
+        self.assertEqual(self.client.get(f"/cal/{key}/{self.kid.pk}.ics").status_code, 404)
+        self.assertEqual(self.client.get(f"/cal/{self.parent.calendar_key}/{self.kid.pk}.ics").status_code, 200)
+        # التنزيل يحتاج دخول ولي الأمر
+        r = self.client.get(f"/parent/child/{self.kid.pk}/calendar.ics")
+        self.assertIn("attachment", r["Content-Disposition"])
+        self.login("th")
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid.pk}/calendar.ics").status_code, 403)
+        # الميزة غير مفعّلة: لا رابط
+        self.c1.features_override = {}
+        self.c1.save()
+        self.assertEqual(self.client.get(f"/cal/{self.parent.calendar_key}/{self.kid.pk}.ics").status_code, 404)
+
+    def test_unlinked_parent_loses_feed(self):
+        self.login("par")
+        self.client.get(f"/parent/child/{self.kid.pk}/")
+        self.parent.refresh_from_db()
+        key = self.parent.calendar_key
+        self.kid.parents.remove(self.parent)
+        self.assertEqual(self.client.get(f"/cal/{key}/{self.kid.pk}.ics").status_code, 404)

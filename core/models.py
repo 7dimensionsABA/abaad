@@ -174,6 +174,8 @@ class User(AbstractUser):
     role = models.CharField("الدور", max_length=20, choices=ROLES, default="therapist")
     display_name = models.CharField("الاسم الظاهر", max_length=150, blank=True)
     phone = models.CharField("الجوال", max_length=30, blank=True)
+    calendar_key = models.CharField("مفتاح رابط التقويم", max_length=40, blank=True, editable=False,
+                                    help_text="لرابط اشتراك ولي الأمر في مواعيد طفله من تقويم الجوال. تغييره يوقف الرابط القديم.")
     branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.SET_NULL, related_name="users", verbose_name="الفرع",
                                help_text="فارغ = كل الفروع")
     discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES, blank=True,

@@ -1280,7 +1280,7 @@ def parent_child(request, pk):
     fam_goals = [{"fg": fg, "week": fg.practices.filter(date__gte=week).count(), "recent": list(fg.practices.all()[:3])}
                  for fg in child.family_goals.filter(is_active=True)] if P.has_feature(child.center, "parent_portal") else []
     from .views_attendance import parent_ctx as att_ctx
-    return render(request, "core/parent_child.html", {**att_ctx(child), "child": child, "goals": goals, "reports": reports, "notes": notes,
+    return render(request, "core/parent_child.html", {**att_ctx(child, request.user, request.get_host()), "child": child, "goals": goals, "reports": reports, "notes": notes,
                                                       "initial_reports": initial_reports,
                                                       "intake": FamilyIntake.objects.filter(child=child).first(),
                                                       "fam_goals": fam_goals,

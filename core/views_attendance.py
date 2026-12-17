@@ -290,11 +290,93 @@ def parent_apologize(request, aid):
     return redirect("parent_child", pk=a.child_id)
 
 
-def parent_ctx(child):
+def _week_label(d, today):
+    ws = lambda x: x - timedelta(days=(x.weekday() + 1) % 7)
+    diff = (ws(d) - ws(today)).days // 7
+    return "هذا الأسبوع" if diff == 0 else "الأسبوع القادم" if diff == 1 else f"أسبوع {ws(d):%d/%m}"
+
+
+def parent_ctx(child, user=None, host=None):
     if not P.has_feature(child.center, "attendance"):
         return {}
-    pk = child.packages.filter(is_active=True).first()
-    upcoming = list(child.appointments.filter(status="scheduled", date__gte=timezone.localdate()).select_related("therapist")[:8])
-    history = list(child.appointments.exclude(status="scheduled").order_by("-date", "-time")[:12])
-    return {"att_pkg": pk, "att_bal": A.balance(pk) if pk else None, "att_upcoming": upcoming, "att_history": history,
-            "att_terms_url": child.center.terms_url, "att_notice": child.center.notice_hours}
+    today = timezone.localdate()
+    pkgs = list(child.packages.filter(is_active=True).select_related("service").prefetch_related("appointments"))
+    upcoming = list(child.appointments.filter(status="scheduled", date__gte=today, date__lte=today + timedelta(days=56))
+                    .select_related("therapist", "service", "package__service").order_by("date", "time")[:40])
+    weeks = []
+    for a in upcoming:
+        sv = SC.service_of(a)
+        a.sv = sv
+        a.end = SC.to_time(SC.mins(a.time) + SC.duration(a)) if a.time else None
+        lbl = _week_label(a.date, today)
+        if not weeks or weeks[-1]["label"] != lbl:
+            weeks.append({"label": lbl, "items": []})
+        weeks[-1]["items"].append(a)
+    history = list(child.appointments.exclude(status="scheduled").select_related("service", "package__service")
+                   .order_by("-date", "-time")[:12])
+    for a in history:
+        a.sv = SC.service_of(a)
+    ctx = {"att_pkgs": [{"p": p, "b": A.balance(p)} for p in pkgs], "att_upcoming": upcoming, "att_weeks": weeks,
+           "att_history": history, "att_terms_url": child.center.terms_url, "att_notice": child.center.notice_hours}
+    if user is not None and getattr(user, "is_parent", False) and host:
+        from urllib.parse import quote
+        path = f"/cal/{calendar_key(user)}/{child.pk}.ics"
+        ctx.update(att_cal_https=f"https://{host}{path}", att_cal_webcal=f"webcal://{host}{path}",
+                   att_cal_google="https://calendar.google.com/calendar/r?cid=" + quote(f"webcal://{host}{path}", safe=""))
+    return ctx
+
+
+def calendar_key(user):
+    if not user.calendar_key:
+        import secrets
+        user.calendar_key = secrets.token_urlsafe(24)
+        user.save(update_fields=["calendar_key"])
+    return user.calendar_key
+
+
+def _parent_child_ok(user, child_pk):
+    from .models import Child
+    child = Child.objects.filter(pk=child_pk, parents=user).select_related("center").first()
+    if not child or not P.has_feature(child.center, "attendance"):
+        return None
+    return child
+
+
+def calendar_feed(request, key, pk):
+    """رابط الاشتراك (بدون دخول): المفتاح السري لولي الأمر + رقم الطفل. يتحدث تلقائياً في تقويم الجوال."""
+    from django.http import Http404, HttpResponse
+    from . import ics
+    if len(key or "") < 20:
+        raise Http404
+    user = User.objects.filter(calendar_key=key, is_active=True, role="parent").first()
+    child = _parent_child_ok(user, pk) if user else None
+    if not child:
+        raise Http404
+    r = HttpResponse(ics.build(child, ics.feed_appts(child), request.get_host()), content_type="text/calendar; charset=utf-8")
+    r["Cache-Control"] = "private, max-age=900"
+    return r
+
+
+def parent_calendar_download(request, pk):
+    from django.http import Http404, HttpResponse
+    from . import ics
+    if not request.user.is_authenticated or not request.user.is_parent:
+        raise PermissionDenied
+    child = _parent_child_ok(request.user, pk)
+    if not child:
+        raise Http404
+    r = HttpResponse(ics.build(child, ics.feed_appts(child), request.get_host()), content_type="text/calendar; charset=utf-8")
+    r["Content-Disposition"] = 'attachment; filename="abaad-appointments.ics"'
+    return r
+
+
+@require_POST
+def parent_calendar_reset(request, pk):
+    """إيقاف رابط الاشتراك القديم وإنشاء رابط جديد (عند مشاركته بالخطأ مثلاً)."""
+    import secrets
+    if not request.user.is_authenticated or not request.user.is_parent:
+        raise PermissionDenied
+    request.user.calendar_key = secrets.token_urlsafe(24)
+    request.user.save(update_fields=["calendar_key"])
+    messages.success(request, "أُوقف رابط التقويم القديم. اشتركوا من جديد بالرابط الجديد.")
+    return redirect(f"/parent/child/{pk}/#att")
