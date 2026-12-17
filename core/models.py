@@ -1276,6 +1276,15 @@ class ProProfile(models.Model):
     country = models.CharField("الدولة", max_length=2, default="SA")
     city = models.CharField("المدينة", max_length=100, blank=True)
     years = models.PositiveSmallIntegerField("سنوات الخبرة", null=True, blank=True)
+    degrees = models.JSONField("المؤهل العلمي", default=list, blank=True)
+    major = models.CharField("التخصص الأكاديمي", max_length=12, blank=True)
+    scopes = models.JSONField("مجال العمل", default=list, blank=True)
+    interests = models.JSONField("الاهتمامات المهنية", default=list, blank=True)
+    populations = models.JSONField("الفئات التي أعمل معها", default=list, blank=True)
+    employers = models.CharField("جهات العمل", max_length=300, blank=True, help_text="إن كنت تعمل في أكثر من جهة افصل بينها بفاصلة.")
+    links = models.CharField("روابط مهنية", max_length=500, blank=True, help_text="لينكد إن أو موقعك، رابط في كل سطر.")
+    premium_until = models.DateField("المميز حتى", null=True, blank=True, help_text="فارغ مع «ملف مميز» = بلا نهاية (مثل الأعضاء المؤسسين).")
+    premium_requested_at = models.DateTimeField(null=True, blank=True)
     languages = models.CharField("اللغات", max_length=100, blank=True, default="العربية")
     visibility = models.CharField("من يرى ملفي", max_length=8, choices=VISIBILITY, default="members")
     show_stats = models.BooleanField("إظهار سجل الإنجاز للأعضاء", default=True,
@@ -1300,6 +1309,23 @@ class ProProfile(models.Model):
         return self.credentials.filter(status="verified", kind__in=("cert", "license", "degree")).exists()
 
     @property
+    def is_premium(self):
+        from django.utils import timezone
+        return self.is_featured and (self.premium_until is None or self.premium_until >= timezone.localdate())
+
+    def term_labels(self, kind):
+        from .network_terms import labels
+        return labels(kind, getattr(self, kind) if kind != "majors" else [self.major])
+
+    @property
+    def link_list(self):
+        return [u.strip() for u in (self.links or "").splitlines() if u.strip().startswith(("http://", "https://"))][:5]
+
+    @property
+    def employer_list(self):
+        return [e.strip() for e in (self.employers or "").replace("،", ",").split(",") if e.strip()][:6]
+
+    @property
     def aba_creds(self):
         """اعتمادات تحليل السلوك الموثّقة (لعرضها كشارات)."""
         return [c for c in self.credentials.all() if c.aba_code and c.status == "verified"]
@@ -1320,6 +1346,16 @@ ABA_CREDENTIALS = [
 ABA_BOARDS = {"BACB": ("BCBA-D", "BCBA", "BCaBA", "RBT"), "QABA": ("QBA", "QASP-S", "ABAT"), "IBAO": ("IBA", "IBT")}
 # الاعتمادات التي تؤهل صاحبها للإشراف على غيره
 ABA_SUPERVISORY = ("BCBA-D", "BCBA", "QBA", "QASP-S", "IBA")
+
+
+class ProfileView(models.Model):
+    """زيارة ملف مهني من حساب مركز (تظهر لصاحب الملف المميز)."""
+    profile = models.ForeignKey(ProProfile, on_delete=models.CASCADE, related_name="views")
+    center = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    day = models.DateField()
+
+    class Meta:
+        unique_together = [("profile", "center", "day")]
 
 
 class Credential(models.Model):

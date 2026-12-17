@@ -1,0 +1,14 @@
+<details class="advf"{% if adv_open %} open{% endif %}><summary>بحث متقدم</summary>
+<div class="advgrid">
+<select name="country" aria-label="الدولة"><option value="">كل الدول</option>{% for k, l in countries %}<option value="{{ k }}" {% if f.country == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="degree" aria-label="المؤهل"><option value="">كل المؤهلات</option>{% for k, l in t_degrees %}<option value="{{ k }}" {% if f.degree == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="major" aria-label="التخصص الأكاديمي"><option value="">كل التخصصات الأكاديمية</option>{% for k, l in t_majors %}<option value="{{ k }}" {% if f.major == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="scope" aria-label="مجال العمل"><option value="">كل مجالات العمل</option>{% for k, l in t_scopes %}<option value="{{ k }}" {% if f.scope == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="interest" aria-label="الاهتمام"><option value="">كل الاهتمامات</option>{% for k, l in t_interests %}<option value="{{ k }}" {% if f.interest == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="population" aria-label="الفئة"><option value="">كل الفئات</option>{% for k, l in t_populations %}<option value="{{ k }}" {% if f.population == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+</div>
+<div class="aba-cond" data-aba-cond>{% include "core/_aba_filter.html" %}</div>
+</details>
+<script>(function(){document.querySelectorAll('form').forEach(function(fm){var d=fm.querySelector('select[name=discipline]'),c=fm.querySelector('[data-aba-cond]');if(!d||!c)return;
+function s(){var show=!d.value||d.value==='aba';c.style.display=show?'':'none';if(!show)c.querySelectorAll('select,input').forEach(function(x){if(x.type==='checkbox')x.checked=false;else x.value='';});}
+d.addEventListener('change',s);s();});})();</script>

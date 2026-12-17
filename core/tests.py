@@ -4611,3 +4611,71 @@ class AbaCredentialFilterTests(Base):
         # الشارة تظهر بعد التوثيق
         N.verify(c, self.sup, True)
         self.assertContains(self.client.get("/pro/?aba=BCBA&aba_verified=1"), "BCBA ✓")
+
+
+class ProFieldsTiersTests(Base):
+    def _pub(self, u, name, **kw):
+        from . import network as N
+        u.display_name = name
+        u.save()
+        p = N.profile_for(u)
+        p.visibility = "public"
+        for k, v in kw.items():
+            setattr(p, k, v)
+        p.save()
+        return p
+
+    def test_fields_save_and_advanced_search(self):
+        self.login("th")
+        self.client.post("/network/me/", {"action": "profile", "headline": "أخصائية تخاطب", "discipline": "slp",
+                                          "employers": "مركز الأمل، مستشفى الملك فهد", "country": "SA", "city": "جدة",
+                                          "degrees": ["bachelor", "master"], "major": "slp", "scopes": ["practice", "training"],
+                                          "interests": ["pecs", "early"], "populations": ["autism", "language"],
+                                          "visibility": "public", "languages": "العربية", "links": "https://example.com/me\nnot-a-link"})
+        p = self.th.pro
+        self.assertEqual((p.degrees, p.major, p.populations), (["bachelor", "master"], "slp", ["autism", "language"]))
+        self.assertEqual(p.employer_list, ["مركز الأمل", "مستشفى الملك فهد"])
+        self.assertEqual(p.link_list, ["https://example.com/me"])
+        self._pub(self.sup, "خالد الزهراني", discipline="aba", degrees=["doctorate"], populations=["adhd"])
+        self.client.logout()
+        self.th.display_name = "ريم الحربي"
+        self.th.save()
+        r = self.client.get("/pro/?population=autism&degree=master&major=slp")
+        self.assertContains(r, "ريم الحربي")
+        self.assertNotContains(r, "خالد الزهراني")
+        self.assertNotContains(self.client.get("/pro/?population=autism&degree=doctorate"), "ريم الحربي")
+        self.assertContains(self.client.get("/pro/?interest=pecs&scope=training&country=SA"), "ريم الحربي")
+        r = self.client.get(f"/p/{p.slug}/")
+        self.assertContains(r, "اضطراب طيف التوحد")
+        self.assertContains(r, "مستشفى الملك فهد")
+
+    def test_premium_request_grant_order_and_views(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        a = self._pub(self.th, "ريم الحربي")
+        b = self._pub(self.sup, "خالد الزهراني")
+        a.updated_at = timezone.now() - timedelta(days=3)
+        self.login("th")
+        self.client.post("/network/me/", {"action": "premium_request"})
+        a.refresh_from_db()
+        self.assertIsNotNone(a.premium_requested_at)
+        plat = User.objects.create_user("platp", password=PW, role="platform")
+        self.client.force_login(plat)
+        self.assertContains(self.client.get("/platform/network/verify/"), "طلبات الترقية")
+        self.client.post("/platform/network/verify/", {"action": "premium_grant", "slug": a.slug, "months": "12"})
+        a.refresh_from_db()
+        self.assertTrue(a.is_premium)
+        self.client.logout()
+        r = self.client.get("/pro/").content.decode()
+        self.assertLess(r.index("ريم الحربي"), r.index("خالد الزهراني"))
+        # منتهٍ: يعود أساسياً
+        a.premium_until = timezone.localdate() - timedelta(days=1)
+        a.save()
+        self.assertFalse(a.is_premium)
+        # زيارة مركز آخر تظهر للمميز
+        a.premium_until = None
+        a.save()
+        self.client.force_login(self.c2.users.get(username="other"))
+        self.client.get(f"/p/{a.slug}/")
+        self.client.force_login(self.th)
+        self.assertContains(self.client.get("/network/me/"), self.c2.name)

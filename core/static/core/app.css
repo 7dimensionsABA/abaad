@@ -559,3 +559,12 @@ a.achlink:hover{border-color:#e0a23b}
 .pbadge.aba{background:#0f766e;color:#fff;letter-spacing:.3px}
 .abaf{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.abaf select{max-width:230px}
 .abachips{margin-bottom:8px}.abachips .pchip{background:#0f766e;color:#fff;font-weight:600}.abachips .pchip.on{background:#064e47;border-color:#064e47}
+.chkgrid,ul[id$="-degrees"],ul[id$="-scopes"],ul[id$="-interests"],ul[id$="-populations"],#id_degrees,#id_scopes,#id_interests,#id_populations{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 12px;list-style:none;padding:0;margin:4px 0}
+#id_degrees label,#id_scopes label,#id_interests label,#id_populations label{font-weight:400;display:flex;gap:6px;align-items:center}
+.advf{margin-top:8px;width:100%}.advf summary{cursor:pointer;color:var(--p);font-weight:600;padding:4px 0}
+.advgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:8px 0}
+.aba-cond{margin-top:4px}
+.tiers{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.tier{border:1px solid var(--line);border-radius:12px;padding:10px}
+.tier b{display:block}.tier ul{margin:6px 0 0;padding-inline-start:16px;font-size:13px;line-height:1.8}.tier.cur{border-color:#0f766e;background:#f0faf8}.tier.prem b{color:#92400e}
+.pfacts>div{margin:4px 0}.pfacts .mut{display:block;font-size:12px;margin-bottom:2px}
+.tchip{display:inline-block;background:#f1f5f4;border-radius:999px;padding:2px 10px;font-size:12.5px;margin:2px 0 2px 4px;color:#1f2937;text-decoration:none}

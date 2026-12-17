@@ -4,8 +4,21 @@
 <div class="pbar"><span style="width:{{ done.pct }}%"></span></div>
 <p class="mut" style="font-size:13px">اكتمال الملف {{ done.pct }}%{% if done.missing %} · ينقصه: {{ done.missing|join:"، " }}{% endif %}</p>
 <div class="grid g2 netgrid">
-<div class="card"><h2 style="margin-top:0">البيانات المهنية</h2>
-<form method="post">{% csrf_token %}<input type="hidden" name="action" value="profile">{{ form.as_p }}<button class="btn pri">حفظ الملف</button></form></div>
+<div class="card"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="profile">
+{% if form.non_field_errors %}<div class="formerr">{% for e in form.non_field_errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+<h2 style="margin-top:0">البيانات الأساسية</h2>
+{% include "core/_ff.html" with fld=form.headline %}{% include "core/_ff.html" with fld=form.discipline %}{% include "core/_ff.html" with fld=form.employers %}
+{% include "core/_ff.html" with fld=form.years %}{% include "core/_ff.html" with fld=form.country %}{% include "core/_ff.html" with fld=form.city %}{% include "core/_ff.html" with fld=form.city_other %}
+{% include "core/_ff.html" with fld=form.bio %}
+<h2>المؤهل والتخصص</h2>
+{% include "core/_ff.html" with fld=form.degrees %}{% include "core/_ff.html" with fld=form.major %}
+<h2>مجال العمل والاهتمامات</h2>
+{% include "core/_ff.html" with fld=form.scopes %}{% include "core/_ff.html" with fld=form.interests %}{% include "core/_ff.html" with fld=form.populations %}
+<h2>التواصل والظهور</h2>
+{% include "core/_ff.html" with fld=form.languages %}{% include "core/_ff.html" with fld=form.links %}
+{% include "core/_ff.html" with fld=form.open_to_work %}{% include "core/_ff.html" with fld=form.offers_supervision %}
+{% include "core/_ff.html" with fld=form.visibility %}{% include "core/_ff.html" with fld=form.show_stats %}{% include "core/_ff.html" with fld=form.show_contact %}
+<button class="btn pri">حفظ الملف</button></form></div>
 
 <div><div class="card" id="creds"><h2 style="margin-top:0">الشهادات والدورات</h2>
 <p class="mut" style="font-size:13px">أضف شهاداتك المهنية ومؤهلاتك ودوراتك. بعد مراجعة فريق أبعاد للشهادة المهنية أو المؤهل تظهر شارة <span class="pbadge ok">✓ موثّق</span> في ملفك. رابط التحقق ورقم الشهادة يسرّعان المراجعة، ولا يظهر الرقم للآخرين.</p>
@@ -16,6 +29,16 @@
 {% empty %}<p class="mut">لم تُضف شهادات بعد.</p>{% endfor %}
 <details {% if not creds or cform.errors %}open{% endif %} style="margin-top:10px"><summary class="btn sm pri">+ إضافة شهادة</summary>
 <form method="post" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="cred">{{ cform.as_p }}<button class="btn pri">إضافة</button></form></details>
+</div>
+<div class="card" id="tiers"><h2 style="margin-top:0">مستوى الملف</h2>
+<div class="tiers"><div class="tier{% if not me.is_premium %} cur{% endif %}"><b>الأساسي</b><span class="mut">مجاني دائماً</span>
+<ul><li>ملف مهني وتوثيق الشهادات</li><li>سجل الإنجاز</li><li>الظهور في البحث والصفحة العامة</li></ul></div>
+<div class="tier prem{% if me.is_premium %} cur{% endif %}"><b>★ المميز</b><span class="mut">{% if me.founder_no %}مجاناً مدى الحياة للعضو المؤسس{% else %}اشتراك{% endif %}</span>
+<ul><li>الظهور أولاً في البحث والصفحة العامة</li><li>شارة «★ مميز»</li><li>معرفة المراكز التي زارت ملفك</li></ul></div></div>
+{% if me.is_premium %}<p class="mut" style="font-size:13px">ملفك مميز{% if me.premium_until %} حتى {{ me.premium_until|date:"Y-m-d" }}{% else %} بلا تاريخ انتهاء{% endif %}.</p>
+{% if views %}<h3 style="margin-bottom:4px">مراكز زارت ملفك (آخر 30 يوماً)</h3>{% for v in views %}<div style="font-size:13px">{{ v.center.name }} <span class="mut">· {{ v.day|date:"m-d" }}</span></div>{% endfor %}{% else %}<p class="mut" style="font-size:13px">لم يزر ملفك أي مركز في آخر 30 يوماً.</p>{% endif %}
+{% elif me.premium_requested_at %}<p class="mut" style="font-size:13px">أرسلت طلب الترقية في {{ me.premium_requested_at|date:"Y-m-d" }}، وسيتواصل معك فريق أبعاد.</p>
+{% else %}<form method="post">{% csrf_token %}<button class="btn sm pri" name="action" value="premium_request">اطلب الترقية إلى المميز</button></form>{% endif %}
 </div>
 <div class="card"><h2 style="margin-top:0">الخصوصية</h2><ul class="mut" style="font-size:13px;line-height:1.9;margin:0;padding-inline-start:18px">
 <li>لا يظهر في الشبكة أي اسم أو صورة أو بيان لأي طفل، في أي حال.</li>
