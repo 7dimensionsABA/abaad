@@ -382,12 +382,21 @@ class SecurityTests(TestCase):
 
 class PricingTests(TestCase):
     def test_yearly_totals(self):
-        self.assertEqual(P.yearly_total("pro", 3), 597)
-        self.assertEqual(P.yearly_total("pro", 12), 1490)  # سقف الأخصائي المستقل
-        self.assertEqual(P.yearly_total("pro", 20), 3980)  # فوق 15 طفلاً لا ينطبق السقف
-        self.assertEqual(P.yearly_total("center", 5), 15 * 179)  # الحد الأدنى 15 طفلاً
-        self.assertEqual(P.yearly_total("center", 40), 40 * 159)
-        self.assertEqual(P.yearly_total("center", 100), 100 * 139)
+        self.assertEqual(P.yearly_total("pro", 3), 597)  # المراكز الصغيرة 199 للطفل
+        self.assertEqual(P.yearly_total("pro", 10, "center"), 1990)  # لا مبلغ ثابت للمراكز
+        self.assertEqual(P.yearly_total("pro", 5, "solo"), 1490)  # الأخصائي المستقل مبلغ ثابت
+        self.assertEqual(P.yearly_total("pro", 5, "supervision"), 0)  # مشترك الإشراف مجاناً
+        self.assertEqual(P.yearly_total("center", 5), 15 * 209)  # الحد الأدنى 15 طفلاً
+        self.assertEqual(P.yearly_total("center", 49), 49 * 209)
+        self.assertEqual(P.yearly_total("center", 50), 50 * 199)
+        self.assertEqual(P.yearly_total("center", 100), 100 * 179)
+        self.assertEqual([P.launch_price(x) for x in (199, 209, 179)], [139, 146, 125])  # خصم التدشين 30%
+
+    def test_children_limits_by_account_type(self):
+        for kind, plan, n in [("center", "pro", 30), ("solo", "pro", 15), ("supervision", "pro", 15),
+                              ("solo", "trial", 10), ("center", "free", 2), ("center", "center", None)]:
+            self.assertEqual(P.limit_children(Center(name="x", account_type=kind, plan=plan)), n, (kind, plan))
+        self.assertEqual(P.limit_children(Center(name="x", account_type="center", plan="pro", max_children=12)), 12)
 
 
 class NewFeatureTests(Base):
@@ -2678,8 +2687,8 @@ class SignupTests(TestCase):
     def test_signup_shows_plans_for_each_account_type(self):
         r = self.client.get("/signup/")
         self.assertContains(r, "أخصائي مستقل")
-        self.assertContains(r, 'name="plan" value="center" data-kind="center"')
-        self.assertNotContains(r, 'name="plan" value="center" data-kind="solo"')  # المؤسسات للمراكز فقط
+        self.assertNotContains(r, 'name="plan" value="center"')  # المؤسسات بالتواصل معنا لا بالتسجيل
+        self.assertContains(r, "https://wa.me/966533415777")
         self.assertContains(r, 'name="plan" value="pro" data-kind="solo"')
 
     def test_marketing_link_preselects_type_and_plan(self):
@@ -2690,32 +2699,30 @@ class SignupTests(TestCase):
         r = self.client.get("/signup/?type=center&plan=free")
         self.assertContains(r, 'name="plan" value="free" data-kind="center" checked')
 
-    def test_account_type_required_and_solo_cannot_pick_enterprise(self):
+    def test_account_type_required_and_enterprise_not_selectable(self):
         from core.models import PendingSignup
         data = dict(self.DATA)
         data.pop("account_type")
         self.assertContains(self.client.post("/signup/", data), "اختر: مركز أو أخصائي مستقل.")
-        r = self.client.post("/signup/", dict(self.DATA, account_type="solo", plan="center"))
-        self.assertContains(r, "متاحة للمراكز فقط")
+        r = self.client.post("/signup/", dict(self.DATA, account_type="center", plan="center"))
+        self.assertTrue(r.context["form"].errors.get("plan"))
         self.assertFalse(PendingSignup.objects.exists())
 
     def test_solo_pro_starts_pro_trial(self):
         c = self._verify(account_type="solo", plan="pro")
         self.assertEqual((c.account_type, c.plan), ("solo", "trial"))
 
-    def test_center_enterprise_starts_enterprise_trial(self):
-        from core import permissions as P
-        c = self._verify(plan="center")
-        self.assertEqual((c.account_type, c.plan), ("center", "trial_center"))
-        self.assertTrue(P.has_feature(c, "center_dashboard"))
+    def test_center_pro_starts_pro_trial(self):
+        c = self._verify(plan="pro")
+        self.assertEqual((c.account_type, c.plan), ("center", "trial"))
         c.subscription_ends = c.subscription_ends.replace(year=2000)
         self.assertTrue(c.expire_trial_if_due())
         self.assertEqual(c.plan, "free")
 
     def test_staff_limits_by_account_type(self):
         from core import permissions as P
-        for kind, plan, n in [("solo", "pro", 2), ("center", "pro", 7), ("supervision", "pro", 1), ("solo", "trial", 2),
-                              ("center", "trial", 7), ("supervision", "free", 1), ("center", "center", None)]:
+        for kind, plan, n in [("solo", "pro", 2), ("center", "pro", 7), ("supervision", "pro", 1), ("solo", "trial", 5),
+                              ("center", "trial", 5), ("supervision", "free", 1), ("center", "center", None)]:
             self.assertEqual(P.limit_staff(Center(name="x", account_type=kind, plan=plan)), n, (kind, plan))
         self.assertEqual(P.limit_staff(Center(name="x", account_type="solo", plan="pro", max_staff=4)), 4)  # استثناء المنصة يبقى
 

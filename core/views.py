@@ -1410,7 +1410,10 @@ def platform_center(request, cid=None):
     feats = [{"key": k, "label": l, "in_plan": k in plan_feats, "val": ("on" if ov.get(k) else "off") if k in ov else ""} for k, l in P.FEATURES.items()]
     plans = [dict(v, key=k, price=P.price_label(v)) for k, v in P.PLANS.items()]
     n_kids = Child.objects.filter(center=c, is_active=True).count() if c else 0
-    quote = {k: P.yearly_total(k, n_kids) for k in ("pro", "center")} if c else None
+    quote = {k: P.yearly_total(k, n_kids, c.account_type) for k in ("pro", "center")} if c else None
+    if quote:
+        quote["center_launch"] = P.launch_price(quote["center"])
+        quote["pro_launch"] = P.launch_price(quote["pro"]) if c.account_type == "center" else None
     from .geo import js_data
     return render(request, "core/platform_center.html", {"form": form, "admin_form": admin_form, "c": c, "feats": feats, "plans": plans, "geo_json": js_data(), "lead": lead,
                                                          "n_kids": n_kids, "quote": quote, "nav": "platform"})
