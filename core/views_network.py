@@ -147,3 +147,39 @@ def verify_queue(request):
     recent = Credential.objects.exclude(status="pending").select_related("profile__user", "reviewed_by").order_by("-reviewed_at")[:30]
     return render(request, "core/network_verify.html", {"pending": pending, "recent": recent, "nav": "platform",
                                                         "founders_left": N.founders_left()})
+
+
+def public_home(request):
+    """صفحة الشبكة العامة: يتصفحها الزائر دون تسجيل، وتظهر فيها الملفات العامة فقط."""
+    member = request.user.is_authenticated and (request.user.is_platform or N.eligible(request.user))
+    base = ProProfile.objects.filter(user__is_active=True)
+    visible = base.filter(visibility__in=("public", "members") if member else ("public",))
+    qs = visible.select_related("user").prefetch_related("credentials")
+    f = request.GET
+    q = (f.get("q") or "").strip()[:80]
+    if q:
+        qs = qs.filter(Q(user__display_name__icontains=q) | Q(headline__icontains=q) | Q(city__icontains=q) | Q(bio__icontains=q))
+    disc = f.get("discipline") if f.get("discipline") in dict(DISCIPLINES) else ""
+    if disc:
+        qs = qs.filter(discipline=disc)
+    city = (f.get("city") or "").strip()[:100]
+    if city:
+        qs = qs.filter(city=city)
+    if f.get("verified"):
+        qs = qs.filter(credentials__status="verified", credentials__kind__in=("cert", "license", "degree"))
+    if f.get("supervision"):
+        qs = qs.filter(offers_supervision=True)
+    people = list(qs.distinct().order_by("-is_featured", "founder_no", "-updated_at")[:48])
+    shown = base.exclude(visibility="hidden")
+    stats = {"members": shown.count(),
+             "verified": shown.filter(credentials__status="verified", credentials__kind__in=("cert", "license", "degree")).distinct().count(),
+             "founders_left": N.founders_left(), "supervisors": shown.filter(offers_supervision=True).count()}
+    cities = sorted(set(visible.exclude(city="").values_list("city", flat=True)))
+    title = "الشبكة المهنية لأخصائيي التأهيل"
+    if disc or city:
+        title = " ".join(x for x in [("أخصائيو " + dict(DISCIPLINES)[disc]) if disc else "أخصائيو التأهيل", ("في " + city) if city else ""] if x)
+    me = N.profile_for(request.user, create=False) if member and not request.user.is_platform else None
+    return render(request, "core/network_public.html", {
+        "people": people, "stats": stats, "f": f, "q": q, "disc": disc, "city": city, "cities": cities,
+        "disciplines": DISCIPLINES, "member": member, "me": me, "page_title": title,
+        "founders_limit": N.FOUNDERS_LIMIT, "filtered": bool(q or disc or city or f.get("verified") or f.get("supervision"))})

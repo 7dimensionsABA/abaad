@@ -13,6 +13,12 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · صفحة الشبكة المهنية العامة
+roles: therapist, supervisor, center_admin
+article: pro-network
+
+صار للشبكة المهنية صفحة عامة يتصفحها أي زائر، فيها البحث في الأخصائيين حسب التخصص والمدينة. تجدها بزر **صفحة الشبكة العامة** في الشبكة المهنية، ورابطها في صفحة الدخول. اختر **عام** في **من يرى ملفي** ليظهر ملفك فيها.
+
 ## 2026-12-17 · الجدول: تقويم المواعيد وساعات العمل
 roles: therapist, supervisor, center_admin
 feature: attendance
