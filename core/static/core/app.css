@@ -450,6 +450,14 @@ a.pcard:hover{border-color:#0f766e;box-shadow:0 6px 18px rgba(15,118,110,.12)}
 .credrow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #f0f0f0}.credrow:last-child{border:0}
 .anonwrap{max-width:960px;margin:20px auto;padding:0 14px}
 .hint{background:#f0f9ff;border:1px solid #bae6fd;color:#075985;border-radius:10px;padding:8px 12px;font-size:13px;margin:8px 0}
+.svdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:5px;vertical-align:middle;flex-shrink:0}
+.svlegend{margin-inline-end:6px}
+details.svc summary{cursor:pointer;list-style:none}details.svc summary::-webkit-details-marker{display:none}
+details.svc.off{opacity:.65}
+.swatch{display:inline-flex;cursor:pointer}.swatch input{position:absolute;opacity:0;pointer-events:none}
+.swatch i{display:block;width:28px;height:28px;border-radius:8px;border:3px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.swatch input:checked+i{box-shadow:0 0 0 2px var(--ink)}.swatch input:focus-visible+i{outline:2px solid var(--p);outline-offset:2px}
+.calnav form select{width:auto;min-width:140px}.calnav form{flex-wrap:nowrap}
 /* صفحة الشبكة العامة */
 .pubtop{align-items:center;margin-bottom:8px}.pubbrand{font-weight:700;font-size:17px;color:var(--p);text-decoration:none}
 .pubhero{text-align:center;padding:26px 12px 18px}.pubhero h1{margin:0 0 8px;font-size:26px;line-height:1.5}.pubhero p{margin:0 auto 16px;color:var(--mut);max-width:560px}

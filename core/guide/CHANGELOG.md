@@ -13,6 +13,12 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-17 · الخدمات في الجدول: مدة وأخصائيون ووقت فاصل
+roles: therapist, supervisor, center_admin
+feature: attendance
+article: schedule
+
+من الجدول ← **الخدمات** يضيف المركز خدماته (تحليل السلوك، النطق، العلاج الوظيفي…) بمدتها ولونها وأخصائييها ووقت فاصل قبل الجلسة وبعدها. وعند الحجز تختار الخدمة فيظهر أخصائيوها وتُضبط المدة، ويمكن للطفل أن يأخذ أكثر من خدمة في اليوم نفسه بأوقات مختلفة.
 ## 2026-12-17 · صفحة الشبكة المهنية العامة
 roles: therapist, supervisor, center_admin
 article: pro-network

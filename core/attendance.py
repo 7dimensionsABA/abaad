@@ -6,6 +6,7 @@
 from datetime import datetime, timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Appointment, SessionPackage
@@ -49,18 +50,20 @@ def _generate(pkg, weekdays, at_time, start, th, limit, report, minutes):
     from . import scheduling as SC
     need = balance(pkg)["to_schedule"] if limit is None else limit
     d = max(start or pkg.start_date, pkg.start_date)
-    taken = set(Appointment.objects.filter(child=pkg.child, date__gte=d).values_list("date", flat=True))
+    # يوم فيه موعد من نفس الباقة أو نفس الخدمة يُتجاوز؛ أما خدمة أخرى في اليوم نفسه فمسموحة ما دام الوقت لا يتداخل
+    same = Q(package=pkg) | Q(service_id=pkg.service_id) | Q(package__service_id=pkg.service_id) if pkg.service_id else Q(package=pkg)
+    taken = set(Appointment.objects.filter(child=pkg.child, date__gte=d).filter(same).values_list("date", flat=True))
     dur = minutes or pkg.minutes
     out, guard = [], 0
     while len(out) < need and guard < 400:
         if d.weekday() in weekdays and d not in taken and (not pkg.expires_on or d <= pkg.expires_on):
             t = at_time.get(d.weekday()) if isinstance(at_time, dict) else at_time
-            issues = [i for i in SC.check(pkg.child.center, th, pkg.child, d, t, dur) if i["hard"]]
+            issues = [i for i in SC.check(pkg.child.center, th, pkg.child, d, t, dur, service=pkg.service) if i["hard"]]
             if issues:
                 if report is not None:
                     report.setdefault("skipped", []).append((d, issues[0]["text"]))
             else:
-                out.append(Appointment(package=pkg, child=pkg.child, therapist=th, date=d,
+                out.append(Appointment(package=pkg, child=pkg.child, therapist=th, date=d, service_id=pkg.service_id,
                                        time=t, original_date=d, minutes=minutes))
         d += timedelta(days=1)
         guard += 1
@@ -103,7 +106,7 @@ def auto_attend(session):
 
 
 def child_summary(child):
-    pkgs = list(child.packages.prefetch_related("appointments__therapist", "appointments__recorded_by"))
+    pkgs = list(child.packages.select_related("service", "therapist").prefetch_related("appointments__therapist", "appointments__recorded_by"))
     out = []
     for p in pkgs:
         appts = list(p.appointments.all())

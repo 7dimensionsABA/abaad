@@ -1138,11 +1138,37 @@ class SurveyResponse(models.Model):
         return f"{self.user} — {self.get_status_display()}"
 
 
+class Service(models.Model):
+    """خدمة يقدمها المركز (تحليل السلوك، النطق، العلاج الوظيفي…) بمدتها وأخصائييها."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="services")
+    name = models.CharField("اسم الخدمة", max_length=100)
+    color = models.CharField("اللون", max_length=7, default="#1f7a6d")
+    minutes = models.PositiveSmallIntegerField("المدة الافتراضية (دقيقة)", default=60)
+    buffer_before = models.PositiveSmallIntegerField("وقت فاصل قبل الجلسة (دقيقة)", default=0,
+                                                     help_text="تجهيز الغرفة والأدوات. يُحجز للأخصائي ولا يُحجز فيه غيره.")
+    buffer_after = models.PositiveSmallIntegerField("وقت فاصل بعد الجلسة (دقيقة)", default=0,
+                                                    help_text="كتابة الملاحظات أو التسليم للأسرة.")
+    providers = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="services",
+                                       verbose_name="الأخصائيون المعيّنون")
+    is_active = models.BooleanField("مفعّلة", default=True)
+    order = models.PositiveSmallIntegerField("الترتيب", default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+        verbose_name = "خدمة"
+        verbose_name_plural = "الخدمات"
+
+    def __str__(self):
+        return self.name
+
+
 class SessionPackage(models.Model):
     """باقة جلسات للطفل (12 أو 24 جلسة). رصيدها = الحجم − المحتسب − المجدول."""
     SIZES = [(12, "12 جلسة"), (24, "24 جلسة")]
     child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="packages")
     size = models.PositiveSmallIntegerField("عدد جلسات الباقة", default=12)
+    service = models.ForeignKey(Service, null=True, blank=True, on_delete=models.SET_NULL, related_name="packages",
+                                verbose_name="الخدمة")
     start_date = models.DateField("تاريخ البداية", default=date.today)
     expires_on = models.DateField("تنتهي صلاحيتها في", null=True, blank=True)
     therapist = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
@@ -1159,7 +1185,7 @@ class SessionPackage(models.Model):
         verbose_name_plural = "باقات الجلسات"
 
     def __str__(self):
-        return f"{self.child} — {self.size} جلسة"
+        return f"{self.child} — {self.size} جلسة" + (f" ({self.service})" if self.service_id else "")
 
 
 class Appointment(models.Model):
@@ -1169,6 +1195,8 @@ class Appointment(models.Model):
     TERMS = [("ok", "متوافق مع شروط وأحكام الخدمة"), ("breach", "غير متوافق مع شروط وأحكام الخدمة")]
     package = models.ForeignKey(SessionPackage, null=True, blank=True, on_delete=models.CASCADE, related_name="appointments")
     child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="appointments")
+    service = models.ForeignKey(Service, null=True, blank=True, on_delete=models.SET_NULL, related_name="appointments",
+                                verbose_name="الخدمة")
     therapist = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                   related_name="appointments", verbose_name="الأخصائي")
     date = models.DateField("التاريخ")

@@ -1,0 +1,12 @@
+<form method="post" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="save">{% if sv %}<input type="hidden" name="id" value="{{ sv.pk }}"><input type="hidden" name="active" value="{{ sv.is_active|yesno:'1,0' }}">{% endif %}
+  <div class="grid g3">
+    <p><label>اسم الخدمة</label><input name="name" maxlength="100" required value="{{ sv.name|default:'' }}" placeholder="مثل: علاج النطق"></p>
+    <p><label>المدة الافتراضية (دقيقة)</label><input type="number" name="minutes" min="10" max="240" step="5" value="{{ sv.minutes|default:60 }}"></p>
+    <p><label>اللون في الجدول</label><span class="row" style="gap:6px;flex-wrap:wrap">{% for c in palette %}<label class="swatch"><input type="radio" name="color" value="{{ c }}" {% if sv and sv.color == c or not sv and forloop.first %}checked{% endif %}><i style="background:{{ c }}"></i></label>{% endfor %}</span></p>
+    <p><label>وقت فاصل قبل الجلسة (دقيقة)</label><input type="number" name="before" min="0" max="120" step="5" value="{{ sv.buffer_before|default:0 }}"><span class="helptext">لتجهيز الغرفة والأدوات.</span></p>
+    <p><label>وقت فاصل بعد الجلسة (دقيقة)</label><input type="number" name="after" min="0" max="120" step="5" value="{{ sv.buffer_after|default:0 }}"><span class="helptext">لكتابة الملاحظات أو التسليم للأسرة.</span></p>
+  </div>
+  <p><label>الأخصائيون المعيّنون</label><span class="row" style="flex-wrap:wrap">{% for u in staff %}<label class="chk"><input type="checkbox" name="providers" value="{{ u.pk }}" {% if sv and u.pk in sv.pids %}checked{% endif %}> {{ u.name }}</label>{% endfor %}</span>
+    <span class="helptext">اتركها فارغة إن كان أي أخصائي يقدّمها. الحجز مع أخصائي غير معيّن يحتاج تأكيداً.</span></p>
+  <button class="btn pri">{% if sv %}حفظ التعديلات{% else %}إضافة الخدمة{% endif %}</button>
+</form>
