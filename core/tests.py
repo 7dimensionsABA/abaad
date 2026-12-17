@@ -2380,8 +2380,18 @@ class SurveyTests(Base):
         u.date_joined = timezone.now() - timedelta(days=days)
         u.save()
 
+    def test_waits_an_hour_after_joining(self):
+        self.th.date_joined = timezone.now() - timedelta(minutes=50)
+        self.th.save()
+        self.login("th")
+        self.assertNotContains(self.client.get("/children/"), 'id="svcard"')
+        self.th.date_joined = timezone.now() - timedelta(minutes=61)
+        self.th.save()
+        self.assertContains(self.client.get("/children/"), 'id="svcard"')
+
     def test_shows_once_after_a_week_and_respects_later_never(self):
         from .models import SurveyResponse
+        self._age(self.th, 1)
         self.login("th")
         self.assertContains(self.client.get("/children/"), 'id="svcard"')
         self.assertNotContains(self.client.get(f"/children/{self.kid.pk}/live/"), 'id="svcard"')
