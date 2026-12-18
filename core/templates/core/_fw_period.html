@@ -1,0 +1,2 @@
+<div class="fwnums"><div>أ. مباشر<b>{{ s.A|floatformat:"-1" }}</b></div><div>ب. غير مباشر<b>{{ s.B|floatformat:"-1" }}</b></div><div>ج. إشراف فردي<b>{{ s.C|floatformat:"-1" }}</b></div><div>د. إشراف جماعي<b>{{ s.D|floatformat:"-1" }}</b></div><div>نسبة الإشراف<b>{{ s.pct }}%</b></div><div>يُحتسب<b>{{ s.counted|floatformat:"-1" }}</b></div></div>
+<ul class="fwchecks">{% for x in s.checks %}<li class="{% if x.ok %}ok{% else %}no{% endif %}">{{ x.label }}</li>{% endfor %}{% for w in s.warn %}<li class="no">{{ w }}</li>{% endfor %}</ul>

@@ -4919,3 +4919,313 @@ class ProSocialTests(Base):
         self.assertContains(self.client.get("/pro/posts/?tab=following"), "دعم السلوك الإيجابي")
         self.client.post("/network/follow/", {"kind": "profile", "slug": p.slug, "action": "unfollow"})
         self.assertEqual(p.followers.count(), 0)
+
+
+class FamilyRatingTests(Base):
+    """تقييم الأسر للأخصائيين: الأهلية، والتعديل، والتنبيه، والمتوسطات، والفرق، والخصوصية."""
+
+    def setUp(self):
+        super().setUp()
+        self.c1.plan = "pro"
+        self.c1.save()
+        self.parent.display_name = "أم سارة"
+        self.parent.save()
+
+    def sessions(self, n, staff=None, start_days_ago=20):
+        from .models import Session
+        for i in range(n):
+            at = timezone.now() - timedelta(days=start_days_ago - i)
+            Session.objects.create(child=self.kid, therapist=staff or self.th, started_at=at)
+
+    def rate(self, stars=5, staff=None, **extra):
+        return self.client.post(f"/parent/child/{self.kid.pk}/rate/{(staff or self.th).pk}/", {"stars": stars, **extra})
+
+    def test_rating_available_after_sessions_and_editable_for_a_week(self):
+        from .models import FamilyRating
+        self.login("par")
+        self.sessions(2)
+        r = self.client.get(f"/parent/child/{self.kid.pk}/")
+        self.assertContains(r, "قيّموا فريق")
+        self.assertContains(r, "يُتاح التقييم بعد جلستين")
+        self.rate()
+        self.assertEqual(FamilyRating.objects.count(), 0)
+        self.sessions(2, start_days_ago=10)
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid.pk}/rate/{self.th.pk}/").status_code, 200)
+        self.rate(4, comment="ممتازة في التواصل", communication=5)
+        fr = FamilyRating.objects.get()
+        self.assertEqual((fr.stars, fr.communication, fr.punctuality, fr.center), (4, 5, None, self.c1))
+        self.rate(5)  # تعديل خلال 7 أيام، لا تقييم جديد
+        self.assertEqual(FamilyRating.objects.count(), 1)
+        self.assertEqual(FamilyRating.objects.get().stars, 5)
+        FamilyRating.objects.update(created_at=timezone.now() - timedelta(days=8))
+        self.rate(1)  # بعد القفل ولا جلسات جديدة: لا تقييم
+        self.assertEqual(FamilyRating.objects.count(), 1)
+        self.assertEqual(FamilyRating.objects.get().stars, 5)
+
+    def test_cannot_rate_staff_who_did_not_work_with_child_or_other_center(self):
+        from .models import FamilyRating
+        self.sessions(4)
+        self.login("par")
+        self.rate(staff=self.th2)
+        self.assertEqual(FamilyRating.objects.count(), 0)
+        self.assertEqual(self.client.get(f"/parent/child/{self.kid2.pk}/rate/{self.th.pk}/").status_code, 404)
+        self.rate(stars=9)
+        self.assertEqual(FamilyRating.objects.count(), 0)
+
+    def test_low_rating_alerts_managers(self):
+        from .models import Notification
+        self.sessions(4)
+        self.login("par")
+        self.rate(1, comment="تأخر متكرر")
+        self.assertTrue(Notification.objects.filter(user=self.sup, text__contains="تقييم منخفض").exists())
+        self.assertFalse(Notification.objects.filter(user=self.th).exists())
+
+    def test_disabled_or_free_plan_hides_rating(self):
+        from .models import RatingSettings
+        self.sessions(4)
+        RatingSettings.objects.create(center=self.c1, enabled=False)
+        self.login("par")
+        self.assertNotContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "قيّموا فريق")
+        self.assertEqual(self.rate().status_code, 403)
+
+    def _bulk(self, n, stars, staff):
+        from .models import FamilyRating
+        for i in range(n):
+            FamilyRating.objects.create(center=self.c1, child=self.kid, parent=self.parent, staff=staff, stars=stars)
+
+    def test_overview_average_after_minimum_and_permissions(self):
+        self._bulk(4, 4, self.th)
+        self.login("sup")
+        r = self.client.get("/ratings/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "بعد تقييم واحد")
+        self._bulk(1, 2, self.th)
+        r = self.client.get("/ratings/")
+        self.assertContains(r, "<b>3.6</b>")
+        self.assertContains(r, self.parent.name)
+        self.login("th")
+        self.assertEqual(self.client.get("/ratings/").status_code, 403)
+        r = self.client.get("/my/ratings/")
+        self.assertContains(r, "3.6")
+        self.assertNotContains(r, self.parent.name)
+        self.assertEqual(self.client.get("/ratings/settings/").status_code, 403)
+
+    def test_team_scope_custom_discipline_and_staff_only(self):
+        from .models import RatingSettings, StaffTeam
+        self._bulk(3, 5, self.th)
+        self._bulk(3, 3, self.th2)
+        admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+        self.client.force_login(admin)
+        self.assertNotContains(self.client.get("/ratings/"), "الفرق <span")  # الأخصائيون فقط افتراضياً
+        r = self.client.post("/ratings/settings/", {"enabled": "on", "trigger": "both", "scope": "teams", "team_by": "custom", "every_sessions": 4,
+                                                    "min_count": 5, "alert_at": 2, "staff_sees": "on"})
+        self.assertEqual(RatingSettings.objects.get(center=self.c1).scope, "teams")
+        self.client.post("/ratings/settings/", {"action": "team_add", "name": "الفريق الصباحي", "members": [self.th.pk, self.th2.pk]})
+        self.assertEqual(StaffTeam.objects.get().members.count(), 2)
+        r = self.client.get("/ratings/")
+        self.assertContains(r, "الفريق الصباحي")
+        self.assertContains(r, "<b>4.0</b>")
+        self.th.discipline, self.th2.discipline = "aba", "slp"
+        self.th.save(), self.th2.save()
+        RatingSettings.objects.filter(center=self.c1).update(team_by="discipline", min_count=3)
+        r = self.client.get("/ratings/")
+        self.assertContains(r, "تحليل السلوك التطبيقي")
+        self.assertContains(r, "<b>5.0</b>")
+        self.assertContains(r, "<b>3.0</b>")
+        # فريق مركز آخر لا يُعدَّل
+        other_team = StaffTeam.objects.create(center=self.c2, name="س")
+        self.assertEqual(self.client.post("/ratings/settings/", {"action": "team_delete", "team": other_team.pk}).status_code, 404)
+
+
+class PackageRatingTests(Base):
+    """طلب التقييم عند نهاية الباقة: إيميل بنجوم، ورابط بلا تسجيل دخول، وتذكير واحد، ونسبة الاستجابة."""
+
+    def setUp(self):
+        super().setUp()
+        self.c1.plan = "pro"
+        self.c1.features_override = {"attendance": True}
+        self.c1.save()
+        self.parent.email, self.parent.display_name = "mom@example.com", "أم سارة"
+        self.parent.save()
+
+    def finish_package(self, size=2):
+        from datetime import date
+        from .models import Appointment, SessionPackage
+        from . import notify as N
+        p = SessionPackage.objects.create(child=self.kid, size=size, therapist=self.th)
+        for i in range(size):
+            a = Appointment.objects.create(package=p, child=self.kid, therapist=self.th, date=date.today() - timedelta(days=size - i),
+                                           status="attended", counts=True)
+            N.status_changed(a)
+        return p
+
+    def link_from_mail(self, body):
+        import re
+        return re.search(r"https?://\S+/rate/[^/\s]+/", body).group(0).split("://", 1)[1].split("/", 1)[1]
+
+    def test_package_end_sends_email_with_stars_and_link_rating_works_without_login(self):
+        from django.core import mail
+        from .models import FamilyRating, RatingRequest
+        p = self.finish_package()
+        rated = [m for m in mail.outbox if "?stars=" in m.alternatives[0][0]]
+        self.assertEqual(len(rated), 1)  # الإيميل الآخر: تنبيه اقتراب انتهاء الباقة
+        m = rated[0]
+        self.assertIn(self.th.name, m.subject)
+        html = m.alternatives[0][0]
+        self.assertEqual(html.count("?stars="), 5)
+        path = "/" + self.link_from_mail(m.body)
+        self.finish_package()  # باقة أخرى = طلب آخر، لكن الباقة نفسها لا تُرسل مرتين
+        self.assertEqual(RatingRequest.objects.count(), 2)
+        from . import notify as N
+        N.status_changed(p.appointments.first())
+        self.assertEqual(RatingRequest.objects.filter(package=p).count(), 1)
+        # فتح الرابط لا يحفظ شيئاً، والنجمة المضغوطة مختارة
+        r = self.client.get(path + "?stars=4")
+        self.assertContains(r, 'value="4" checked')
+        self.assertEqual(FamilyRating.objects.count(), 0)
+        r = self.client.post(path, {"stars": 4, "comment": "باقة ممتازة"})
+        self.assertContains(r, "شكراً لكم")
+        fr = FamilyRating.objects.get()
+        self.assertEqual((fr.stars, fr.staff, fr.package, fr.parent), (4, self.th, p, self.parent))
+        self.assertEqual(RatingRequest.objects.get(package=p).rating, fr)
+        self.client.post(path, {"stars": 5})  # تعديل خلال 7 أيام
+        self.assertEqual(FamilyRating.objects.count(), 1)
+        self.assertEqual(FamilyRating.objects.get().stars, 5)
+        self.assertEqual(self.client.get("/rate/bad-token/").status_code, 404)
+
+    def test_portal_shows_open_package_request_and_reminder_once(self):
+        from django.core import mail
+        from . import ratings as R
+        from .models import RatingRequest
+        self.finish_package()
+        self.login("par")
+        self.assertContains(self.client.get(f"/parent/child/{self.kid.pk}/"), "قيّموا الباقة")
+        self.assertEqual(R.send_reminders(), 0)  # قبل 3 أيام
+        RatingRequest.objects.update(created_at=timezone.now() - timedelta(days=4))
+        self.assertEqual(R.send_reminders(), 1)
+        self.assertEqual(R.send_reminders(), 0)
+        self.assertIn("تذكير", mail.outbox[-1].subject)
+
+    def test_sessions_only_trigger_and_response_rate(self):
+        from .models import RatingRequest, RatingSettings
+        rs = RatingSettings.objects.create(center=self.c1, trigger="sessions")
+        self.finish_package()
+        self.assertEqual(RatingRequest.objects.count(), 0)
+        rs.trigger = "package"
+        rs.save()
+        self.finish_package()
+        self.assertEqual(RatingRequest.objects.count(), 1)
+        self.login("sup")
+        r = self.client.get("/ratings/")
+        self.assertContains(r, "0 من 1")
+        self.assertContains(r, "قُيّم منها 0")
+
+
+class FieldworkTests(Base):
+    """سجل الخبرة الميدانية: العقد، والفترة وفحص معايير البورد، والتوقيع داخلياً وبرابط، والمرفقات، والتقدّم."""
+
+    def setUp(self):
+        super().setUp()
+        self.c1.plan = "pro"
+        self.c1.save()
+        from . import fieldwork as F
+        F.ensure_tracks(self.c1)
+        from .models import FieldworkTrack
+        self.qba = FieldworkTrack.objects.get(center=self.c1, key="qba")
+
+    def contract(self, **kw):
+        from datetime import date
+        self.login("th")
+        data = {"track": self.qba.pk, "supervisor": self.sup.pk, "start_date": date(2026, 1, 1).isoformat(), **kw}
+        r = self.client.post("/fieldwork/new/", data)
+        from .models import FieldworkContract
+        return FieldworkContract.objects.latest("id"), r
+
+    def add(self, c, day, minutes, kind, live=True):
+        from datetime import date
+        return self.client.post(f"/fieldwork/{c.pk}/", {"action": "entry_add", "date": date(2026, 1, day).isoformat(), "minutes": minutes,
+                                                        "kind": kind, **({"live": "on"} if live else {}), "activity": "نشاط"})
+
+    def test_presets_match_qaba(self):
+        from .models import FieldworkTrack
+        q = FieldworkTrack.objects.get(center=self.c1, key="qasp_s")
+        self.assertEqual((self.qba.total_hours, self.qba.min_indirect_pct, self.qba.month_min, self.qba.month_max, self.qba.period_days),
+                         (2000, 60, 20, 140, 30))
+        self.assertEqual((q.total_hours, q.pct_base), (1000, "total"))
+
+    def test_period_checks_submit_and_supervisor_signs(self):
+        from .models import FieldworkPeriod, Notification
+        c, r = self.contract()
+        p = c.periods.get()
+        self.assertEqual(((p.end - p.start).days + 1), 30)
+        self.add(c, 5, 600, "direct")         # 10 ساعات مباشر
+        self.add(c, 6, 480, "indirect")       # 15 ساعة غير مباشر
+        self.add(c, 10, 420, "indirect")
+        self.add(c, 7, 30, "sup_group")       # 0.5 جماعي
+        from . import fieldwork as F
+        s = F.period_summary(p)
+        self.assertEqual((s["A"], s["B"], s["independent"], s["supervised"]), (10, 15, 25, 0.5))
+        bad = {x["key"] for x in s["checks"] if not x["ok"]}
+        self.assertEqual(bad, {"pct", "group", "live"})
+        self.assertEqual(s["counted"], 0)
+        self.add(c, 8, 60, "sup_ind")         # ساعة فردية مباشرة: 1.5 = 6% والجماعي 33%
+        s = F.period_summary(p)
+        self.assertTrue(s["ok"], s["checks"])
+        self.assertEqual(s["counted"], 25)
+        self.assertEqual(self.add(c, 20, 30, "direct").status_code, 302)
+        self.assertEqual(self.client.post(f"/fieldwork/{c.pk}/", {"action": "entry_add", "date": "2026-03-01", "minutes": 30,
+                                                                   "kind": "direct"}).status_code, 200)  # خارج الفترة
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "period_submit", "period": p.pk})
+        p.refresh_from_db()
+        self.assertEqual(p.status, "submitted")
+        self.assertTrue(Notification.objects.filter(user=self.sup, text__contains="لتوقيعك").exists())
+        self.add(c, 9, 60, "direct")  # الفترة مقفلة ولا فترة مفتوحة
+        self.assertEqual(F.period_summary(p)["n"], 6)
+        # المرشح لا يوقّع لنفسه
+        self.assertEqual(self.client.post(f"/fieldwork/{c.pk}/", {"action": "sign", "period": p.pk, "name": "x", "rating": "satisfactory",
+                                                                   "attest": "1"}).status_code, 403)
+        self.login("sup")
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "sign", "period": p.pk, "name": "نورة المشرفة", "rating": "satisfactory", "attest": "1"})
+        p.refresh_from_db()
+        self.assertEqual((p.status, p.signed_name, p.summary["counted"]), ("signed", "نورة المشرفة", 25.5))
+        self.assertEqual(F.progress(c)["usable"], 25.5)
+        self.assertEqual(self.client.get(f"/fieldwork/period/{p.pk}/print/").status_code, 200)
+        self.login("th2")
+        self.assertEqual(self.client.get(f"/fieldwork/{c.pk}/").status_code, 404)
+
+    def test_external_supervisor_signs_by_email_link_and_month_cap(self):
+        from django.core import mail
+        import re
+        c, r = self.contract(supervisor="", ext_name="د. خالد", ext_email="khaled@example.com", sup_credential="BCBA")
+        self.assertIsNone(c.supervisor)
+        p = c.periods.get()
+        for d in range(2, 22):
+            self.add(c, d, 480, "indirect")   # 160 ساعة > 140
+        self.add(c, 22, 600, "sup_ind")       # 10 ساعات = 6.25% من 160
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "period_submit", "period": p.pk})
+        self.assertEqual(len(mail.outbox), 1)
+        path = "/" + re.search(r"https?://[^/]+/(fieldwork/sign/[^/\s]+/)", mail.outbox[0].body).group(1)
+        self.client.logout()
+        self.assertContains(self.client.get(path), "توقيع الفترة")
+        self.client.post(path, {"action": "sign", "name": "خالد", "rating": "needs_improvement", "attest": "1"})
+        p.refresh_from_db()
+        self.assertEqual((p.status, p.rating, p.summary["counted"]), ("signed", "needs_improvement", 140))
+        self.assertContains(self.client.get(path), "تمت معالجة")
+        self.assertEqual(self.client.get("/fieldwork/sign/bad/").status_code, 404)
+
+    def test_files_and_tracks_permissions(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        c, r = self.contract()
+        pdf = SimpleUploadedFile("c.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "file_upload", "kind": "contract", "title": "العقد", "file": pdf})
+        f = c.files.get()
+        self.assertEqual(self.client.get(f"/fieldwork/file/{f.pk}/").content, b"%PDF-1.4 test")
+        bad = SimpleUploadedFile("x.exe", b"MZ....", content_type="application/octet-stream")
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "file_upload", "kind": "other", "file": bad})
+        self.assertEqual(c.files.count(), 1)
+        self.assertEqual(self.client.get("/fieldwork/tracks/").status_code, 403)
+        self.login("sup")
+        self.assertEqual(self.client.get("/fieldwork/tracks/").status_code, 200)
+        self.assertContains(self.client.get("/fieldwork/"), self.th.name)
+        self.login("other")
+        self.assertEqual(self.client.get(f"/fieldwork/file/{f.pk}/").status_code, 404)

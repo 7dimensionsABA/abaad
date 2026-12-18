@@ -1303,7 +1303,13 @@ def parent_child(request, pk):
                                                       "fam_goals": fam_goals,
                                                       **_parent_challenge(child),
                                                       "charts_on": P.has_feature(child.center, "charts"),
+                                                      "rate_opts": _rate_opts(child, request.user),
                                                       "family_on": P.has_feature(child.center, "family_report")})
+
+
+def _rate_opts(child, parent):
+    from . import ratings as R
+    return R.parent_options(child, parent)
 
 
 def _parent_challenge(child):

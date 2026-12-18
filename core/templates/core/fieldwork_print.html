@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>سجل الإشراف {{ c.supervisee.name }} {{ p.start|date:"Y-m" }}</title>{% include "core/_fw_print_style.html" %}</head><body>
+<div class="noprint"><button onclick="window.print()">طباعة / حفظ PDF</button></div>
+<div class="hd">{% if c.center.logo %}<img class="logo" src="{{ c.center.logo }}" alt="">{% endif %}<h1>سجل الإشراف للفترة · {{ c.track.name }}</h1><div class="mut">{{ c.center.name }} · تاريخ الطباعة {{ today|date:"Y-m-d" }}</div></div>
+<table class="kv"><tr><td>المرشح (Supervisee)</td><td><b>{{ c.supervisee.name }}</b></td></tr><tr><td>المشرف (Supervisor)</td><td><b>{{ c.supervisor_name }}</b>{% if c.sup_credential %} · {{ c.sup_credential }}{% endif %}</td></tr>
+<tr><td>الجهة المانحة · رقم الاعتماد · الانتهاء</td><td>{{ c.sup_board|default:"—" }} · {{ c.sup_number|default:"—" }} · {{ c.sup_expires|date:"Y-m-d"|default:"—" }}</td></tr>
+<tr><td>بريد المشرف وجواله</td><td dir="ltr" style="text-align:right">{{ c.supervisor_email|default:"—" }} · {{ c.ext_phone|default:"" }}</td></tr>
+<tr><td>الفترة</td><td>{{ p.start|date:"Y-m-d" }} إلى {{ p.end|date:"Y-m-d" }} ({{ s.days }} يوماً) · {{ p.get_status_display }}</td></tr></table>
+<h2>الساعات اليومية</h2>
+<table><tr><th>التاريخ</th><th>الوقت</th><th>A. مباشر مستقل</th><th>B. غير مباشر مستقل</th><th>C. إشراف فردي</th><th>D. إشراف جماعي</th><th>ملاحظة المرشح</th><th>النشاط</th></tr>
+{% for e in entries %}<tr><td>{{ e.date|date:"Y-m-d" }}</td><td>{% if e.start_time %}{{ e.start_time|time:"H:i" }}{% endif %}</td>
+<td>{% if e.kind == "direct" %}{{ e.minutes }} د{% endif %}</td><td>{% if e.kind == "indirect" %}{{ e.minutes }} د{% endif %}</td><td>{% if e.kind == "sup_ind" %}{{ e.minutes }} د{% if e.live %} · مباشر{% endif %}{% endif %}</td><td>{% if e.kind == "sup_group" %}{{ e.minutes }} د{% if e.live %} · مباشر{% endif %}{% endif %}</td><td>{% if e.observation %}Y{% else %}N{% endif %}</td><td>{{ e.activity }}</td></tr>{% endfor %}</table>
+<h2>الإجماليات</h2>
+<table class="kv"><tr><td>إجمالي الساعات المستقلة (A + B)</td><td><b>{{ s.independent|floatformat:"-1" }}</b> ({{ s.A|floatformat:"-1" }} + {{ s.B|floatformat:"-1" }})</td></tr><tr><td>إجمالي ساعات الإشراف (C + D)</td><td><b>{{ s.supervised|floatformat:"-1" }}</b> ({{ s.C|floatformat:"-1" }} + {{ s.D|floatformat:"-1" }})</td></tr>
+<tr><td>نسبة الإشراف</td><td><b>{{ s.pct }}%</b> {% if c.track.pct_base == "independent" %}(الإشراف ÷ الساعات المستقلة × 100){% else %}(الإشراف ÷ كل الساعات × 100){% endif %}</td></tr>
+<tr><td>الساعات المحتسبة</td><td><b>{{ s.counted|floatformat:"-1" }}</b></td></tr></table>
+<ul style="font-size:13px">{% for x in s.checks %}<li class="{% if x.ok %}ok{% else %}no{% endif %}">{% if x.ok %}✓{% else %}✗{% endif %} {{ x.label }}</li>{% endfor %}{% for w in s.warn %}<li class="no">{{ w }}</li>{% endfor %}</ul>
+<div class="sig">{% if p.status == "signed" %}<b>تقييم الأداء:</b> {{ p.get_rating_display }}{% if p.rating_notes %} — {{ p.rating_notes }}{% endif %}<br><b>توقيع إلكتروني:</b> {{ p.signed_name }} · {{ p.signed_at|date:"Y-m-d H:i" }}{% else %}لم تُوقَّع هذه الفترة بعد.{% endif %}</div>
+<p class="note">هذا السجل من منصة أبعاد. بورد QABA يشترط نماذجه الرسمية: انقل هذه الأرقام إلى النموذج الرسمي للسجل الشهري، ووقّعه المشرف بالحبر أو إلكترونياً (لا تُقبل صور التوقيع)، واحتفظ به 7 سنوات على الأقل.</p>
+</body></html>

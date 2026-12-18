@@ -1,0 +1,10 @@
+{% extends "core/bare.html" %}{% block title %}{% if staff %}تقييم {{ staff.name }}{% else %}تقييم الخدمة{% endif %}{% endblock %}{% block width %}560px{% endblock %}
+{% block body %}
+{% if state == "invalid" %}<h2>الرابط غير صالح أو انتهت صلاحيته</h2><p class="mut">روابط التقييم صالحة 30 يوماً. يمكنكم التقييم من بوابة أبعاد في صفحة طفلكم.</p>
+{% elif state == "closed" %}<h2>شكراً لكم 🌟</h2><p class="mut">وصل تقييمكم لهذه الباقة إلى المركز.</p>
+{% elif state == "thanks" %}<h2>شكراً لكم 🌟</h2><p class="mut">وصل تقييمكم إلى {{ child.center.name }}. يمكنكم تعديله من الرابط نفسه حتى {{ rating.editable_until|date:"Y-m-d" }}.</p>
+{% else %}<h2 style="margin-bottom:4px">تقييم {{ staff.name }}</h2>
+<p class="help">{{ req_label }}. رأيكم يصل لإدارة {{ child.center.name }} والمشرفين، ويرى الأخصائي المتوسط والتعليقات دون اسمكم.{% if rating %} يمكنكم تعديل تقييمكم حتى {{ rating.editable_until|date:"Y-m-d" }}.{% endif %}</p>
+<div style="text-align:right">{% include "core/_rate_form.html" %}</div>{% endif %}
+{% if user.is_authenticated and user.is_parent and child %}<p style="text-align:center;margin-top:12px"><a class="btn sm" href="{% url 'parent_child' child.pk %}">صفحة {{ child.name }}</a></p>{% endif %}
+{% endblock %}

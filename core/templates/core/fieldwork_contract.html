@@ -1,0 +1,53 @@
+{% extends "core/base.html" %}{% block title %}الخبرة الميدانية — {{ c.supervisee.name }}{% endblock %}
+{% block content %}
+<div class="row sb"><h1>{{ c.supervisee.name }} · {{ c.track.name }}</h1><div class="row"><a class="btn" target="_blank" href="{% url 'fieldwork_final_print' c.pk %}">ملخص الساعات للطباعة</a><a class="btn" href="{% url 'fieldwork_home' %}">رجوع</a></div></div>
+<div class="card"><div class="mut" style="font-size:14px">المشرف: <b>{{ c.supervisor_name }}</b>{% if c.sup_credential %} · {{ c.sup_credential }}{% endif %}{% if c.sup_number %} · رقم {{ c.sup_number }}{% endif %}{% if c.sup_expires %} · ينتهي اعتماده {{ c.sup_expires|date:"Y-m-d" }}{% endif %}<br>
+العقد من {{ c.start_date|date:"Y-m-d" }}{% if c.end_date %} إلى {{ c.end_date|date:"Y-m-d" }}{% endif %}{% if c.coursework_start %} · بدء المقررات {{ c.coursework_start|date:"Y-m-d" }}{% endif %} · تُجمع الساعات حتى {{ prog.window_end|date:"Y-m-d" }}</div>
+{% include "core/_fw_progress.html" with p=prog %}
+{% if prog.direct_over %}<p class="tag warn">تجاوزت الساعات المباشرة حدها ({{ prog.max_direct }})، فالزائد لا يُحتسب. ركّز على الأنشطة غير المباشرة.</p>{% endif %}
+{% if prog.months_left and not prog.done %}<p class="mut" style="font-size:13px">بالمعدل الحالي تحتاج قرابة {{ prog.months_left }} فترة لإكمال الساعات{% if prog.indirect_left %}، وبقي من غير المباشر {{ prog.indirect_left|floatformat:"-1" }} ساعة{% endif %}.</p>{% endif %}
+{% if prog.done %}<p class="tag ok">🎓 اكتملت الساعات المطلوبة. اطلب التحقق النهائي من المشرف.</p>{% endif %}</div>
+
+{% if is_supervisee and not c.final_signed_at %}
+{% if open %}<div class="card" id="p{{ open.pk }}"><div class="row sb"><h2 style="margin:0">الفترة المفتوحة: {{ open.start|date:"Y-m-d" }} إلى {{ open.end|date:"Y-m-d" }}</h2>{% if open.status == "returned" %}<span class="tag bad">أُعيدت للتصحيح</span>{% endif %}</div>
+{% if open.status == "returned" and open.rating_notes %}<p class="tag warn">ملاحظة المشرف: {{ open.rating_notes }}</p>{% endif %}
+<details{% if entry_form.errors %} open{% endif %} style="margin:8px 0"><summary class="btn pri" style="display:inline-block">+ تسجيل ساعات</summary>
+<form method="post" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="entry_add">{{ entry_form.as_p }}<button class="btn pri">حفظ</button></form></details>
+{% for p in periods %}{% if p.pk == open.pk %}{% include "core/_fw_period.html" with s=p.s %}
+{% if p.entries_list %}<div class="tscroll"><table class="t"><tr><th>التاريخ</th><th>النوع</th><th>المدة</th><th>النشاط</th><th></th></tr>{% for e in p.entries_list %}<tr><td>{{ e.date|date:"Y-m-d" }}{% if e.start_time %} {{ e.start_time|time:"H:i" }}{% endif %}</td><td>{{ e.kind_short }}{% if e.is_supervision %}{% if e.live %} · مباشر{% endif %}{% endif %}{% if e.observation %} · ملاحظة{% endif %}</td><td>{{ e.minutes }} د</td><td>{{ e.activity }}</td>
+<td><form method="post" onsubmit="return confirm('حذف التسجيل؟')">{% csrf_token %}<input type="hidden" name="action" value="entry_delete"><input type="hidden" name="entry" value="{{ e.pk }}"><button class="btn sm danger">حذف</button></form></td></tr>{% endfor %}</table></div>{% endif %}
+<form method="post" style="margin-top:10px" onsubmit="return confirm('رفع الفترة للمشرف؟ لن تستطيع تعديلها إلا إن أعادها لك.')">{% csrf_token %}<input type="hidden" name="action" value="period_submit"><input type="hidden" name="period" value="{{ p.pk }}"><button class="btn pri">رفع الفترة للمشرف للتوقيع</button>{% if not p.s.ok %} <span class="mut" style="font-size:13px">الفترة لا تستوفي كل الشروط بعد، فلن تُحتسب ساعاتها إن وُقّعت هكذا.</span>{% endif %}</form>
+{% endif %}{% endfor %}</div>
+{% else %}<div class="card"><form method="post" class="row">{% csrf_token %}<input type="hidden" name="action" value="period_new">{% if not periods %}<label>بداية أول فترة <input type="date" name="start" value="{{ next_start|date:'Y-m-d' }}"></label>{% endif %}<button class="btn pri">فتح فترة جديدة{% if periods %} تبدأ {{ next_start|date:"Y-m-d" }}{% endif %}</button></form></div>{% endif %}
+{% endif %}
+
+<h2>الفترات</h2>
+{% for p in periods %}{% if not is_supervisee or p.pk != open.pk or c.final_signed_at %}<div class="card" id="p{{ p.pk }}"><div class="row sb"><b>{{ p.start|date:"Y-m-d" }} إلى {{ p.end|date:"Y-m-d" }}</b><span class="row"><span class="tag {% if p.status == 'signed' %}ok{% elif p.status == 'returned' %}bad{% elif p.status == 'submitted' %}warn{% endif %}">{{ p.get_status_display }}</span><a class="btn sm" target="_blank" href="{% url 'fieldwork_print' p.pk %}">طباعة السجل</a></span></div>
+{% if p.status == "signed" %}{% include "core/_fw_period.html" with s=p.summary %}<p class="mut" style="font-size:13px">وقّعها {{ p.signed_name }} في {{ p.signed_at|date:"Y-m-d H:i" }} · التقييم: <b>{{ p.get_rating_display }}</b>{% if p.rating_notes %} · {{ p.rating_notes }}{% endif %}</p>
+{% else %}{% include "core/_fw_period.html" with s=p.s %}{% endif %}
+<details><summary class="mut">الساعات المسجّلة ({{ p.entries_list|length }})</summary><div class="tscroll"><table class="t"><tr><th>التاريخ</th><th>النوع</th><th>المدة</th><th>النشاط</th></tr>{% for e in p.entries_list %}<tr><td>{{ e.date|date:"Y-m-d" }}</td><td>{{ e.kind_short }}{% if e.is_supervision and e.live %} · مباشر{% endif %}{% if e.observation %} · ملاحظة{% endif %}</td><td>{{ e.minutes }} د</td><td>{{ e.activity }}</td></tr>{% endfor %}</table></div></details>
+{% if is_supervisor and p.status == "submitted" %}<form method="post" class="card" style="background:#f8fbfa;margin-top:10px">{% csrf_token %}<input type="hidden" name="period" value="{{ p.pk }}">
+<p><label>تقييم أداء المرشح في الفترة</label>{% for k, l in ratings %}<label style="font-weight:500;margin-inline-end:14px"><input type="radio" name="rating" value="{{ k }}"{% if forloop.first %} required{% endif %}> {{ l }}</label>{% endfor %}</p>
+<p><label>ملاحظات (تظهر للمرشح)</label><textarea name="notes" rows="2"></textarea></p>
+<p><label>الاسم الكامل للتوقيع</label><input name="name" value="{{ request.user.get_full_name|default:request.user.name }}" style="max-width:320px"></p>
+<p><label style="font-weight:500"><input type="checkbox" name="attest" value="1"> {{ attest }}</label></p>
+<div class="row"><button class="btn pri" name="action" value="sign">توقيع الفترة</button><button class="btn" name="action" value="return" formnovalidate>إعادتها للتصحيح</button></div></form>{% endif %}
+</div>{% endif %}{% empty %}<p class="mut">لا توجد فترات بعد.</p>{% endfor %}
+
+<div class="card" id="files"><h2 style="margin-top:0">المرفقات</h2><p class="help">أرفق عقد الإشراف الموقّع، والنموذج الرسمي الموقّع لكل فترة، وشهادات المقررات. PDF أو صورة حتى 3 ميجابايت.</p>
+{% for f in files %}<div class="row sb" style="border-top:1px solid #eef2f5;padding:6px 0"><span><a href="{% url 'fieldwork_file' f.pk %}" target="_blank">{{ f.title }}</a> <span class="tag">{{ f.get_kind_display }}</span>{% if f.period %} <span class="mut" style="font-size:12px">فترة {{ f.period.start|date:"Y-m-d" }}</span>{% endif %}</span>
+{% if f.uploaded_by_id == request.user.pk %}<form method="post" onsubmit="return confirm('حذف المرفق؟')">{% csrf_token %}<input type="hidden" name="action" value="file_delete"><input type="hidden" name="file" value="{{ f.pk }}"><button class="btn sm danger">حذف</button></form>{% endif %}</div>{% empty %}<p class="mut">لا توجد مرفقات. عقد الإشراف الموقّع شرط قبل بدء احتساب الساعات.</p>{% endfor %}
+{% if is_supervisee or is_supervisor %}<form method="post" enctype="multipart/form-data" class="grid g2" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="file_upload">
+<p><label>نوع المرفق</label><select name="kind">{% for k, l in file_kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></p>
+<p><label>للفترة (اختياري)</label><select name="period"><option value="">—</option>{% for p in periods %}<option value="{{ p.pk }}">{{ p.start|date:"Y-m-d" }} إلى {{ p.end|date:"Y-m-d" }}</option>{% endfor %}</select></p>
+<p><label>العنوان</label><input name="title" maxlength="150"></p><p><label>الملف</label><input type="file" name="file" accept="application/pdf,image/png,image/jpeg" required></p>
+<p><button class="btn pri">رفع</button></p></form>{% endif %}</div>
+
+<div class="card" id="final"><h2 style="margin-top:0">التحقق النهائي</h2>
+{% if c.final_signed_at %}<p class="tag ok">وقّعه {{ c.final_signed_name }} في {{ c.final_signed_at|date:"Y-m-d" }}</p><p><a class="btn" target="_blank" href="{% url 'fieldwork_final_print' c.pk %}">طباعة ملخص التحقق النهائي</a></p>
+{% elif is_supervisor and c.end_date %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="final_sign"><p>الساعات المحتسبة: <b>{{ prog.usable|floatformat:"-1" }}</b> من {{ prog.required }} · غير مباشر {{ prog.indirect|floatformat:"-1" }} · مباشر {{ prog.direct|floatformat:"-1" }}</p>
+<p><label>الاسم الكامل للتوقيع</label><input name="name" style="max-width:320px"></p><p><label style="font-weight:500"><input type="checkbox" name="attest" value="1"> أشهد بأن الساعات الموضحة أُنجزت تحت إشرافي ووفق متطلبات البورد.</label></p><button class="btn pri">توقيع التحقق النهائي</button></form>
+{% elif is_supervisee %}<p class="help">عند اكتمال ساعاتك أو انتهاء العقد مع هذا المشرف، اطلب التحقق النهائي. يجب أن تكون كل الفترات التي فيها ساعات موقّعة.</p><form method="post" onsubmit="return confirm('طلب التحقق النهائي يُنهي العقد. متابعة؟')">{% csrf_token %}<input type="hidden" name="action" value="final_request"><button class="btn">طلب التحقق النهائي</button></form>
+{% else %}<p class="mut">لم يُطلب بعد.</p>{% endif %}</div>
+<p class="help">بورد QABA يشترط نماذجه الرسمية للسجل الشهري والتحقق النهائي. انقل أرقام «طباعة السجل» إلى النموذج الرسمي، ثم أرفق النسخة الموقّعة هنا. احتفظ بالسجلات 7 سنوات على الأقل.</p>
+{% endblock %}

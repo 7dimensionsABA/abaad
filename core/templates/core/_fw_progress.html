@@ -1,0 +1,2 @@
+<div class="fwbar" title="{{ p.pct }}%"><span style="width:{{ p.pct }}%"></span></div>
+<div class="mut" style="font-size:13px">{{ p.usable|floatformat:"-1" }} من {{ p.required }} ساعة ({{ p.pct }}%) · غير مباشر {{ p.indirect|floatformat:"-1" }} (المطلوب {{ p.min_indirect }} على الأقل) · مباشر {{ p.direct|floatformat:"-1" }} (الحد {{ p.max_direct }}){% if p.pending %} · بانتظار التوقيع {{ p.pending|floatformat:"-1" }}{% endif %}</div>

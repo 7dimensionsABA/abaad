@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}{% block title %}سجل الخبرة الميدانية{% endblock %}
+{% block content %}
+<div class="row sb"><h1>سجل الخبرة الميدانية</h1><div class="row">{% if manager %}<a class="btn" href="{% url 'fieldwork_tracks' %}">مسارات الشهادات</a>{% endif %}<a class="btn pri" href="{% url 'fieldwork_new' %}">عقد إشراف جديد</a></div></div>
+<p class="help">سجّل ساعات خبرتك الميدانية لشهادة QBA أو QASP-S يوماً بيوم. يحسب أبعاد كل فترة (حتى 30 يوماً) ويفحصها بمعايير البورد: نسبة الإشراف، والإشراف الجماعي، واللقاء المباشر، والحد الأدنى والأعلى للساعات. ثم يراجعها مشرفك ويقيّم أداءك ويوقّعها.</p>
+{% if mine %}<h2>عقودي</h2>{% for r in mine %}{% include "core/_fw_card.html" %}{% endfor %}{% endif %}
+{% if supervising %}<h2>أشرف عليهم</h2>{% for r in supervising %}{% include "core/_fw_card.html" %}{% endfor %}{% endif %}
+{% if others %}<h2>كل عقود المركز</h2>{% for r in others %}{% include "core/_fw_card.html" %}{% endfor %}{% endif %}
+{% if not mine and not supervising and not others %}<div class="card"><p>لا توجد عقود إشراف بعد. ابدأ بـ<b>عقد إشراف جديد</b>: اختر المسار (QBA أو QASP-S) ومشرفك وتاريخ البداية.</p></div>{% endif %}
+{% endblock %}

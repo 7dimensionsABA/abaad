@@ -26,6 +26,7 @@ PERMS = OrderedDict([
     ("supervision_log", ("تسجيل الإشراف ومتابعة نسبته", "إدارة الأداء")),
     ("training_manage", ("إعداد وحدات التدريب وتقييم المتدربين", "إدارة الأداء")),
     ("performance_manage", ("بطاقات الأداء وأهدافه وتشخيص أسبابه", "إدارة الأداء")),
+    ("ratings_view", ("رؤية تقييمات الأسر لكل أخصائي وفريق", "إدارة الأداء")),
     ("export", ("تصدير البيانات إلى Excel", "التقارير")),
     ("notes_add", ("إضافة التوصيات", "التقارير")),
     ("records_delete_any", ("حذف تسجيلات الآخرين", "الإدارة")),
@@ -85,6 +86,8 @@ FEATURES = OrderedDict([
     ("pdc", "تشخيص أسباب الأداء (PDC-HS)"),
     ("obm_dashboard", "نظام الأداء في المركز (تحليل الأنظمة السلوكية)"),
     ("evidence_full", "الدليل العلمي المفصّل مع المراجع"),
+    ("family_ratings", "تقييم الأسر للأخصائيين والفرق"),
+    ("fieldwork", "سجل الخبرة الميدانية لمرشحي QBA وQASP-S"),
 ])
 
 # انطلاقة (مجانية): جمع البيانات الأساسي فقط
@@ -92,7 +95,7 @@ _FREE = {"live_session", "behavior"}
 # المحترف: كل الأدوات السريرية وفريق صغير
 _PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa", "reports", "family_report",
                 "parent_portal", "export", "team", "approvals", "maintenance", "competency", "session_notes", "decision_rules",
-                "network_hire", "integrity", "supervision", "bst", "recognition", "evidence_full"}
+                "network_hire", "integrity", "supervision", "bst", "recognition", "evidence_full", "family_ratings", "fieldwork"}
 # المؤسسات: المحترف + الإدارة والفروع
 _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch",
                   "scorecard", "perf_goals", "pdc", "obm_dashboard"}
