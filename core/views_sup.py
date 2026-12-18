@@ -52,7 +52,9 @@ def reviews(request):
         return redirect("reviews")
     reports = MonthlyReport.objects.filter(child__in=kids, child__is_active=True, status="draft").select_related("child", "created_by").order_by("month")
     plans = BehaviorPlan.objects.filter(child__in=kids, child__is_active=True, status="draft").select_related("child", "updated_by").order_by("updated_at")
-    return render(request, "core/sup_reviews.html", {"reports": reports, "plans": plans, "nav": "sup_reviews"})
+    from . import caseteam as CT
+    due = CT.due_by_owner(request.center) if CT.enabled(request.center) else []
+    return render(request, "core/sup_reviews.html", {"reports": reports, "plans": plans, "nav": "sup_reviews", "due_by_owner": due})
 
 
 # ---------------------------------------------------------------- اختبارات الاحتفاظ والتعميم

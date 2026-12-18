@@ -17,6 +17,43 @@
 {% empty %}<tr><td colspan="4" class="mut">لا توجد جلسات بعد. ابدأ من «بدء الجلسة الحية».</td></tr>{% endfor %}</table></div>
 </div>
 
+{% if ct %}<div class="card" id="case-team">
+<div class="row sb"><h2>فريق الحالة</h2></div>
+{% if ct.missing %}<ul class="msgs"><li class="warning">لم يُعيَّن الأخصائي المسؤول عن الحالة بعد.{% if ct_set.lead_required %} تعيينه شرط قبل أول جلسة.{% endif %}</li></ul>{% endif %}
+<table class="t"><tr><th>التخصص</th><th>الأخصائي المسؤول</th><th>الآن</th><th></th></tr>
+{% for r in ct.rows %}<tr><td>{{ r.lead.get_discipline_display }}</td><td><b>{{ r.lead.user.name }}</b> <span class="tag p">المسؤول</span></td>
+<td>{% if r.cover %}يغطّي <b>{{ r.cover.to_user.name }}</b> حتى {{ r.cover.end|date:"Y-m-d" }}{% else %}<span class="mut">—</span>{% endif %}</td>
+<td class="noprint">{% if r.lead.user == request.user or ct_assign or ct_decide %}<details><summary>تمرير الحالة</summary>
+<form method="post" action="{% url 'case_handover' child.pk %}" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="discipline" value="{{ r.lead.discipline }}">
+<p><label>النوع</label><select name="kind"><option value="cover">تغطية مؤقتة بفترة</option>{% if r.lead.user == request.user or ct_assign or ct_decide %}<option value="transfer">نقل المسؤولية نهائياً</option>{% endif %}</select></p>
+<p><label>إلى الزميل</label><select name="to_user" required>{% for u in ct_staff %}{% if u.pk != r.lead.user_id %}<option value="{{ u.pk }}">{{ u.name }}</option>{% endif %}{% endfor %}</select></p>
+<div class="grid g2"><p><label>من (للتغطية)</label><input type="date" name="start" value="{{ today|date:'Y-m-d' }}"></p><p><label>إلى (للتغطية)</label><input type="date" name="end"></p></div>
+<p><label>ملاحظة (اختياري)</label><input name="note" maxlength="300"></p>
+<p class="help">التغطية: تنتقل تنبيهات الحالة للزميل في الفترة فقط ثم تعود تلقائياً{% if ct_set.cover_approval %}، بعد اعتماد المشرف{% endif %}. النقل: يصبح الزميل المسؤول ويصله ملخص الحالة والتقارير المفتوحة{% if ct_set.transfer_approval %}، بعد اعتماد المشرف{% endif %}.</p>
+<button class="btn sm pri">إرسال</button></form></details>{% endif %}
+{% if ct_assign %}<form method="post" action="{% url 'case_assign' child.pk %}" style="margin-top:6px" onsubmit="return confirm('إزالة الأخصائي المسؤول عن هذا التخصص؟')">{% csrf_token %}<input type="hidden" name="discipline" value="{{ r.lead.discipline }}"><button class="btn sm danger" name="action" value="remove">إزالة</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="4" class="mut">لا يوجد أخصائي مسؤول بعد.</td></tr>{% endfor %}
+</table>
+{% if ct_assign %}<details style="margin-top:10px"{% if ct.missing %} open{% endif %}><summary>+ تعيين الأخصائي المسؤول</summary>
+<form method="post" action="{% url 'case_assign' child.pk %}" class="row" style="margin-top:8px">{% csrf_token %}
+<select name="discipline" required>{% for k,l in disciplines %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+<select name="user" required>{% for u in ct_staff %}<option value="{{ u.pk }}">{{ u.name }}{% if u.discipline %} · {{ u.get_discipline_display }}{% endif %}</option>{% endfor %}</select>
+<button class="btn pri">تعيين</button></form>
+<p class="help">مسؤول واحد لكل تخصص. يُعدّ التقييم الأولي وتقارير التقدم، وتصله تنبيهات الحالة مع المشرف. تعيين مسؤول جديد لنفس التخصص يستبدل السابق.</p></details>{% endif %}
+
+<h3 style="margin-top:14px">المشاركون</h3>
+<p>{% for u in ct.members %}<span class="tag">{{ u.name }}</span>{% if ct_assign %}<form method="post" action="{% url 'case_member' child.pk %}" style="display:inline">{% csrf_token %}<input type="hidden" name="user" value="{{ u.pk }}"><button class="btn sm" name="action" value="remove" title="إزالة من الفريق">×</button></form>{% endif %} {% empty %}<span class="mut">لا مشاركين غير المسؤول.</span>{% endfor %}</p>
+{% if ct.subs %}<p class="help">بديل مؤقت اليوم: {% for u in ct.subs %}<b>{{ u.name }}</b>{% if not forloop.last %}، {% endif %}{% endfor %}. يرى الملف يوم موعده فقط.</p>{% endif %}
+{% for s in ct.suggest %}<div class="row" style="margin-top:6px"><span>💡 {{ s.user.name }} أعطى الطفل {{ s.n }} جلسات بديلاً هذا الشهر.</span>{% if ct_assign %}<form method="post" action="{% url 'case_member' child.pk %}">{% csrf_token %}<input type="hidden" name="user" value="{{ s.user.pk }}"><button class="btn sm pri">إضافته مشاركاً</button></form>{% endif %}</div>{% endfor %}
+
+{% if ct.pending %}<h3 style="margin-top:14px">طلبات بانتظار الاعتماد</h3>
+<table class="t">{% for h in ct.pending %}<tr><td>{{ h.get_kind_display }} · {{ h.get_discipline_display }}</td><td>{{ h.from_user.name|default:"—" }} ← <b>{{ h.to_user.name }}</b>{% if h.kind == "cover" %} <span class="mut">{{ h.start|date:"Y-m-d" }} إلى {{ h.end|date:"Y-m-d" }}</span>{% endif %}{% if h.note %}<br><span class="mut">{{ h.note }}</span>{% endif %}</td>
+<td class="noprint"><form method="post" action="{% url 'case_decide' child.pk h.pk %}" class="row">{% csrf_token %}
+{% if ct_decide %}<button class="btn sm ok" name="action" value="approve">اعتماد</button><button class="btn sm danger" name="action" value="reject">رفض</button>{% endif %}
+{% if h.requested_by == request.user or ct_decide %}<button class="btn sm" name="action" value="cancel">إلغاء</button>{% endif %}</form></td></tr>{% endfor %}</table>{% endif %}
+{% if ct.upcoming %}<p class="help" style="margin-top:10px">تغطيات معتمدة: {% for h in ct.upcoming %}{{ h.to_user.name }} ({{ h.get_discipline_display }}) من {{ h.start|date:"Y-m-d" }} إلى {{ h.end|date:"Y-m-d" }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+</div>{% endif %}
+
 <div class="card" id="parents">
 <div class="row sb"><h2>أولياء الأمور</h2></div>
 {% if not portal_on %}<p class="mut">بوابة ولي الأمر غير متاحة في باقة المركز الحالية.</p>{% else %}

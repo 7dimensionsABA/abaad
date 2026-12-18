@@ -20,5 +20,5 @@
   {% if forloop.counter == 2 %}{% include "core/_dose_timeline.html" %}{% endif %}
   {% if forloop.counter == 3 and d.assessment %}{% for r in d.assessment.rows %}<div class="dom"><span class="n">{{ r.domain }}</span><span class="bar"><i style="width:{{ r.pct }}%"></i></span><span class="p">{{ r.pct }}%</span></div>{% endfor %}{% endif %}
   <p>{{ text }}</p></div>{% endfor %}
-{% if rep.status == 'approved' %}<div class="ap">معتمد من {{ rep.approved_by.name }} بتاريخ {{ rep.approved_at|date:"Y-m-d" }}</div>{% else %}<p class="mut" style="margin-top:14px">مسودة غير معتمدة</p>{% endif %}
+{% if rep.status == 'approved' %}<div class="ap">{% if rep.created_by %}أعدّه: {{ rep.created_by.name }}{% endif %}{% if rep.approved_by %}{% if rep.created_by %} · {% endif %}اعتمده: {{ rep.approved_by.name }}{% endif %} — {{ rep.approved_at|date:"Y-m-d" }}</div>{% else %}<p class="mut" style="margin-top:14px">مسودة غير معتمدة</p>{% endif %}
 {% endblock %}

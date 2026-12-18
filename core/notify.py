@@ -91,6 +91,24 @@ TEMPLATES.insert(7, {"key": "achievement_parent", "label": "بطاقة الإن�
                      "subject": "🏅 بطاقة إنجاز {الطفل} لشهر {الشهر}",
                      "body": "مرحباً {ولي_الأمر}،\n\nانتهى شهر {الشهر}، وهذه حصيلة {الطفل}: {الإنجاز}\n\n"
                              "جهزنا لكم بطاقة إنجاز بصورة جميلة تشاركونها مع العائلة:\n{رابط_البوابة}"})
+# فريق الحالة: المسؤولية والتمرير واستحقاق التقارير (core/caseteam.py)
+TEMPLATES += [
+    {"key": "case_lead_staff", "label": "تعيينك أخصائياً مسؤولاً", "group": STAFF, "channel": APP,
+     "vars": ["الطفل", "التخصص", "الملخص"],
+     "subject": "", "body": "أصبحت الأخصائي المسؤول عن {الطفل} ({التخصص}). {الملخص}"},
+    {"key": "case_handover_staff", "label": "طلب تمرير حالة بانتظار الاعتماد", "group": STAFF, "channel": APP,
+     "vars": ["الطفل", "النوع", "إلى", "التخصص"],
+     "subject": "", "body": "طلب {النوع} لـ{الطفل} ({التخصص}) إلى {إلى} بانتظار اعتمادك."},
+    {"key": "case_cover_staff", "label": "بدء تغطية مؤقتة", "group": STAFF, "channel": APP,
+     "vars": ["الطفل", "التخصص", "الفترة"],
+     "subject": "", "body": "تغطّي حالة {الطفل} ({التخصص}) {الفترة}، وتصلك تنبيهاتها في هذه الفترة."},
+    {"key": "report_due_staff", "label": "تقرير مستحق قريباً", "group": STAFF, "channel": APP,
+     "vars": ["الطفل", "التقرير", "التاريخ"],
+     "subject": "", "body": "{التقرير} لـ{الطفل} مستحق بتاريخ {التاريخ}."},
+    {"key": "member_suggest_staff", "label": "اقتراح إضافة بديل مشاركاً", "group": STAFF, "channel": APP,
+     "vars": ["الطفل", "الأخصائي", "العدد"],
+     "subject": "", "body": "{الأخصائي} أعطى {الطفل} {العدد} هذا الشهر بديلاً. هل تضيفه مشاركاً في فريق الحالة؟"},
+]
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 LOW_LEFT = 2
@@ -520,3 +538,61 @@ SAMPLE = {"الطفل": "ريم", "المركز": "المركز", "ولي_الأ
           "نشاط_البيت": "اطلبوا منها اختيار الفاكهة بالكلمة قبل إعطائها لها",
           "التحدي": "تطلب الماء بكلمة «ماء» في كل وجبة", "الطريقة": "ضعوا الكوب قريباً، وانتظروا 5 ثوانٍ لتطلب، وامدحوها فوراً.",
           "الأيام": 5, "الشهر": "ديسمبر 2026"}
+
+
+# فريق الحالة ------------------------------------------------------------------
+
+def _case_on(center):
+    from . import caseteam as CT
+    return CT.enabled(center)
+
+
+def case_lead_assigned(lead, handover=False):
+    from . import caseteam as CT
+    child = lead.child
+    _app(child.center, "case_lead_staff", [lead.user],
+         {"الطفل": first_name(child), "التخصص": lead.get_discipline_display(), "الملخص": CT.summary(child)},
+         f"/children/{child.pk}/?tab=info#case-team")
+
+
+def case_handover_pending(h):
+    from . import caseteam as CT
+    users = [u for u in CT.approvers(h.child.center) if u.pk != getattr(h.requested_by, "pk", None)]
+    _app(h.child.center, "case_handover_staff", users,
+         {"الطفل": first_name(h.child), "النوع": h.get_kind_display(), "إلى": h.to_user.name, "التخصص": h.get_discipline_display()},
+         f"/children/{h.child.pk}/?tab=info#case-team")
+
+
+def case_cover_started(h):
+    period = f"من {h.start:%Y-%m-%d} إلى {h.end:%Y-%m-%d}" if h.start and h.end else ""
+    _app(h.child.center, "case_cover_staff", [h.to_user],
+         {"الطفل": first_name(h.child), "التخصص": h.get_discipline_display(), "الفترة": period},
+         f"/children/{h.child.pk}/?tab=info#case-team")
+
+
+def send_case(now=None):
+    """مرة يومياً بعد ساعة المركز: التقارير المستحقة قريباً (للمسؤول أو البديل والمشرفين)، واقتراح إضافة البدلاء."""
+    from . import caseteam as CT
+    from . import permissions as P
+    from .models import Center
+    now = now or timezone.now()
+    local = timezone.localtime(now)
+    today = local.date()
+    n = 0
+    for center in Center.objects.filter(is_active=True):
+        if not _case_on(center) or local.hour < center.daily_hour or not once("case_run", f"{center.pk}:{today}"):
+            continue
+        if P.has_feature(center, "reports"):
+            for x in CT.reports_due(center, today):
+                if once("report_due", f"{x['child'].pk}:{x['kind']}:{x['due']}"):
+                    label = "التقييم الأولي" if x["kind"] == "initial" else "تقرير التقدم"
+                    n += _app(center, "report_due_staff", CT.case_recipients(x["child"], today),
+                              {"الطفل": first_name(x["child"]), "التقرير": label, "التاريخ": f"{x['due']:%Y-%m-%d}"},
+                              f"/children/{x['child'].pk}/?tab=reports")
+        for child in center.children.filter(is_active=True, transferred_at__isnull=True, appointments__date__gte=today.replace(day=1)).distinct():
+            for s in CT.suggestions(child, today):
+                if once("member_suggest", f"{child.pk}:{s['user'].pk}:{today:%Y-%m}"):
+                    n += _app(center, "member_suggest_staff", CT.approvers(center),
+                              {"الطفل": first_name(child), "الأخصائي": s["user"].name, "العدد": count_label(s["n"])},
+                              f"/children/{child.pk}/?tab=info#case-team")
+    return n

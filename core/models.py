@@ -62,6 +62,8 @@ class Center(models.Model):
     max_staff = models.PositiveIntegerField("حد الحسابات (استثناء)", null=True, blank=True, help_text="فارغ = حد الباقة. أولياء الأمور لا يُحسبون")
     features_override = models.JSONField("استثناءات الميزات", default=dict, blank=True, help_text='مثال: {"migration": true, "audit": false}')
     role_perms = models.JSONField("تخصيص صلاحيات الأدوار", default=dict, blank=True)
+    case_settings = models.JSONField("إعدادات فريق الحالة واعتماد التقارير", default=dict, blank=True,
+                                     help_text="فارغ = القيم الافتراضية. انظر core/caseteam.py")
     subscription_ends = models.DateField("نهاية الاشتراك", null=True, blank=True)
     is_active = models.BooleanField("مفعّل", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1937,3 +1939,44 @@ class Endorsement(models.Model):
 
     class Meta:
         unique_together = [("profile", "by", "skill")]
+
+
+class CaseLead(models.Model):
+    """الأخصائي المسؤول عن الحالة في تخصص واحد. يعيّنه المشرف أو من يحدده المركز، ولا يُستمد من الجدولة."""
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="leads")
+    discipline = models.CharField("التخصص", max_length=5, choices=DISCIPLINES)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="led_cases",
+                             verbose_name="الأخصائي المسؤول")
+    assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    assigned_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("child", "discipline")]
+        ordering = ["discipline"]
+        verbose_name = "أخصائي مسؤول"
+        verbose_name_plural = "الأخصائيون المسؤولون"
+
+    def __str__(self):
+        return f"{self.child} — {self.get_discipline_display()}: {self.user}"
+
+
+class CaseHandover(models.Model):
+    """تمرير الحالة: تغطية مؤقتة بفترة محددة، أو نقل المسؤولية نهائياً."""
+    KINDS = [("cover", "تغطية مؤقتة"), ("transfer", "نقل المسؤولية")]
+    STATUSES = [("pending", "بانتظار الاعتماد"), ("approved", "معتمد"), ("rejected", "مرفوض"), ("cancelled", "ملغى")]
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="handovers")
+    discipline = models.CharField(max_length=5, choices=DISCIPLINES)
+    kind = models.CharField(max_length=10, choices=KINDS)
+    from_user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    to_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="case_handovers")
+    start = models.DateField("من", null=True, blank=True)
+    end = models.DateField("إلى", null=True, blank=True)
+    note = models.CharField("ملاحظة", max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="pending")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]

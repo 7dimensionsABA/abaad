@@ -5,6 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from . import caseteam as CT
 from . import initial_report as R
 from . import permissions as P
 from .access import audit, get_child, requires
@@ -26,7 +27,7 @@ def initial_new(request, pk):
 def initial_edit(request, pk, rid):
     child = get_child(request, pk)
     rep = get_object_or_404(child.initial_reports, pk=rid)
-    approver = P.can_approve(request)
+    approver = CT.can_finalize(request, "initial")
     if request.method == "POST":
         act = request.POST.get("action", "save")
         if rep.status == "approved" and not approver:
@@ -44,7 +45,9 @@ def initial_edit(request, pk, rid):
             rep.sections = {k: request.POST.get(k, "") for k, _ in R.SECTIONS}
             messages.success(request, "✓ حُفظ التقرير")
         if act == "approve" and approver:
-            rep.status, rep.approved_by, rep.approved_at = "approved", request.user, timezone.now()
+            # بدون اشتراط الاعتماد في إعدادات المركز: يُنشر باسم من أعدّه فقط
+            by = request.user if CT.needs_approval(request.center, "initial") else None
+            rep.status, rep.approved_by, rep.approved_at = "approved", by, timezone.now()
             messages.success(request, "✓ اعتُمد التقرير، ويظهر الآن لولي الأمر")
         elif act != "approve":
             rep.status, rep.approved_by, rep.approved_at = "draft", None, None
@@ -53,6 +56,7 @@ def initial_edit(request, pk, rid):
         return redirect("initial_report", pk=child.pk, rid=rep.pk)
     return render(request, "core/initial_report.html", {
         "child": child, "rep": rep, "nav": "children", "approver": approver, "d": rep.data,
+        "needs_approval": CT.needs_approval(request.center, "initial"),
         "fields": [(k, label, rep.sections.get(k, "")) for k, label in R.SECTIONS]})
 
 
@@ -61,7 +65,7 @@ def initial_edit(request, pk, rid):
 def initial_delete(request, pk, rid):
     child = get_child(request, pk)
     rep = get_object_or_404(child.initial_reports, pk=rid)
-    if rep.status == "approved" and not P.can_approve(request):
+    if rep.status == "approved" and not CT.can_finalize(request, "initial"):
         raise PermissionDenied
     rep.delete()
     audit(request, "initial_report_delete", child)
