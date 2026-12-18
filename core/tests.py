@@ -3487,6 +3487,16 @@ class GuidePagesTests(Base):
         self.assertNotContains(self.client.get("/help/"), "ما الجديد")
         self.assertRedirects(self.client.get("/help/new/"), "/help/")
 
+    def test_whats_new_returns_after_launch_with_new_entries_only(self):
+        import datetime as dt
+        from . import guide as G
+        self.assertFalse(G.news_on())
+        with patch("core.guide._today", lambda: G.NEWS_FROM + dt.timedelta(days=1)), patch("core.guide.changes", lambda: [
+                {"date": G.NEWS_FROM - dt.timedelta(days=5), "roles": G.ROLE_KEYS, "feature": "", "title": "قديم"},
+                {"date": G.NEWS_FROM, "roles": G.ROLE_KEYS, "feature": "", "title": "جديد"}]):
+            self.assertTrue(G.news_on())
+            self.assertEqual([c["title"] for c in G.changes_for("therapist", self.c1)], ["جديد"])
+
     @patch("core.guide.SHOW_NEWS", True)
     def test_whats_new_badge_until_visited(self):
         User.objects.filter(username="th").update(date_joined=timezone.now() - timedelta(days=3650))
