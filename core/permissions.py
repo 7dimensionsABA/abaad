@@ -178,7 +178,12 @@ def yearly_total(plan_key, n_children, kind="center"):
     if flat is not None:
         return flat
     n = max(n_children, p.get("min_children", 0))
-    return n * yearly_price_per_child(plan_key, n)
+    total = n * yearly_price_per_child(plan_key, n)
+    # قاعدة «لن تدفع أكثر من الشريحة التالية»: لا يتجاوز المبلغ سعر أقل عدد في أي شريحة أعلى
+    for start, price in p.get("tiers") or []:
+        if start > n:
+            total = min(total, start * price)
+    return total
 
 
 def launch_price(price):

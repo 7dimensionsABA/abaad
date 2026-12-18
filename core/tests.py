@@ -387,7 +387,14 @@ class PricingTests(TestCase):
         self.assertEqual(P.yearly_total("pro", 5, "solo"), 990)  # الأخصائي المستقل مبلغ ثابت
         self.assertEqual(P.yearly_total("pro", 5, "supervision"), 0)  # مشترك الإشراف مجاناً
         self.assertEqual(P.yearly_total("center", 5), 15 * 179)  # الحد الأدنى 15 طفلاً
-        self.assertEqual(P.yearly_total("center", 49), 49 * 179)
+        self.assertEqual(P.yearly_total("center", 44), 44 * 179)
+        self.assertEqual(P.yearly_total("center", 45), 50 * 159)  # لن تدفع أكثر من الشريحة التالية
+        self.assertEqual(P.yearly_total("center", 49), 7950)
+        self.assertEqual(P.yearly_total("center", 87), 87 * 159)
+        self.assertEqual(P.yearly_total("center", 88), 13900)
+        self.assertEqual(P.yearly_total("center", 99), 13900)
+        totals = [P.yearly_total("center", n) for n in range(15, 160)]
+        self.assertEqual(totals, sorted(totals))  # لا يدفع مركز أكثر وعنده أطفال أقل
         self.assertEqual(P.yearly_total("center", 50), 50 * 159)
         self.assertEqual(P.yearly_total("center", 100), 100 * 139)
         self.assertEqual([P.launch_price(x) for x in (149, 179, 159, 139)], [119, 143, 127, 111])  # خصم التدشين 20%
