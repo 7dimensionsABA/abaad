@@ -28,6 +28,7 @@ from core import views_referrals as vref
 from core import views_signup as vsign
 from core import views_bip as vbip
 from core import views_guide as vg
+from core import access as vacc
 from core import views_obm as vo
 from core import views_evidence as vev
 
@@ -162,6 +163,7 @@ urlpatterns = [
     path("skills/", v.skills_bank, name="skills_bank"),
     path("audit/", v.audit_log, name="audit"),
     path("permissions/", v.permissions_page, name="permissions"),
+    path("locked/<slug:key>/", vacc.feature_locked, name="feature_locked"),
     path("children/<int:pk>/parents/invite/", vp.invite_create, name="invite_create"),
     path("children/<int:pk>/parents/<int:uid>/unlink/", vp.parent_unlink, name="parent_unlink"),
     path("children/<int:pk>/history/", vh.history_edit, name="history_edit"),

@@ -413,8 +413,37 @@ class NewFeatureTests(Base):
         self.login("sup")
         r = self.client.get(f"/children/{self.kid.pk}/")
         self.assertNotContains(r, "charts-all")
-        self.assertNotContains(r, "?tab=assessment")
+        # ميزات «المحترف» تظهر مقفلة: القسم بقفل، وفتحه يعرض العنوان والرسالة وزر مقارنة الباقات فقط
+        self.assertContains(r, "?tab=assessment")
+        self.assertContains(r, "هذه الميزة ليست متوفرة في باقتك")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=assessment")
+        self.assertContains(r, "اطلب من مدير المركز ترقية الباقة")
+        self.assertNotContains(r, "assessment/new/")
+        User.objects.create_user("adm1", password=PW, role="center_admin", center=self.c1)
+        self.login("adm1")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=assessment")
+        self.assertContains(r, "مقارنة الباقات")
+        self.assertContains(r, "/permissions/#plans")
+        self.login("sup")
         self.assertEqual(self.client.get(f"/children/{self.kid.pk}/assessment/new/").status_code, 402)
+
+    def test_free_plan_shows_pro_features_locked_in_menu(self):
+        self.c1.plan = "free"
+        self.c1.save()
+        self.login("sup")
+        r = self.client.get(f"/children/{self.kid.pk}/")
+        self.assertContains(r, "/locked/charts/")
+        self.assertNotContains(r, "/progress-watch/")  # رابط الميزة الحقيقي لا يظهر
+        r = self.client.get("/locked/charts/")
+        self.assertContains(r, "الرسوم البيانية")
+        self.assertContains(r, "هذه الميزة ليست متوفرة في باقتك")
+        # ميزات المؤسسات لا تظهر في الأساسية، والمحترف لا يرى أقفالاً
+        self.assertEqual(self.client.get("/locked/audit/").status_code, 403)
+        self.c1.plan = "pro"
+        self.c1.save()
+        r = self.client.get(f"/children/{self.kid.pk}/")
+        self.assertNotContains(r, "/locked/")
+        self.assertNotContains(r, "الشبكة المهنية")
 
     def test_trials_planned_per_goal(self):
         self.login("sup")
