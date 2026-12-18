@@ -382,15 +382,15 @@ class SecurityTests(TestCase):
 
 class PricingTests(TestCase):
     def test_yearly_totals(self):
-        self.assertEqual(P.yearly_total("pro", 3), 597)  # المراكز الصغيرة 199 للطفل
-        self.assertEqual(P.yearly_total("pro", 10, "center"), 1990)  # لا مبلغ ثابت للمراكز
-        self.assertEqual(P.yearly_total("pro", 5, "solo"), 1490)  # الأخصائي المستقل مبلغ ثابت
+        self.assertEqual(P.yearly_total("pro", 3), 447)  # المراكز الصغيرة 149 للطفل
+        self.assertEqual(P.yearly_total("pro", 10, "center"), 1490)  # لا مبلغ ثابت للمراكز
+        self.assertEqual(P.yearly_total("pro", 5, "solo"), 990)  # الأخصائي المستقل مبلغ ثابت
         self.assertEqual(P.yearly_total("pro", 5, "supervision"), 0)  # مشترك الإشراف مجاناً
-        self.assertEqual(P.yearly_total("center", 5), 15 * 209)  # الحد الأدنى 15 طفلاً
-        self.assertEqual(P.yearly_total("center", 49), 49 * 209)
-        self.assertEqual(P.yearly_total("center", 50), 50 * 199)
-        self.assertEqual(P.yearly_total("center", 100), 100 * 179)
-        self.assertEqual([P.launch_price(x) for x in (199, 209, 179)], [139, 146, 125])  # خصم التدشين 30%
+        self.assertEqual(P.yearly_total("center", 5), 15 * 179)  # الحد الأدنى 15 طفلاً
+        self.assertEqual(P.yearly_total("center", 49), 49 * 179)
+        self.assertEqual(P.yearly_total("center", 50), 50 * 159)
+        self.assertEqual(P.yearly_total("center", 100), 100 * 139)
+        self.assertEqual([P.launch_price(x) for x in (149, 179, 159, 139)], [119, 143, 127, 111])  # خصم التدشين 20%
 
     def test_children_limits_by_account_type(self):
         for kind, plan, n in [("center", "pro", 30), ("solo", "pro", 15), ("supervision", "pro", 15),
