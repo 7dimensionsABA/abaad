@@ -116,8 +116,8 @@ PLANS = OrderedDict([
     ("center", {"name": "المؤسسات", "features": _CENTER, "children": None, "staff": None, "min_children": 15,
                 "tiers": [(15, 179), (50, 159), (100, 139)], "trial": "trial_center"}),
 ])
-# خصم التدشين: 20% على السنة الأولى لأول 10 مراكز، في المحترف للمراكز الصغيرة وفي المؤسسات
-LAUNCH_DISCOUNT = 20
+# خصم التدشين: 30% على السنة الأولى لأول 10 مراكز، في المحترف للمراكز الصغيرة وفي المؤسسات
+LAUNCH_DISCOUNT = 30
 PLAN_CHOICES = [(k, v["name"]) for k, v in PLANS.items()]
 TRIAL_PLANS = {k for k, v in PLANS.items() if v.get("days")}
 
