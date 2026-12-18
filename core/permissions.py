@@ -97,23 +97,27 @@ _PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa",
 _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch",
                   "scorecard", "perf_goals", "pdc", "obm_dashboard"}
 
-# الأسعار بالريال لكل طفل نشط، غير شاملة ضريبة القيمة المضافة
+# الأسعار بالريال لكل طفل نشط، سنوية، غير شاملة ضريبة القيمة المضافة. مطابقة لصفحة «باقات أبعاد وأسعارها» على الموقع
 PLANS = OrderedDict([
     # children: حد الأطفال الافتراضي (None = حسب المقاعد المدفوعة في max_children)، staff: حد الحسابات (None = بلا حد)
     # for: أنواع الحسابات التي تُعرض لها الباقة عند التسجيل (solo أخصائي مستقل، center مركز)
-    # staff_by_type: حد الحسابات حسب نوع الحساب (يتقدّم على staff). أولياء الأمور لا يُحسبون
-    ("trial", {"name": "تجربة المحترف (14 يوماً)", "features": _PRO, "children": 10, "staff": 7, "staff_by_type": {"solo": 2, "supervision": 1},
-               "month": 0, "year": 0, "days": 14}),
-    ("trial_center", {"name": "تجربة المؤسسات (14 يوماً)", "features": _CENTER, "children": 20, "staff": 10,
-                      "month": 0, "year": 0, "days": 14}),
-    ("free", {"name": "انطلاقة", "features": _FREE, "children": 2, "staff": 1, "month": 0, "year": 0,
+    # staff_by_type / children_by_type: الحد حسب نوع الحساب (يتقدّم على staff / children). أولياء الأمور لا يُحسبون
+    ("trial", {"name": "تجربة المحترف (14 يوماً)", "features": _PRO, "children": 10, "staff": 5, "year": 0, "days": 14}),
+    # تجربة المؤسسات لا تُعرض عند التسجيل (المؤسسات بالتواصل معنا)، ويفعّلها مدير المنصة عند الحاجة
+    ("trial_center", {"name": "تجربة المؤسسات (14 يوماً)", "features": _CENTER, "children": 20, "staff": 10, "year": 0, "days": 14}),
+    ("free", {"name": "انطلاقة", "features": _FREE, "children": 2, "staff": 1, "year": 0,
               "for": ("solo", "center", "supervision")}),
-    ("pro", {"name": "المحترف", "features": _PRO, "children": None, "staff": 7, "staff_by_type": {"solo": 2, "supervision": 1},
-             "month": 23, "year": 199,
-             "cap": {"children": 15, "year": 1490}, "for": ("solo", "center", "supervision"), "trial": "trial"}),
-    ("center", {"name": "المؤسسات", "features": _CENTER, "children": None, "staff": None, "month": 20, "min_children": 15,
-                "tiers": [(15, 179), (30, 159), (60, 139)], "for": ("center",), "trial": "trial_center"}),
+    # المحترف: المراكز الصغيرة 149 للطفل حتى 30 طفلاً و7 حسابات، والأخصائي المستقل مبلغ ثابت 990 لحسابين حتى 15 طفلاً،
+    # ومشترك برنامج الإشراف مجاناً بحساب واحد حتى 15 طفلاً
+    ("pro", {"name": "المحترف", "features": _PRO, "children": None, "staff": 7, "year": 149,
+             "staff_by_type": {"solo": 2, "supervision": 1}, "children_by_type": {"center": 30, "solo": 15, "supervision": 15},
+             "flat_by_type": {"solo": 990, "supervision": 0}, "for": ("solo", "center", "supervision"), "trial": "trial"}),
+    # المؤسسات: من 15 طفلاً، والسعر حسب عدد الأطفال
+    ("center", {"name": "المؤسسات", "features": _CENTER, "children": None, "staff": None, "min_children": 15,
+                "tiers": [(15, 179), (50, 159), (100, 139)], "trial": "trial_center"}),
 ])
+# خصم التدشين: 20% على السنة الأولى لأول 10 مراكز، في المحترف للمراكز الصغيرة وفي المؤسسات
+LAUNCH_DISCOUNT = 20
 PLAN_CHOICES = [(k, v["name"]) for k, v in PLANS.items()]
 TRIAL_PLANS = {k for k, v in PLANS.items() if v.get("days")}
 
@@ -125,20 +129,17 @@ SIGNUP_ACCOUNT_TYPES = ACCOUNT_TYPES[:2]
 SIGNUP_COPY = {
     ("free", "solo"): {"tag": "مجانية دائماً", "price": "مجاناً", "cta": "ابدأ مجاناً",
                        "points": ["حتى طفلين", "الجلسة الحية وتسجيل السلوك", "بلا بطاقة دفع"]},
-    ("pro", "solo"): {"tag": "الأنسب للأخصائي المستقل", "price": "199 ر.س للطفل سنوياً · بحد أقصى 1490 ر.س حتى 15 طفلاً",
+    ("pro", "solo"): {"tag": "عرض الأخصائي المستقل", "price": "990 ر.س سنوياً · حسابان حتى 15 طفلاً",
                       "cta": "جرّب المحترف 14 يوماً",
                       "points": ["حسابان: لك ولمساعد أو أخصائي ظل", "الرسوم البيانية والتقييم وبنك المهارات", "التقارير الشهرية وتقرير الأسرة",
                                  "بوابة ولي الأمر", "أدوات الجلسة والدليل العلمي المفصّل"]},
     ("free", "center"): {"tag": "مجانية دائماً", "price": "مجاناً", "cta": "ابدأ مجاناً",
                          "points": ["حتى طفلين وحساب واحد", "الجلسة الحية وتسجيل السلوك", "مناسبة للتعرّف على المنصة"]},
-    ("pro", "center"): {"tag": "للمراكز الصغيرة", "price": "199 ر.س للطفل سنوياً · حتى 7 حسابات",
+    ("pro", "center"): {"tag": "عرض المراكز الصغيرة", "price": "149 ر.س للطفل سنوياً · حتى 30 طفلاً و7 حسابات",
                         "cta": "جرّب المحترف 14 يوماً",
                         "points": ["كل الأدوات السريرية", "فريق حتى 7 حسابات واعتماد المشرف",
-                                   "بوابة ولي الأمر والتقارير", "سجل الإشراف وسلامة التطبيق"]},
-    ("center", "center"): {"tag": "للمراكز المتوسطة والكبيرة", "price": "من 139 إلى 179 ر.س للطفل سنوياً (من 15 طفلاً)",
-                           "cta": "جرّب المؤسسات 14 يوماً",
-                           "points": ["كل ما في المحترف بلا حد للحسابات", "لوحة المركز وسجل العمليات",
-                                      "الفروع المتعددة وتخصيص الصلاحيات", "إدارة الأداء (OBM) ونقل بياناتكم السابقة"]},
+                                   "بوابة ولي الأمر والتقارير", "سجل الإشراف وسلامة التطبيق",
+                                   f"خصم التدشين {LAUNCH_DISCOUNT}% على السنة الأولى لأول 10 مراكز"]},
 }
 
 
@@ -154,8 +155,8 @@ def signup_plans(kind):
 
 
 def default_signup_plan(kind):
-    """الباقة المختارة مسبقاً: المحترف للأخصائي المستقل، والمؤسسات للمركز."""
-    return "center" if kind == "center" else "pro"
+    """الباقة المختارة مسبقاً: المحترف لكل الأنواع (المؤسسات بالتواصل معنا)."""
+    return "pro"
 
 
 def yearly_price_per_child(plan_key, n_children):
@@ -169,25 +170,37 @@ def yearly_price_per_child(plan_key, n_children):
     return p.get("year", 0)
 
 
-def yearly_total(plan_key, n_children):
-    """إجمالي الاشتراك السنوي (بدون الضريبة) لعدد أطفال معين، مع سقف الأخصائي المستقل وحد المؤسسات الأدنى."""
+def yearly_total(plan_key, n_children, kind="center"):
+    """إجمالي الاشتراك السنوي (بدون الضريبة وقبل خصم التدشين) لعدد أطفال ونوع حساب.
+    الأخصائي المستقل ومشترك الإشراف بمبلغ ثابت، والمؤسسات بحد أدنى 15 طفلاً."""
     p = PLANS.get(plan_key) or {}
+    flat = (p.get("flat_by_type") or {}).get(kind)
+    if flat is not None:
+        return flat
     n = max(n_children, p.get("min_children", 0))
     total = n * yearly_price_per_child(plan_key, n)
-    cap = p.get("cap")
-    if cap and n_children <= cap["children"]:
-        total = min(total, cap["year"])
+    # قاعدة «لن تدفع أكثر من الشريحة التالية»: لا يتجاوز المبلغ سعر أقل عدد في أي شريحة أعلى
+    for start, price in p.get("tiers") or []:
+        if start > n:
+            total = min(total, start * price)
     return total
+
+
+def launch_price(price):
+    """السعر بعد خصم التدشين، مقرّباً لأقرب ريال."""
+    return round(price * (100 - LAUNCH_DISCOUNT) / 100)
 
 
 def price_label(plan):
     if plan.get("tiers"):
-        return f"من {plan['tiers'][-1][1]} إلى {plan['tiers'][0][1]} ر.س للطفل سنوياً (من {plan['min_children']} أطفال)"
+        lo, hi = plan["tiers"][-1][1], plan["tiers"][0][1]
+        return f"من {lo} إلى {hi} ر.س للطفل سنوياً (من {plan['min_children']} طفلاً)"
     if not plan.get("year"):
         return "مجاناً"
     s = f"{plan['year']} ر.س للطفل سنوياً"
-    if plan.get("cap"):
-        s += f" · بحد أقصى {plan['cap']['year']} ر.س حتى {plan['cap']['children']} طفلاً"
+    solo = (plan.get("flat_by_type") or {}).get("solo")
+    if solo:
+        s += f" للمراكز الصغيرة · {solo:,} ر.س سنوياً للأخصائي المستقل"
     return s
 
 
@@ -214,10 +227,15 @@ def has_feature(center, key):
     return key in center_features(center)
 
 
+def _plan_children(center):
+    plan = plan_of(center)
+    return (plan.get("children_by_type") or {}).get(getattr(center, "account_type", ""), plan["children"])
+
+
 def limit_children(center):
     if getattr(center, "preview_plan", None):
-        return plan_of(center)["children"]
-    return center.max_children if center.max_children is not None else plan_of(center)["children"]
+        return _plan_children(center)
+    return center.max_children if center.max_children is not None else _plan_children(center)
 
 
 def limit_staff(center):

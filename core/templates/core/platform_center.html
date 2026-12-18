@@ -5,7 +5,7 @@
 <form method="post">{% csrf_token %}{% if lead %}<input type="hidden" name="lead" value="{{ lead.pk }}">{% endif %}<div class="grid g2">
 <div class="card"><h3>بيانات المركز والاشتراك</h3>{{ form.as_p }}
 <p class="help">الحدود الفارغة تعني حد الباقة. المركز الجديد بباقة «تجربة المحترف» يُضبط له 14 يوماً تلقائياً. في «المحترف» و«المؤسسات» ضع «حد الأطفال» = عدد المقاعد المدفوعة.</p>
-{% if quote %}<p class="help">الأطفال النشطون الآن: <b>{{ n_kids }}</b> · الاشتراك السنوي المتوقع: المحترف <b>{{ quote.pro }}</b> ر.س · المؤسسات <b>{{ quote.center }}</b> ر.س (بدون الضريبة).</p>{% endif %}</div>
+{% if quote %}<p class="help">الأطفال النشطون الآن: <b>{{ n_kids }}</b> · الاشتراك السنوي المتوقع ({{ c.get_account_type_display }}): المحترف <b>{{ quote.pro }}</b> ر.س{% if quote.pro_launch %} (بالتدشين {{ quote.pro_launch }}){% endif %} · المؤسسات <b>{{ quote.center }}</b> ر.س (بالتدشين {{ quote.center_launch }}) — بدون الضريبة.</p>{% endif %}</div>
 <div>
 <div class="card"><h3>استثناءات الميزات</h3>
 <p class="help">«حسب الباقة» هو الوضع الطبيعي. استخدم «مفعّل» أو «محجوب» لعرض خاص لمركز بعينه.</p>

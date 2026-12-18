@@ -1,5 +1,5 @@
 """التسجيل الذاتي: يختار المسجّل نوع حسابه (مركز أو أخصائي مستقل) ثم باقته من الباقات المتاحة لنوعه.
-الباقة المدفوعة تبدأ بتجربة 14 يوماً ثم «انطلاقة» المجانية، مع تأكيد البريد قبل إنشاء المركز والحساب."""
+المؤسسات لا تُختار هنا بل بالتواصل معنا. الباقة المدفوعة تبدأ بتجربة 14 يوماً ثم «انطلاقة» المجانية، مع تأكيد البريد قبل إنشاء المركز والحساب."""
 import logging
 import secrets
 from datetime import timedelta
@@ -83,6 +83,8 @@ def signup(request, code=None):
     from .geo import js_data
     return render(request, "core/signup.html", {"form": form, "referrer": referrer, "geo_json": js_data(),
                                                 "trial_days": P.PLANS["trial"]["days"],
+                                                "enterprise_price": P.price_label(P.PLANS["center"]),
+                                                "launch_discount": P.LAUNCH_DISCOUNT,
                                                 "account_types": P.SIGNUP_ACCOUNT_TYPES,
                                                 "plans_by_type": {k: P.signup_plans(k) for k, _ in P.SIGNUP_ACCOUNT_TYPES},
                                                 "sel_type": form["account_type"].value() or "",

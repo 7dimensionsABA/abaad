@@ -62,6 +62,12 @@
         {% if p.days %}<span class="tr">✓ تبدأ بتجربة مجانية {{ p.days }} يوماً بكل امتيازاتها</span>{% endif %}
       </label>
     {% endfor %}
+    {% if kind == "center" %}<div class="su-opt su-plan" style="cursor:default">
+        <span class="row"><span class="t" style="margin:0">المؤسسات</span><span class="tag">للمراكز الكبيرة والمتعددة الفروع</span></span>
+        <span class="pr">{{ enterprise_price }}</span>
+        <ul><li>كل ما في المحترف بلا حد للحسابات</li><li>الفروع المتعددة ولوحة المركز وسجل العمليات</li><li>خصم التدشين {{ launch_discount }}% على السنة الأولى لأول 10 مراكز</li></ul>
+        <a class="btn sm" href="https://wa.me/966533415777" target="_blank" rel="noopener">تواصل معنا</a>
+      </div>{% endif %}
     </div>
   </div>
   {% endfor %}
@@ -83,7 +89,7 @@
 document.documentElement.classList.add('js');
 var form=document.getElementById('su-form'),groups=form.querySelectorAll('.su-group'),hint=document.getElementById('su-plan-hint'),
     nameL=document.getElementById('su-name-label'),nameH=document.getElementById('su-name-help'),btn=document.getElementById('su-submit');
-var DEF={center:'center',solo:'pro'};
+var DEF={center:'pro',solo:'pro'};
 var COPY={center:['اسم المركز',''],solo:['اسم العيادة أو اسمك المهني','يظهر في رأس تقاريرك. تقدر تغيّره لاحقاً من الإعدادات.']};
 function kind(){var r=form.querySelector('input[name=account_type]:checked');return r?r.value:'';}
 function plan(){return form.querySelector('input[name=plan]:checked');}
