@@ -218,7 +218,7 @@ def _staff_seats(center):
     lim = P.limit_staff(center)
     if lim is None:
         return None
-    used = User.objects.filter(center=center, is_active=True).exclude(role="parent").count()
+    used = User.objects.filter(center=center, is_active=True, is_demo=False).exclude(role="parent").count()
     pend = sum(1 for i in center.staff_invites.filter(status="pending") if i.state in ("pending", "unsent"))
     return lim - used - pend
 

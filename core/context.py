@@ -32,6 +32,26 @@ def _guide(request, center):
         return {"guide_new": [], "page_help": None, "show_news": False}
 
 
+def _trial_notices(request, center):
+    """شريط البيانات التجريبية لمدير المركز، وتنبيه التحقق الثنائي المؤجّل خلال التجربة."""
+    out = {"demo_bar": False, "twofa_bar": False}
+    try:
+        u = request.user
+        from .middleware import two_factor_deferred
+        if two_factor_deferred(u):
+            from django_otp import user_has_device
+            out["twofa_bar"] = not user_has_device(u, confirmed=True)
+        if center and P.can(request, "settings_manage"):
+            from . import demo
+            out["demo_bar"] = demo.has_demo(center)
+            m = getattr(request, "resolver_match", None)
+            out["demo_can_add"] = (not out["demo_bar"] and center.plan in P.TRIAL_PLANS
+                                   and bool(m) and m.url_name == "children")
+    except Exception:
+        pass
+    return out
+
+
 def app_context(request):
     center = getattr(request, "center", None)
     u = getattr(request, "user", None)
@@ -55,4 +75,5 @@ def app_context(request):
         "ai_on": _ai_on(center),
         "show_survey": _survey(request),
         **_guide(request, center),
+        **_trial_notices(request, center),
     }

@@ -39,9 +39,26 @@ class CenterMiddleware:
 TWO_FACTOR_EXEMPT = ("/login", "/logout", "/2fa/", "/static/", "/favicon", "/invite/", "/transfer/")
 
 
-def two_factor_required(user):
+def two_factor_role(user):
+    """هل دور المستخدم من الأدوار التي يُلزمها المركز المشترك بالتحقق الثنائي؟"""
     roles = getattr(settings, "REQUIRE_2FA_ROLES", [])
     return user.role in roles or (user.is_platform and "platform" in roles)
+
+
+def in_running_trial(user):
+    """حساب في تجربة مجانية جارية (بدأت بالتسجيل الذاتي ولها تاريخ انتهاء)."""
+    from .permissions import TRIAL_PLANS
+    c = getattr(user, "center", None)
+    return (not user.is_platform and c is not None and c.plan in TRIAL_PLANS and c.subscription_ends is not None)
+
+
+def two_factor_deferred(user):
+    """التحقق الثنائي اختياري خلال التجربة المجانية، ويصبح إلزامياً عند الاشتراك الفعلي."""
+    return two_factor_role(user) and in_running_trial(user)
+
+
+def two_factor_required(user):
+    return two_factor_role(user) and not in_running_trial(user)
 
 
 class TwoFactorMiddleware:

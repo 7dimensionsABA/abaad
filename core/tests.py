@@ -4973,3 +4973,63 @@ class ProSocialTests(Base):
         self.assertContains(self.client.get("/pro/posts/?tab=following"), "دعم السلوك الإيجابي")
         self.client.post("/network/follow/", {"kind": "profile", "slug": p.slug, "action": "unfollow"})
         self.assertEqual(p.followers.count(), 0)
+
+
+class TrialDemoTests(TestCase):
+    """البيانات التجريبية في تجربة المحترف، والتحقق الثنائي المؤجّل خلال التجربة."""
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        self.c = Center.objects.create(name="مركز التجربة", plan="trial", subscription_ends=timezone.localdate() + timedelta(days=14))
+        self.admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c)
+
+    def test_seed_creates_tagged_children_and_staff_outside_limits(self):
+        from core import demo
+        from core.access import active_children_count
+        from core.models import BehaviorPlan, FamilyGoal, IntegrityCheck, MonthlyReport, SupervisionLog
+        from core.views_team import staff_count
+        self.assertTrue(demo.seed(self.c))
+        self.assertFalse(demo.seed(self.c))  # مرة واحدة فقط
+        kids = Child.objects.filter(center=self.c, is_demo=True)
+        self.assertEqual(kids.count(), 5)
+        self.assertTrue(all(k.name.endswith("(مستفيد تجريبي)") for k in kids))
+        staff = User.objects.filter(center=self.c, is_demo=True)
+        self.assertEqual(staff.count(), 5)
+        self.assertTrue(all(u.display_name.endswith("(موظف تجريبي)") for u in staff))
+        self.assertEqual(active_children_count(self.c), 0)
+        self.assertEqual(staff_count(self.c), 1)
+        self.assertTrue(Goal.objects.filter(child__in=kids, trials__isnull=False).exists())
+        for m in (BehaviorPlan, FamilyGoal, MonthlyReport):
+            self.assertEqual(m.objects.filter(child__in=kids).values("child").distinct().count(), 5, m)
+        self.assertTrue(IntegrityCheck.objects.filter(center=self.c).exists() and SupervisionLog.objects.filter(center=self.c).exists())
+        self.assertFalse(staff.first().check_password(""))  # الموظف التجريبي لا يدخل
+
+    def test_admin_removes_and_readds_demo(self):
+        from core import demo
+        demo.seed(self.c)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get("/children/"), "حذف البيانات التجريبية")
+        self.client.post("/demo-data/", {"action": "remove"})
+        self.assertFalse(Child.objects.filter(center=self.c).exists())
+        self.assertFalse(User.objects.filter(center=self.c, is_demo=True).exists())
+        self.client.post("/demo-data/", {"action": "add"})
+        self.assertEqual(Child.objects.filter(center=self.c, is_demo=True).count(), 5)
+
+    def test_2fa_optional_during_trial_with_notice_and_required_after_subscribing(self):
+        self.client.force_login(self.admin)
+        r = self.client.get("/children/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "يصبح <b>إجبارياً</b>")
+        self.c.plan, self.c.subscription_ends = "pro", None
+        self.c.save()
+        self.assertTrue(self.client.get("/children/")["Location"].startswith("/2fa/setup/"))
+
+    def test_signup_pro_trial_starts_with_demo_data(self):
+        from core.models import PendingSignup
+        self.client.post("/signup/", SignupTests.DATA)
+        p = PendingSignup.objects.get()
+        self.client.get(f"/signup/verify/{p.token}/")
+        c = User.objects.get(email="noura@example.sa").center
+        self.assertEqual(c.plan, "trial")
+        self.assertEqual(Child.objects.filter(center=c, is_demo=True).count(), 5)

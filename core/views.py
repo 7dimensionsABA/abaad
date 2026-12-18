@@ -1193,7 +1193,7 @@ def center_settings(request):
 
 
 def _staff_count(center):
-    return User.objects.filter(center=center, is_active=True).exclude(role="parent").count()
+    return User.objects.filter(center=center, is_active=True, is_demo=False).exclude(role="parent").count()
 
 
 @requires("staff_manage")
@@ -1370,7 +1370,7 @@ def platform_home(request):
     month_start = timezone.localdate().replace(day=1)
     stats = {
         "centers": centers.count(), "active": centers.filter(is_active=True).count(),
-        "children": Child.objects.filter(is_active=True).count(),
+        "children": Child.objects.filter(is_active=True, is_demo=False).count(),
         "sessions_month": Session.objects.filter(started_at__date__gte=month_start).count(),
         "expiring": [c for c in centers if c.subscription_ends and (c.subscription_ends - timezone.localdate()).days <= 14],
         "new_leads": ReferralLead.objects.filter(converted_center=None).count(),
@@ -1421,7 +1421,7 @@ def platform_center(request, cid=None):
     ov = (c.features_override or {}) if c else {}
     feats = [{"key": k, "label": l, "in_plan": k in plan_feats, "val": ("on" if ov.get(k) else "off") if k in ov else ""} for k, l in P.FEATURES.items()]
     plans = [dict(v, key=k, price=P.price_label(v)) for k, v in P.PLANS.items()]
-    n_kids = Child.objects.filter(center=c, is_active=True).count() if c else 0
+    n_kids = Child.objects.filter(center=c, is_active=True, is_demo=False).count() if c else 0
     quote = {k: P.yearly_total(k, n_kids, c.account_type) for k in ("pro", "center")} if c else None
     if quote:
         quote["center_launch"] = P.launch_price(quote["center"])
@@ -1461,6 +1461,28 @@ def plan_preview(request):
     return redirect("permissions" if P.can(request, "settings_manage") else "home")
 
 
+@require_POST
+@requires("settings_manage")
+def demo_data(request):
+    """إضافة البيانات التجريبية (خلال التجربة) أو حذفها، لمدير المركز."""
+    from . import demo
+    c = request.center
+    if request.POST.get("action") == "remove":
+        kids, users = demo.remove(c)
+        audit(request, "demo_removed", c.name[:200], f"{kids} أطفال و{users} موظفين")
+        messages.success(request, "حُذفت البيانات التجريبية كاملة. بياناتك الحقيقية لم تتأثر.")
+    elif c.plan in P.TRIAL_PLANS:
+        if demo.seed(c, request.user):
+            audit(request, "demo_added", c.name[:200])
+            messages.success(request, "أُضيفت البيانات التجريبية: 5 أطفال (مستفيد تجريبي) و5 موظفين (موظف تجريبي). "
+                                      "افتح ملف أي طفل لرؤية الأهداف والرسوم البيانية.")
+        else:
+            messages.info(request, "البيانات التجريبية موجودة مسبقاً.")
+    else:
+        messages.error(request, "البيانات التجريبية متاحة خلال فترة التجربة فقط.")
+    return redirect("children")
+
+
 @requires("settings_manage")
 def permissions_page(request):
     c = request.center
@@ -1486,8 +1508,8 @@ def permissions_page(request):
                                 "locked": r == "center_admin" or key in P.ADMIN_ONLY or not editable} for r, _ in roles]})
     feats = P.center_features(c)
     features = [{"label": l, "on": k in feats, "plan": P.required_plan_for(k)} for k, l in P.FEATURES.items()]
-    staff_n = User.objects.filter(center=c, is_active=True).exclude(role="parent").count()
-    kids_n = Child.objects.filter(center=c, is_active=True).count()
+    staff_n = User.objects.filter(center=c, is_active=True, is_demo=False).exclude(role="parent").count()
+    kids_n = Child.objects.filter(center=c, is_active=True, is_demo=False).count()
     return render(request, "core/permissions.html", {
         "roles": roles, "rows": rows, "editable": editable, "features": features, "nav": "permissions",
         "lim_children": P.limit_children(c), "lim_staff": P.limit_staff(c), "staff_n": staff_n, "kids_n": kids_n,

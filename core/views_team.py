@@ -24,7 +24,7 @@ USERNAME_RE = re.compile(r"^[\w.@+-]{3,150}$")
 
 
 def staff_count(center):
-    return User.objects.filter(center=center, is_active=True).exclude(role="parent").count()
+    return User.objects.filter(center=center, is_active=True, is_demo=False).exclude(role="parent").count()
 
 
 def open_invites(center):

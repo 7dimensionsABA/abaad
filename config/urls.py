@@ -226,6 +226,7 @@ urlpatterns = [
     path("p/<slug:slug>/", vnet.profile, name="network_profile"),
     path("platform/network/verify/", vnet.verify_queue, name="platform_network_verify"),
     path("plan-preview/", v.plan_preview, name="plan_preview"),
+    path("demo-data/", v.demo_data, name="demo_data"),
     path("children/<int:pk>/packages/new/", vatt.package_create, name="package_create"),
     path("packages/<int:pid>/", vatt.package_action, name="package_action"),
     path("appointments/<int:aid>/", vatt.appt_action, name="appt_action"),

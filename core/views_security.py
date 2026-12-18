@@ -17,7 +17,7 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from . import permissions as P
 from .access import audit, requires
-from .middleware import two_factor_required
+from .middleware import two_factor_deferred, two_factor_required
 from .models import User
 
 
@@ -60,7 +60,7 @@ def setup(request):
     b32 = base64.b32encode(dev.bin_key).decode().rstrip("=")
     return render(request, "core/two_factor_setup.html", {
         "qr": _qr_svg(dev.config_url), "secret": " ".join(b32[i:i + 4] for i in range(0, len(b32), 4)),
-        "required": two_factor_required(u), "next": _next(request)})
+        "required": two_factor_required(u), "deferred": two_factor_deferred(u), "next": _next(request)})
 
 
 @login_required
@@ -88,7 +88,7 @@ def security(request):
     enabled = user_has_device(u, confirmed=True)
     backup = StaticDevice.objects.filter(user=u, name="backup").first()
     return render(request, "core/security.html", {
-        "enabled": enabled, "required": two_factor_required(u), "nav": "security",
+        "enabled": enabled, "required": two_factor_required(u), "deferred": two_factor_deferred(u), "nav": "security",
         "backup_left": backup.token_set.count() if backup else 0})
 
 

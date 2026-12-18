@@ -88,7 +88,8 @@ def visible_children(request):
 
 def active_children_count(center):
     """للحد في الباقة: أطفال المركز النشطون + المشتركون معه."""
-    return Child.objects.filter(Q(center=center, is_active=True) | Q(shares__center=center, shares__is_active=True, is_active=True)).distinct().count()
+    return Child.objects.filter(Q(center=center, is_active=True) | Q(shares__center=center, shares__is_active=True, is_active=True)).filter(
+        is_demo=False).distinct().count()
 
 
 def get_child(request, pk):
