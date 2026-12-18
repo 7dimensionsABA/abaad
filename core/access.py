@@ -25,7 +25,19 @@ def staff_required(view):
 
 def upgrade_page(request, feature):
     return render(request, "core/upgrade.html", {
-        "feature": P.FEATURES.get(feature, feature), "plan_needed": P.required_plan_for(feature)}, status=402)
+        "feature": P.FEATURES.get(feature, feature), "teaser": P.FEATURE_TEASERS.get(feature, ""),
+        "plan_needed": P.required_plan_for(feature)}, status=402)
+
+
+@staff_required
+def feature_locked(request, key):
+    """صفحة الميزة المقفلة: عنوانها وبدايتها فقط، مع زر مقارنة الباقات."""
+    if key not in P.UPSELL:
+        raise PermissionDenied
+    if P.has_feature(request.center, key):
+        return redirect("home")
+    return render(request, "core/feature_locked.html", {
+        "lk_title": P.FEATURES[key], "lk_teaser": P.FEATURE_TEASERS.get(key, ""), "nav": f"lock_{key}"})
 
 
 def requires(perm=None, feature=None):

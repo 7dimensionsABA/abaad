@@ -1,6 +1,6 @@
 {% load abaad %}<div class="card">
 <div class="row sb"><h2>الخطة الفردية (IEP)</h2>
-<div class="row noprint"><a class="btn" href="{% url 'progress_print' child.pk %}" target="_blank">طباعة تقرير التقدم</a>{% if feat.export and can.export %}<a class="btn" href="{% url 'export' child.pk %}">تنزيل Excel</a>{% endif %}{% if feat.reports %}<a class="btn" href="{% url 'child' child.pk %}?tab=reports">التقرير الشهري</a>{% endif %}</div></div>
+<div class="row noprint"><a class="btn" href="{% url 'progress_print' child.pk %}" target="_blank">طباعة تقرير التقدم</a>{% if feat.export and can.export %}<a class="btn" href="{% url 'export' child.pk %}">تنزيل Excel</a>{% elif lock.export and can.export %}<a class="btn locked" href="{% url 'feature_locked' 'export' %}" title="هذه الميزة ليست متوفرة في باقتك">تنزيل Excel 🔒</a>{% endif %}{% if feat.reports %}<a class="btn" href="{% url 'child' child.pk %}?tab=reports">التقرير الشهري</a>{% elif lock.reports %}<a class="btn locked" href="{% url 'child' child.pk %}?tab=reports" title="هذه الميزة ليست متوفرة في باقتك">التقرير الشهري 🔒</a>{% endif %}</div></div>
 {% if iep %}
 <p><b>{{ iep.start_date }}{% if iep.end_date %} ← {{ iep.end_date }}{% endif %}</b> — <span class="tag p">{{ iep.mode_label }}</span></p>
 {% if can.goals_manage %}<details><summary class="mut">إنشاء خطة جديدة بدل الحالية</summary>{% include "core/_iep_form.html" %}</details>{% endif %}
@@ -15,7 +15,7 @@
 {% if feat.charts %}<button type="button" class="btn sm noprint" id="charts-all" onclick="AbaadCharts.toggleAll(this)">إظهار كل الرسوم البيانية</button>{% endif %}</div>
 {% if goals %}<div class="grid g4" style="margin-bottom:10px"><div class="kpi"><b>{{ gunits.total }}</b><span>إجمالي الأهداف (شاملة الفرعية)</span></div><div class="kpi"><b>{{ gunits.active }}</b><span>قيد التدريب</span></div><div class="kpi"><b>{{ gunits.mastered }}</b><span>متقنة</span></div><div class="kpi"><b>{{ gunits.main }} / {{ gunits.sub }}</b><span>هدف رئيسي / هدف فرعي</span></div></div>
 <p class="help">كل هدف فرعي (مثل تسمية «كرة» وتسمية «سيارة») يُحسب هدفاً مستقلاً في الإجمالي، ويُقيَّم ويُتقن وحده.</p>{% endif %}
-{% if not feat.charts %}<p class="help noprint">🔒 الرسوم البيانية ومتابعة الإتقان بصرياً متاحة في باقة «المحترف». بياناتك محفوظة وتظهر رسومها فور الترقية.</p>{% endif %}
+{% if lock.charts %}<div class="noprint">{% include "core/_locked.html" with lk_title="الرسوم البيانية" lk_teaser=chart_teaser %}</div>{% endif %}
 <p class="help">سجّل البيانات من «بدء الجلسة الحية». المرحلة تحدد أزرار التسجيل: خط الأساس والمحافظة (صحيح/خطأ)، والتدريب يضيف التلقين الصحيح والخاطئ.</p>
 {% if disc_used|length > 1 %}<div class="row noprint" id="disc-filter" style="margin-bottom:10px"><button type="button" class="btn sm pri" data-d="">كل التخصصات</button>{% for k,l in disc_used %}<button type="button" class="btn sm" data-d="{{ k }}">{{ l }}</button>{% endfor %}</div>
 <script>document.querySelectorAll('#disc-filter button').forEach(function(b){b.onclick=function(){document.querySelectorAll('#disc-filter button').forEach(function(x){x.classList.toggle('pri',x===b)});document.querySelectorAll('.goal[data-d]').forEach(function(g){g.style.display=!b.dataset.d||g.dataset.d===b.dataset.d?'':'none'});};});</script>{% endif %}

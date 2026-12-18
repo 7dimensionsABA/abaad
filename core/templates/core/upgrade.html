@@ -1,9 +1,9 @@
 {% extends "core/base.html" %}{% block title %}غير متاح في باقتك{% endblock %}
 {% block content %}
-<div class="card" style="max-width:640px">
-<h2>«{{ feature }}» غير متاح في {% if parent %}اشتراك المركز{% else %}باقتك الحالية{% endif %}</h2>
-{% if parent %}<p>تواصل مع المركز لتفعيل بوابة ولي الأمر.</p>
-{% else %}<p>{% if plan_needed %}هذه الميزة متاحة من باقة <b>«{{ plan_needed }}»</b> فما فوق.{% endif %} بياناتك محفوظة ولن يتغير شيء فيها عند الترقية.</p>
-{% if can.settings_manage %}<a class="btn pri" href="{% url 'permissions' %}">مقارنة الباقات</a>{% else %}<p class="mut">اطلب من مدير المركز ترقية الباقة.</p>{% endif %}{% endif %}
+{% if parent %}<div class="card" style="max-width:640px">
+<h2>«{{ feature }}» غير متاح في اشتراك المركز</h2>
+<p>تواصل مع المركز لتفعيل بوابة ولي الأمر.</p>
 </div>
+{% else %}<div style="max-width:640px">{% include "core/_locked.html" with lk_title=feature lk_teaser=teaser %}
+{% if plan_needed %}<p class="mut">هذه الميزة متاحة من باقة «{{ plan_needed }}» فما فوق. بياناتك محفوظة ولن يتغير شيء فيها عند الترقية.</p>{% endif %}</div>{% endif %}
 {% endblock %}

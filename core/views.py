@@ -166,11 +166,21 @@ def _child_quick(request, form):
 @staff_required
 def child_detail(request, pk):
     child = get_child(request, pk)
-    tabs = [(k, l) for k, l in TABS if k not in TAB_FEATURE or P.has_feature(request.center, TAB_FEATURE[k])]
+    # الأقسام المتاحة، وأقسام «المحترف» تظهر مقفلة في الباقة الأساسية (عنوانها وبدايتها فقط)
+    tabs = []
+    for k, l in TABS:
+        f = TAB_FEATURE.get(k)
+        if not f or P.has_feature(request.center, f):
+            tabs.append((k, l, False))
+        elif P.is_locked(request.center, f):
+            tabs.append((k, l, True))
     tab = request.GET.get("tab", "skills")
-    if tab not in dict(tabs):
+    if tab not in {k for k, _, _ in tabs}:
         tab = "skills"
+    lk = next((TAB_FEATURE[k] for k, _, locked in tabs if k == tab and locked), None)
     ctx = {"child": child, "tab": tab, "tabs": tabs, "nav": "children",
+           "tab_locked": bool(lk), "lk_title": dict(TABS).get(tab) if lk else "",
+           "lk_teaser": P.FEATURE_TEASERS.get(lk, "") if lk else "",
            "pref_due": S.preference_due(child) if P.has_feature(request.center, "assessment") else None,
            "others": visible_children(request).filter(is_active=True).only("id", "name"),
            "shares": child.shares.filter(is_active=True).select_related("center"),

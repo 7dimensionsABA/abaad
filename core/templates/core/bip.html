@@ -98,7 +98,7 @@
 <div class="kpi"><b>{{ chart.int_mean|default_if_none:"-" }}</b><span>متوسط بعد التدخل</span></div>
 <div class="kpi"><b dir="ltr">{% if chart.change is not None %}{% if chart.change > 0 %}+{% endif %}{{ chart.change }}%{% else %}-{% endif %}</b><span>نسبة التغير</span></div>
 <div class="kpi"><b>{{ chart.goal|default_if_none:"-" }}</b><span>الهدف ({{ chart.unit }})</span></div></div>
-{% if chart.labels and not feat.charts %}<p class="help">🔒 الرسم البياني لخط الأساس والتدخل متاح في باقة «المحترف».</p>{% elif chart.labels %}<div class="chartbox lg"><canvas data-plan="{{ chart|tojson }}"></canvas></div>{% else %}<p class="mut">لا توجد بيانات تسجيل لـ«{{ plan.behavior }}» بطريقة {{ plan.get_measure_display }} بعد.</p>{% if plan %}<p class="noprint"><a class="btn sm" href="{% url 'child' child.pk %}?tab=behavior&b={{ plan.behavior|urlencode }}">تسجيل بيانات هذا السلوك</a></p>{% endif %}{% endif %}
+{% if chart.labels and not feat.charts %}{% include "core/_locked.html" with lk_title="الرسوم البيانية" lk_teaser=chart_teaser %}{% elif chart.labels %}<div class="chartbox lg"><canvas data-plan="{{ chart|tojson }}"></canvas></div>{% else %}<p class="mut">لا توجد بيانات تسجيل لـ«{{ plan.behavior }}» بطريقة {{ plan.get_measure_display }} بعد.</p>{% if plan %}<p class="noprint"><a class="btn sm" href="{% url 'child' child.pk %}?tab=behavior&b={{ plan.behavior|urlencode }}">تسجيل بيانات هذا السلوك</a></p>{% endif %}{% endif %}
 </div>{% endif %}
 
 <div class="card row noprint">

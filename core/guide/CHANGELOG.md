@@ -13,6 +13,12 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-19 · ميزات «المحترف» تظهر مقفلة في الباقة الأساسية
+roles: therapist, supervisor, center_admin
+article: center-settings
+
+في باقة «انطلاقة» صارت ميزات «المحترف» ظاهرة في القائمة وأقسام ملف الطفل وعليها قفل 🔒، بعنوانها وبداية وصفها ورسالة «هذه الميزة ليست متوفرة في باقتك» وزر **مقارنة الباقات**.
+
 ## 2026-12-18 · تحديث الأسعار وحدود الباقات
 roles: center_admin
 article: signup-referrals

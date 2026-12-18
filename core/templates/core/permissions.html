@@ -24,7 +24,7 @@
 <div class="card"><h2>ميزات باقتك</h2>
 <table class="t">{% for f in features %}<tr><td>{{ f.label }}</td><td>{% if f.on %}<span class="tag ok">متاحة</span>{% else %}<span class="tag">من باقة {{ f.plan|default:"خاصة" }}</span>{% endif %}</td></tr>{% endfor %}</table>
 </div>
-<div class="card"><h2>الباقات</h2>
+<div class="card" id="plans"><h2>الباقات</h2>
 {% for p in plans %}<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px{% if p.key == center.plan %};border-color:var(--p);background:var(--p2){% endif %}">
 <div class="row sb"><b>{{ p.name }}</b><span>{{ p.price }}</span></div>
 <div class="mut">الأطفال: {{ p.children|default_if_none:"حسب الاشتراك" }} · الحسابات: {{ p.staff|default_if_none:"بلا حد" }}</div>

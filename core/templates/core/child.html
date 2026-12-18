@@ -8,7 +8,7 @@
   </select>
   <span class="mut">اختر الطفل مرة واحدة هنا، وكل الأقسام تعمل عليه.</span>
   <span style="flex:1"></span>
-  {% if not child.transferred_at %}{% if feat.live_session and can.sessions_record %}<a class="btn warn" href="{% url 'live' child.pk %}">▶ بدء الجلسة الحية</a>{% endif %}{% if feat.session_tools and can.sessions_record %} <a class="btn" href="{% url 'board_edit' child.pk %}">🗣️ لوحة التواصل</a>{% endif %}{% endif %}
+  {% if not child.transferred_at %}{% if feat.live_session and can.sessions_record %}<a class="btn warn" href="{% url 'live' child.pk %}">▶ بدء الجلسة الحية</a>{% endif %}{% if feat.session_tools and can.sessions_record %} <a class="btn" href="{% url 'board_edit' child.pk %}">🗣️ لوحة التواصل</a>{% elif lock.session_tools and can.sessions_record %} <a class="btn locked" href="{% url 'feature_locked' 'session_tools' %}" title="هذه الميزة ليست متوفرة في باقتك">🗣️ لوحة التواصل 🔒</a>{% endif %}{% endif %}
 </div>
 {% if intake.status == 'submitted' %}<ul class="msgs noprint"><li class="warning">عبّأت الأسرة استمارة الطفل بتاريخ {{ intake.submitted_at|date:"Y-m-d" }}. <a class="btn sm pri" href="{% url 'intake_review' child.pk %}">مراجعة واعتماد في الملف</a></li></ul>
 {% elif not intake or intake.status == 'draft' %}{% if child.parents.exists or child.parent_invites.exists %}<ul class="msgs noprint"><li>استمارة الأسرة {% if intake %}ناقصة{% else %}لم تُعبأ بعد{% endif %}. <a href="{% url 'intake_review' child.pk %}">التفاصيل والتذكير</a></li></ul>{% endif %}{% endif %}
@@ -22,8 +22,9 @@
 {% elif shares %}<ul class="msgs noprint"><li>هذا الملف مشترك بموافقة ولي الأمر مع: {% for sh in shares %}<b>{{ sh.center.name }}</b>{% if not forloop.last %}، {% endif %}{% endfor %}. يرى فريقهم الملف ويسجّل عليه.</li></ul>{% endif %}
 {% if child.transferred_at %}<ul class="msgs"><li class="warning">نُقل هذا الملف إلى {{ child.transferred_to.name|default:"مركز آخر" }} بتاريخ {{ child.transferred_at|date:"Y-m-d" }} بموافقة ولي الأمر. السجل هنا أرشيف للقراءة فقط حتى تاريخ النقل، ولا يمكن التعديل عليه.</li></ul>{% endif %}
 {% if pref_due %}<ul class="msgs noprint"><li class="warning">⏰ {{ pref_due }}. <a href="{% url 'pref_new' child.pk %}"><b>ابدأ تقييم التفضيلات</b></a></li></ul>{% endif %}
-<div class="tabs">{% for k,l in tabs %}<a href="?tab={{ k }}" class="{% if tab == k %}on{% endif %}">{{ l }}</a>{% endfor %}</div>
-{% if tab == "assessment" %}{% include "core/tab_assessment.html" %}
+<div class="tabs">{% for k,l,lk in tabs %}<a href="?tab={{ k }}" class="{% if tab == k %}on{% endif %}{% if lk %} locked{% endif %}"{% if lk %} title="هذه الميزة ليست متوفرة في باقتك"{% endif %}>{{ l }}{% if lk %} 🔒{% endif %}</a>{% endfor %}</div>
+{% if tab_locked %}{% include "core/_locked.html" %}
+{% elif tab == "assessment" %}{% include "core/tab_assessment.html" %}
 {% elif tab == "skills" %}{% include "core/tab_skills.html" %}
 {% elif tab == "behavior" %}{% include "core/tab_behavior.html" %}
 {% elif tab == "bip" %}{% include "core/tab_bip.html" %}

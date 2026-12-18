@@ -55,7 +55,7 @@
 <div>
   {% if fba %}<div class="card"><h3>ملخص التقييم الوظيفي — {{ sel }}</h3><p>{{ fba }}</p>{% if can.bip_edit %}<a class="btn sm" href="{% url 'bip_new' child.pk %}?b={{ sel|urlencode }}">فتح خطة هذا السلوك</a>{% endif %}</div>
   {% elif sel %}<div class="card mut">سجّل بيانات ABC «قبل التدخل» لـ«{{ sel }}» ليظهر ملخص الوظيفة المرجّحة.</div>{% endif %}
-  {% if charts and not feat.charts %}<div class="card mut">🔒 الرسوم البيانية للسلوك متاحة في باقة «المحترف». التسجيلات محفوظة في السجل أدناه.</div>{% endif %}
+  {% if charts and lock.charts %}{% include "core/_locked.html" with lk_title="الرسوم البيانية" lk_teaser=chart_teaser %}{% endif %}
   {% for c in charts %}{% if feat.charts %}<div class="card"><h3>{{ c.name }} <span class="mut">({{ c.mlabel }})</span></h3><div class="chartbox"><canvas data-beh="{{ c|tojson }}"></canvas></div></div>{% endif %}
   {% empty %}<div class="card mut">لا توجد بيانات سلوك بعد. الرسم البياني يظهر بعد أول تسجيل.</div>{% endfor %}
 </div>

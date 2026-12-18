@@ -44,6 +44,10 @@ def app_context(request):
         "center": center,
         "can": P.Gate(lambda k: P.can(request, k)),
         "feat": P.Gate(lambda k: P.has_feature(center, k)),
+        # lock.X: الميزة من «المحترف» ومقفلة في باقتك. show.X: متاحة أو تظهر مقفلة
+        "lock": P.Gate(lambda k: P.is_locked(center, k)),
+        "show": P.Gate(lambda k: P.has_feature(center, k) or P.is_locked(center, k)),
+        "chart_teaser": P.FEATURE_TEASERS["charts"],
         "preview_plan": P.PLANS[center.preview_plan]["name"] if getattr(center, "preview_plan", None) in P.PLANS else "",
         "can_approve": P.can_approve(request) if center else u.is_platform,
         "plan": P.plan_of(center) if center else None,

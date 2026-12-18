@@ -1,0 +1,6 @@
+<div class="card lockcard">
+<div class="lk-title"><span class="lk-ico" aria-hidden="true">🔒</span><h2>{{ lk_title }}</h2></div>
+{% if lk_teaser %}<p class="lk-teaser" aria-hidden="true">{{ lk_teaser }}…</p>{% endif %}
+<p class="lk-msg">هذه الميزة ليست متوفرة في باقتك</p>
+{% if can.settings_manage %}<a class="btn pri" href="{% url 'permissions' %}#plans">مقارنة الباقات</a>{% else %}<p class="mut">اطلب من مدير المركز ترقية الباقة.</p>{% endif %}
+</div>
