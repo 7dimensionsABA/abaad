@@ -23,9 +23,9 @@ from .models import (ASSIST_LEVELS, CHAINING, DIRECTIONS, DISCIPLINES, SPEECH_LE
                      AssessmentItem, AuditLog, BehaviorPlan, BehaviorRecord, Branch, Center, Child, ChildNote, Goal, IEP,
                      IOARecord, MonthlyReport, PreferenceAssessment, FamilyGoal, FamilyPractice, FamilyEngagement, Session, Skill, SkillDomain, Target, TrialRecord, User, CommEvent, PREF_METHODS, PREF_CATEGORIES, StaffInvite, ParentInvite, FamilyIntake, PlanEvent, GoalProbe, ReferralLead)
 
-TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("assessment", "التقييم"), ("skills", "خطة اكتساب المهارات"),
-        ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
-        ("prefs", "تقييم التفضيلات"), ("family", "تدريب الأسرة"), ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات"),
+TABS = [("info", "تفاصيل الطفل"), ("history", "السجل النمائي والخدمات"), ("prefs", "تقييم التفضيلات"), ("assessment", "تقييم المهارات"),
+        ("skills", "خطة اكتساب المهارات"), ("behavior", "تسجيل وتقييم المشاكل السلوكية"), ("bip", "خطة خفض المشاكل السلوكية"),
+        ("family", "تدريب الأسرة"), ("reports", "التقارير"), ("ioa", "اتفاق المراقبين"), ("notes", "التوصيات"),
         ("attendance", "الحضور والباقات")]
 # ميزة الباقة التي يحتاجها كل قسم
 TAB_FEATURE = {"attendance": "attendance", "assessment": "assessment", "behavior": "behavior", "bip": "behavior", "reports": "reports", "ioa": "ioa", "prefs": "assessment", "family": "parent_portal"}
@@ -876,6 +876,8 @@ def report_print(request, pk):
 
 @staff_required
 def progress_print(request, pk):
+    if not P.has_feature(request.center, "progress_report"):
+        return upgrade_page(request, "progress_report")
     child = get_child(request, pk)
     goals = [{"g": g, "st": S.goal_status(g), "chart": S.goal_chart(g)} for g in child.goals.all()]
     return render(request, "core/progress_print.html", {"child": child, "goals": goals, "iep": child.ieps.filter(is_active=True).first(),

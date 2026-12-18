@@ -85,6 +85,7 @@ FEATURES = OrderedDict([
     ("pdc", "تشخيص أسباب الأداء (PDC-HS)"),
     ("obm_dashboard", "نظام الأداء في المركز (تحليل الأنظمة السلوكية)"),
     ("evidence_full", "الدليل العلمي المفصّل مع المراجع"),
+    ("progress_report", "تقرير التقدم الشامل"),
 ])
 
 # انطلاقة (مجانية): جمع البيانات الأساسي فقط
@@ -92,7 +93,7 @@ _FREE = {"live_session", "behavior"}
 # المحترف: كل الأدوات السريرية وفريق صغير
 _PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa", "reports", "family_report",
                 "parent_portal", "export", "team", "approvals", "maintenance", "competency", "session_notes", "decision_rules",
-                "network_hire", "integrity", "supervision", "bst", "recognition", "evidence_full"}
+                "network_hire", "integrity", "supervision", "bst", "recognition", "evidence_full", "progress_report"}
 # المؤسسات: المحترف + الإدارة والفروع
 _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch",
                   "scorecard", "perf_goals", "pdc", "obm_dashboard"}
@@ -253,6 +254,7 @@ FEATURE_TEASERS = {
     "bst": "تدريب الفريق بالتعليمات والنمذجة والتمرين والتغذية الراجعة حتى الإتقان",
     "recognition": "لوحة شكر وتقدير بين أفراد الفريق تعزّز الأداء المتميز",
     "evidence_full": "الدليل العلمي المفصّل لكل أداة مع المراجع",
+    "progress_report": "تقرير شامل بتاريخ اليوم لكل أهداف الطفل ورسومها، جاهز للطباعة والاجتماعات",
 }
 
 
