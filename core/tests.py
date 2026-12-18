@@ -1187,6 +1187,8 @@ class PasswordResetTests(Base):
     def test_login_page_links_to_reset(self):
         r = self.client.get("/login/")
         self.assertContains(r, "/password-reset/")
+        # الشبكة المهنية مغلقة حالياً: لا رابط لها في صفحة الدخول
+        self.assertNotContains(r, 'href="/pro/"')
 
     def test_request_by_email_phone_or_username_sends_link(self):
         from django.core import mail
