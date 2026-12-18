@@ -94,6 +94,7 @@ urlpatterns = [
     path("ratings/settings/", vrat.ratings_settings, name="ratings_settings"),
     path("my/ratings/", vrat.ratings_mine, name="ratings_mine"),
     path("parent/child/<int:pk>/rate/<int:uid>/", vrat.parent_rate, name="parent_rate"),
+    path("rate/<str:tok>/", vrat.rate_link, name="rate_link"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
     path("children/<int:pk>/intake/", vin.intake_review, name="intake_review"),

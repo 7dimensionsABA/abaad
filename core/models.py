@@ -1949,6 +1949,11 @@ class RatingSettings(models.Model):
     scope = models.CharField("نطاق التقييم", max_length=6, choices=SCOPES, default="staff",
                              help_text="«الأخصائيون والفرق» يضيف متوسط كل فريق وعدد تقييماته إلى جانب متوسط كل أخصائي.")
     team_by = models.CharField("تكوين الفرق", max_length=10, choices=TEAM_BY, default="custom")
+    TRIGGERS = [("both", "عند نهاية كل باقة، وبعد عدد من الجلسات"), ("package", "عند نهاية كل باقة فقط"),
+                ("sessions", "بعد عدد من الجلسات فقط")]
+    trigger = models.CharField("متى نطلب التقييم؟", max_length=8, choices=TRIGGERS, default="both",
+                               help_text="عند نهاية الباقة يصل الأسرة إيميل فيه نجوم للتقييم بضغطة، وتذكير واحد بعد 3 أيام. "
+                                         "الباقات تعمل مع سجل الحضور؛ بدونه يُطلب التقييم بعد عدد الجلسات.")
     every_sessions = models.PositiveSmallIntegerField("طلب التقييم بعد كل (جلسة)", default=4,
                                                       help_text="عدد الجلسات مع الأخصائي قبل أن يُتاح للأسرة تقييمه (أو تقييمه من جديد).")
     min_count = models.PositiveSmallIntegerField("أقل عدد تقييمات لإظهار المتوسط", default=5,
@@ -1991,6 +1996,8 @@ class FamilyRating(models.Model):
     punctuality = models.PositiveSmallIntegerField("الالتزام بالمواعيد", null=True, blank=True)
     clarity = models.PositiveSmallIntegerField("وضوح التقدّم والتوصيات", null=True, blank=True)
     comment = models.TextField("التعليق", blank=True)
+    package = models.ForeignKey(SessionPackage, null=True, blank=True, on_delete=models.SET_NULL, related_name="family_ratings",
+                                verbose_name="الباقة (تقييم نهاية الباقة)")
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -2001,3 +2008,27 @@ class FamilyRating(models.Model):
     @property
     def editable_until(self):
         return self.created_at + timezone.timedelta(days=7)
+
+
+class RatingRequest(models.Model):
+    """طلب تقييم يُرسل لولي الأمر عند نهاية الباقة: إيميل بنجوم قابلة للضغط، وتذكير واحد بعد 3 أيام، وصلاحية 30 يوماً."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="rating_requests")
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="rating_requests")
+    parent = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="rating_requests")
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="rating_requests_about")
+    package = models.ForeignKey(SessionPackage, null=True, blank=True, on_delete=models.CASCADE, related_name="rating_requests")
+    created_at = models.DateTimeField(default=timezone.now)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+    rating = models.OneToOneField(FamilyRating, null=True, blank=True, on_delete=models.SET_NULL, related_name="request")
+
+    class Meta:
+        ordering = ["-created_at"]
+        unique_together = [("package", "parent")]
+
+    @property
+    def expires_at(self):
+        return self.created_at + timezone.timedelta(days=30)
+
+    @property
+    def is_open(self):
+        return self.rating_id is None and timezone.now() < self.expires_at

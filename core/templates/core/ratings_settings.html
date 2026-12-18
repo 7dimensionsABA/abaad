@@ -1,4 +1,4 @@
-{% extends "core/base.html" %}{% block title %}إعدادات تقييم الأسر{% endblock %}
+{% extends "core/base.html" %}{% load abaad %}{% block title %}إعدادات تقييم الأسر{% endblock %}
 {% block content %}
 <div class="row sb"><h1>إعدادات تقييم الأسر</h1><a class="btn" href="{% url 'ratings_overview' %}">تقييمات الأسر</a></div>
 <div class="card" style="max-width:760px"><form method="post">{% csrf_token %}{{ form.as_p }}

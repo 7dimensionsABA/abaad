@@ -17,7 +17,7 @@ def sender():
     return settings.DEFAULT_FROM_EMAIL if name else f"أبعاد <{addr}>"
 
 
-def render_html(subject, text, button=None, center=None):
+def render_html(subject, text, button=None, center=None, stars=None):
     links = URL_RE.findall(text)
     link = links[-1] if links else None
     body = text.replace(link, "").rstrip() if link else text
@@ -30,11 +30,12 @@ def render_html(subject, text, button=None, center=None):
         "subject": subject, "greeting": greeting.rstrip("،,"), "paragraphs": paragraphs, "link": link,
         "button": button or ("فتح الرابط" if rtl else "Open link"), "center": center,
         "app_url": settings.APP_URL, "app_host": settings.APP_URL.split("://")[-1],
-        "dir": "rtl" if rtl else "ltr", "align": "right" if rtl else "left", "lang": "ar" if rtl else "en",
+        "stars": stars or [], "dir": "rtl" if rtl else "ltr", "align": "right" if rtl else "left", "lang": "ar" if rtl else "en",
     })
 
 
-def send(subject, text, to, button=None, center=None):
+def send(subject, text, to, button=None, center=None, stars=None):
+    """stars: [(1، رابط)، … (5، رابط)] تظهر نجوماً قابلة للضغط فوق الزر (لطلب التقييم)."""
     msg = EmailMultiAlternatives(subject, text, sender(), to if isinstance(to, (list, tuple)) else [to])
-    msg.attach_alternative(render_html(subject, text, button, center), "text/html")
+    msg.attach_alternative(render_html(subject, text, button, center, stars), "text/html")
     return msg.send()

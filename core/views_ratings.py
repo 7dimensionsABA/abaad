@@ -4,12 +4,12 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from . import permissions as P
 from . import ratings as R
 from .access import audit, requires
-from .models import AuditLog, FamilyRating, RatingSettings, StaffTeam, User
-from .services import notify
+from .models import FamilyRating, RatingSettings, StaffTeam, User
 
 PERIODS = [(30, "آخر 30 يوماً"), (90, "آخر 3 أشهر"), (365, "آخر سنة"), (0, "كل الفترات")]
 
@@ -29,13 +29,13 @@ def ratings_overview(request):
     rs = R.settings_for(c)
     days = _days(request)
     rows = R.staff_stats(c, days)
-    qs = R.ratings_qs(c, days).select_related("staff", "child", "parent")
+    qs = R.ratings_qs(c, days).select_related("staff", "child", "parent", "package")
     staff_id = request.GET.get("staff")
     if staff_id and staff_id.isdigit():
         qs = qs.filter(staff_id=int(staff_id))
     return render(request, "core/ratings.html", {
         "rs": rs, "rows": rows, "teams": R.team_stats(c, days, rows) if rs.scope == "teams" else None,
-        "items": qs[:200], "periods": PERIODS, "days": days, "staff_id": staff_id or "",
+        "items": qs[:200], "resp": R.response_rates(c, days)[1], "periods": PERIODS, "days": days, "staff_id": staff_id or "",
         "aspects": FamilyRating.ASPECTS, "nav": "ratings", "can_settings": P.can(request, "settings_manage")})
 
 
@@ -52,8 +52,8 @@ def ratings_mine(request):
 class RatingSettingsForm(forms.ModelForm):
     class Meta:
         model = RatingSettings
-        fields = ["enabled", "scope", "team_by", "every_sessions", "min_count", "alert_at", "staff_sees"]
-        widgets = {"scope": forms.RadioSelect, "team_by": forms.RadioSelect}
+        fields = ["enabled", "trigger", "scope", "team_by", "every_sessions", "min_count", "alert_at", "staff_sees"]
+        widgets = {"trigger": forms.RadioSelect, "scope": forms.RadioSelect, "team_by": forms.RadioSelect}
 
     def clean_every_sessions(self):
         return min(max(self.cleaned_data.get("every_sessions") or 1, 1), 50)
@@ -104,16 +104,16 @@ def ratings_settings(request):
 
 
 # ------------------------------------------------------------------ الأسرة
-def _star(v):
-    try:
-        v = int(v)
-    except (TypeError, ValueError):
-        return None
-    return v if 1 <= v <= 5 else None
+def _cur(data, rating):
+    keys = ["stars", *R.ASPECT_KEYS, "comment"]
+    if data is not None:
+        return {k: data.get(k) or "" for k in keys}
+    return {k: (getattr(rating, k) if rating else None) or "" for k in keys}
 
 
 @login_required
 def parent_rate(request, pk, uid):
+    """التقييم من البوابة بعد عدد الجلسات."""
     child = get_object_or_404(request.user.parent_children, pk=pk)
     if not P.has_feature(child.center, "parent_portal") or not R.is_on(child.center):
         raise PermissionDenied
@@ -124,31 +124,36 @@ def parent_rate(request, pk, uid):
     staff, rating = opt["staff"], (opt["last"] if opt["state"] == "edit" else None)
     error = None
     if request.method == "POST":
-        stars = _star(request.POST.get("stars"))
-        if not stars:
-            error = "اختاروا عدد النجوم للتقييم العام"
-        else:
-            vals = {k: _star(request.POST.get(k)) for k in R.ASPECT_KEYS}
-            comment = (request.POST.get("comment") or "").strip()[:1000]
-            new = rating is None
-            if new:
-                rating = FamilyRating(center=child.center, child=child, parent=request.user, staff=staff)
-            rating.stars, rating.comment = stars, comment
-            for k, v in vals.items():
-                setattr(rating, k, v)
-            rating.save()
-            AuditLog.objects.create(center=child.center, user=request.user, action="family_rating" if new else "family_rating_edit",
-                                    target=staff.name[:200], detail=f"{stars}/5 · {child.name}")
-            alert = R.settings_for(child.center).alert_at
-            if new and alert and stars <= alert:
-                for m in R.managers(child.center):
-                    notify(m, f"⚠️ تقييم منخفض ({stars}/5) من أسرة {child.name} لـ{staff.name}. تواصلوا مع الأسرة.",
-                           f"/ratings/?staff={staff.pk}")
+        rating, error, new = R.save_rating(child, request.user, staff, request.POST, rating)
+        if not error:
             messages.success(request, "✓ شكراً لكم، وصل تقييمكم للمركز" if new else "✓ عُدّل تقييمكم")
             return redirect(f"/parent/child/{child.pk}/#rate")
-    keys = ["stars", *R.ASPECT_KEYS, "comment"]
-    if error:
-        cur = {k: request.POST.get(k) or "" for k in keys}
-    else:
-        cur = {k: (getattr(rating, k) if rating else None) or "" for k in keys}
-    return render(request, "core/parent_rate.html", {"child": child, "staff": staff, "rating": rating, "error": error, "cur": cur})
+    return render(request, "core/parent_rate.html", {"child": child, "staff": staff, "rating": rating, "error": error,
+                                                     "cur": _cur(request.POST if error else None, rating)})
+
+
+def rate_link(request, tok):
+    """التقييم من رابط إيميل نهاية الباقة، دون تسجيل دخول. النجمة المضغوطة في الإيميل تأتي مختارة، والحفظ بضغطة «إرسال»
+    (برامج فحص البريد تفتح الروابط تلقائياً، فلا يُحفظ شيء من مجرد فتح الرابط)."""
+    req = R.from_token(tok)
+    if not req or not R.is_on(req.center) or not req.child.parents.filter(pk=req.parent_id).exists():
+        return render(request, "core/rate_link.html", {"state": "invalid"}, status=404)
+    child, rating = req.child, req.rating
+    ctx = {"child": child, "staff": req.staff, "rating": rating}
+    if rating and timezone.now() >= rating.editable_until:
+        return render(request, "core/rate_link.html", {**ctx, "state": "closed"})
+    if not rating and timezone.now() >= req.expires_at:
+        return render(request, "core/rate_link.html", {"state": "invalid"}, status=404)
+    error = None
+    if request.method == "POST":
+        rating, error, new = R.save_rating(child, req.parent, req.staff, request.POST, rating, req.package)
+        if not error:
+            if new:
+                req.rating = rating
+                req.save(update_fields=["rating"])
+            return render(request, "core/rate_link.html", {**ctx, "rating": rating, "state": "thanks"})
+    data = request.POST if error else ({"stars": request.GET.get("stars")} if not rating else None)
+    sv = req.package.service.name if req.package_id and req.package.service_id else "الجلسات"
+    label = f"تقييم باقة {child.name} ({sv}" + (f"، {req.package.size} جلسة" if req.package_id else "") + ")"
+    return render(request, "core/rate_link.html", {**ctx, "state": "form", "error": error, "req_label": label,
+                                                   "cur": _cur(data, rating) if data is not None else _cur(None, rating)})
