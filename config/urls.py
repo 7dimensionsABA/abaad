@@ -31,6 +31,7 @@ from core import views_guide as vg
 from core import views_obm as vo
 from core import views_evidence as vev
 from core import views_ratings as vrat
+from core import views_fieldwork as vfw
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -95,6 +96,14 @@ urlpatterns = [
     path("my/ratings/", vrat.ratings_mine, name="ratings_mine"),
     path("parent/child/<int:pk>/rate/<int:uid>/", vrat.parent_rate, name="parent_rate"),
     path("rate/<str:tok>/", vrat.rate_link, name="rate_link"),
+    path("fieldwork/", vfw.fieldwork_home, name="fieldwork_home"),
+    path("fieldwork/new/", vfw.fieldwork_new, name="fieldwork_new"),
+    path("fieldwork/tracks/", vfw.fieldwork_tracks, name="fieldwork_tracks"),
+    path("fieldwork/<int:pk>/", vfw.fieldwork_contract, name="fieldwork_contract"),
+    path("fieldwork/<int:pk>/final/print/", vfw.fieldwork_final_print, name="fieldwork_final_print"),
+    path("fieldwork/period/<int:pid>/print/", vfw.fieldwork_print, name="fieldwork_print"),
+    path("fieldwork/file/<int:fid>/", vfw.fieldwork_file, name="fieldwork_file"),
+    path("fieldwork/sign/<str:tok>/", vfw.fieldwork_sign, name="fieldwork_sign"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
     path("children/<int:pk>/intake/", vin.intake_review, name="intake_review"),

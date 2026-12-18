@@ -1,0 +1,3 @@
+<a class="card" href="{% url 'fieldwork_contract' r.c.pk %}" style="display:block;color:inherit;text-decoration:none"><div class="row sb"><b>{{ r.c.supervisee.name }} · {{ r.c.track.name }}</b><span class="row">{% if r.pending %}<span class="tag warn">{{ r.pending }} بانتظار التوقيع</span>{% endif %}{% if r.c.final_signed_at %}<span class="tag ok">التحقق النهائي موقّع</span>{% elif r.p.done %}<span class="tag ok">اكتملت الساعات</span>{% else %}<span class="tag">{{ r.c.get_status_display }}</span>{% endif %}</span></div>
+<div class="mut" style="font-size:13px">المشرف: {{ r.c.supervisor_name }} · من {{ r.c.start_date|date:"Y-m-d" }}{% if r.c.end_date %} إلى {{ r.c.end_date|date:"Y-m-d" }}{% endif %}</div>
+{% include "core/_fw_progress.html" with p=r.p %}</a>

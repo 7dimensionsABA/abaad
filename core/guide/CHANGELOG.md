@@ -13,6 +13,13 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-18 · سجل الخبرة الميدانية لمرشحي QBA وQASP-S
+roles: therapist, supervisor, center_admin
+feature: fieldwork
+article: fieldwork
+
+سجّل ساعات خبرتك الميدانية من **سجل الخبرة الميدانية**: يفحص أبعاد كل فترة بمعايير البورد (نسبة الإشراف، والجماعي، واللقاء المباشر، وحدود الساعات)، ويوقّعها مشرفك ويقيّم أداءك، داخل أبعاد أو برابط بالبريد. مع المرفقات، وطباعة السجل، والتحقق النهائي.
+
 ## 2026-12-18 · تقييم الأسر للأخصائيين والفرق
 roles: supervisor, center_admin, therapist
 feature: family_ratings

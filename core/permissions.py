@@ -87,6 +87,7 @@ FEATURES = OrderedDict([
     ("obm_dashboard", "نظام الأداء في المركز (تحليل الأنظمة السلوكية)"),
     ("evidence_full", "الدليل العلمي المفصّل مع المراجع"),
     ("family_ratings", "تقييم الأسر للأخصائيين والفرق"),
+    ("fieldwork", "سجل الخبرة الميدانية لمرشحي QBA وQASP-S"),
 ])
 
 # انطلاقة (مجانية): جمع البيانات الأساسي فقط
@@ -94,7 +95,7 @@ _FREE = {"live_session", "behavior"}
 # المحترف: كل الأدوات السريرية وفريق صغير
 _PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa", "reports", "family_report",
                 "parent_portal", "export", "team", "approvals", "maintenance", "competency", "session_notes", "decision_rules",
-                "network_hire", "integrity", "supervision", "bst", "recognition", "evidence_full", "family_ratings"}
+                "network_hire", "integrity", "supervision", "bst", "recognition", "evidence_full", "family_ratings", "fieldwork"}
 # المؤسسات: المحترف + الإدارة والفروع
 _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch",
                   "scorecard", "perf_goals", "pdc", "obm_dashboard"}

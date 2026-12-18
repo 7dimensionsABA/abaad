@@ -5119,3 +5119,113 @@ class PackageRatingTests(Base):
         r = self.client.get("/ratings/")
         self.assertContains(r, "0 من 1")
         self.assertContains(r, "قُيّم منها 0")
+
+
+class FieldworkTests(Base):
+    """سجل الخبرة الميدانية: العقد، والفترة وفحص معايير البورد، والتوقيع داخلياً وبرابط، والمرفقات، والتقدّم."""
+
+    def setUp(self):
+        super().setUp()
+        self.c1.plan = "pro"
+        self.c1.save()
+        from . import fieldwork as F
+        F.ensure_tracks(self.c1)
+        from .models import FieldworkTrack
+        self.qba = FieldworkTrack.objects.get(center=self.c1, key="qba")
+
+    def contract(self, **kw):
+        from datetime import date
+        self.login("th")
+        data = {"track": self.qba.pk, "supervisor": self.sup.pk, "start_date": date(2026, 1, 1).isoformat(), **kw}
+        r = self.client.post("/fieldwork/new/", data)
+        from .models import FieldworkContract
+        return FieldworkContract.objects.latest("id"), r
+
+    def add(self, c, day, minutes, kind, live=True):
+        from datetime import date
+        return self.client.post(f"/fieldwork/{c.pk}/", {"action": "entry_add", "date": date(2026, 1, day).isoformat(), "minutes": minutes,
+                                                        "kind": kind, **({"live": "on"} if live else {}), "activity": "نشاط"})
+
+    def test_presets_match_qaba(self):
+        from .models import FieldworkTrack
+        q = FieldworkTrack.objects.get(center=self.c1, key="qasp_s")
+        self.assertEqual((self.qba.total_hours, self.qba.min_indirect_pct, self.qba.month_min, self.qba.month_max, self.qba.period_days),
+                         (2000, 60, 20, 140, 30))
+        self.assertEqual((q.total_hours, q.pct_base), (1000, "total"))
+
+    def test_period_checks_submit_and_supervisor_signs(self):
+        from .models import FieldworkPeriod, Notification
+        c, r = self.contract()
+        p = c.periods.get()
+        self.assertEqual(((p.end - p.start).days + 1), 30)
+        self.add(c, 5, 600, "direct")         # 10 ساعات مباشر
+        self.add(c, 6, 480, "indirect")       # 15 ساعة غير مباشر
+        self.add(c, 10, 420, "indirect")
+        self.add(c, 7, 30, "sup_group")       # 0.5 جماعي
+        from . import fieldwork as F
+        s = F.period_summary(p)
+        self.assertEqual((s["A"], s["B"], s["independent"], s["supervised"]), (10, 15, 25, 0.5))
+        bad = {x["key"] for x in s["checks"] if not x["ok"]}
+        self.assertEqual(bad, {"pct", "group", "live"})
+        self.assertEqual(s["counted"], 0)
+        self.add(c, 8, 60, "sup_ind")         # ساعة فردية مباشرة: 1.5 = 6% والجماعي 33%
+        s = F.period_summary(p)
+        self.assertTrue(s["ok"], s["checks"])
+        self.assertEqual(s["counted"], 25)
+        self.assertEqual(self.add(c, 20, 30, "direct").status_code, 302)
+        self.assertEqual(self.client.post(f"/fieldwork/{c.pk}/", {"action": "entry_add", "date": "2026-03-01", "minutes": 30,
+                                                                   "kind": "direct"}).status_code, 200)  # خارج الفترة
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "period_submit", "period": p.pk})
+        p.refresh_from_db()
+        self.assertEqual(p.status, "submitted")
+        self.assertTrue(Notification.objects.filter(user=self.sup, text__contains="لتوقيعك").exists())
+        self.add(c, 9, 60, "direct")  # الفترة مقفلة ولا فترة مفتوحة
+        self.assertEqual(F.period_summary(p)["n"], 6)
+        # المرشح لا يوقّع لنفسه
+        self.assertEqual(self.client.post(f"/fieldwork/{c.pk}/", {"action": "sign", "period": p.pk, "name": "x", "rating": "satisfactory",
+                                                                   "attest": "1"}).status_code, 403)
+        self.login("sup")
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "sign", "period": p.pk, "name": "نورة المشرفة", "rating": "satisfactory", "attest": "1"})
+        p.refresh_from_db()
+        self.assertEqual((p.status, p.signed_name, p.summary["counted"]), ("signed", "نورة المشرفة", 25.5))
+        self.assertEqual(F.progress(c)["usable"], 25.5)
+        self.assertEqual(self.client.get(f"/fieldwork/period/{p.pk}/print/").status_code, 200)
+        self.login("th2")
+        self.assertEqual(self.client.get(f"/fieldwork/{c.pk}/").status_code, 404)
+
+    def test_external_supervisor_signs_by_email_link_and_month_cap(self):
+        from django.core import mail
+        import re
+        c, r = self.contract(supervisor="", ext_name="د. خالد", ext_email="khaled@example.com", sup_credential="BCBA")
+        self.assertIsNone(c.supervisor)
+        p = c.periods.get()
+        for d in range(2, 22):
+            self.add(c, d, 480, "indirect")   # 160 ساعة > 140
+        self.add(c, 22, 600, "sup_ind")       # 10 ساعات = 6.25% من 160
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "period_submit", "period": p.pk})
+        self.assertEqual(len(mail.outbox), 1)
+        path = "/" + re.search(r"https?://[^/]+/(fieldwork/sign/[^/\s]+/)", mail.outbox[0].body).group(1)
+        self.client.logout()
+        self.assertContains(self.client.get(path), "توقيع الفترة")
+        self.client.post(path, {"action": "sign", "name": "خالد", "rating": "needs_improvement", "attest": "1"})
+        p.refresh_from_db()
+        self.assertEqual((p.status, p.rating, p.summary["counted"]), ("signed", "needs_improvement", 140))
+        self.assertContains(self.client.get(path), "تمت معالجة")
+        self.assertEqual(self.client.get("/fieldwork/sign/bad/").status_code, 404)
+
+    def test_files_and_tracks_permissions(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        c, r = self.contract()
+        pdf = SimpleUploadedFile("c.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "file_upload", "kind": "contract", "title": "العقد", "file": pdf})
+        f = c.files.get()
+        self.assertEqual(self.client.get(f"/fieldwork/file/{f.pk}/").content, b"%PDF-1.4 test")
+        bad = SimpleUploadedFile("x.exe", b"MZ....", content_type="application/octet-stream")
+        self.client.post(f"/fieldwork/{c.pk}/", {"action": "file_upload", "kind": "other", "file": bad})
+        self.assertEqual(c.files.count(), 1)
+        self.assertEqual(self.client.get("/fieldwork/tracks/").status_code, 403)
+        self.login("sup")
+        self.assertEqual(self.client.get("/fieldwork/tracks/").status_code, 200)
+        self.assertContains(self.client.get("/fieldwork/"), self.th.name)
+        self.login("other")
+        self.assertEqual(self.client.get(f"/fieldwork/file/{f.pk}/").status_code, 404)

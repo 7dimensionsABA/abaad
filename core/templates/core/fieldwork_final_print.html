@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>ملخص ساعات {{ c.supervisee.name }}</title>{% include "core/_fw_print_style.html" %}</head><body>
+<div class="noprint"><button onclick="window.print()">طباعة / حفظ PDF</button></div>
+<div class="hd">{% if c.center.logo %}<img class="logo" src="{{ c.center.logo }}" alt="">{% endif %}<h1>ملخص ساعات الخبرة الميدانية · {{ c.track.name }}</h1><div class="mut">{{ c.center.name }} · تاريخ الطباعة {{ today|date:"Y-m-d" }}</div></div>
+<table class="kv"><tr><td>المرشح</td><td><b>{{ c.supervisee.name }}</b></td></tr><tr><td>المشرف</td><td><b>{{ c.supervisor_name }}</b>{% if c.sup_credential %} · {{ c.sup_credential }}{% endif %}{% if c.sup_number %} · {{ c.sup_number }}{% endif %}</td></tr>
+<tr><td>مدة العقد</td><td>{{ c.start_date|date:"Y-m-d" }} إلى {{ c.end_date|date:"Y-m-d"|default:"مستمر" }}</td></tr>
+<tr><td>الساعات المحتسبة (من الفترات الموقّعة)</td><td><b>{{ prog.usable|floatformat:"-1" }}</b> من {{ prog.required }}</td></tr><tr><td>غير مباشر (إشراف وإشراف على البرامج)</td><td>{{ prog.indirect|floatformat:"-1" }} (المطلوب {{ prog.min_indirect }} على الأقل)</td></tr><tr><td>مباشر</td><td>{{ prog.direct|floatformat:"-1" }} (الحد {{ prog.max_direct }})</td></tr>
+<tr><td>عدد الفترات الموقّعة</td><td>{{ prog.periods }}</td></tr></table>
+<h2>الفترات</h2><table><tr><th>الفترة</th><th>A</th><th>B</th><th>C</th><th>D</th><th>نسبة الإشراف</th><th>المحتسب</th><th>الحالة</th><th>التقييم</th></tr>
+{% for p, s in periods %}<tr><td>{{ p.start|date:"Y-m-d" }} → {{ p.end|date:"Y-m-d" }}</td><td>{{ s.A|floatformat:"-1" }}</td><td>{{ s.B|floatformat:"-1" }}</td><td>{{ s.C|floatformat:"-1" }}</td><td>{{ s.D|floatformat:"-1" }}</td><td>{{ s.pct }}%</td><td>{{ s.counted|floatformat:"-1" }}</td><td>{{ p.get_status_display }}</td><td>{{ p.get_rating_display|default:"—" }}</td></tr>{% endfor %}</table>
+<div class="sig">{% if c.final_signed_at %}<b>التحقق النهائي — توقيع إلكتروني:</b> {{ c.final_signed_name }} · {{ c.final_signed_at|date:"Y-m-d H:i" }}{% else %}لم يُوقَّع التحقق النهائي بعد.{% endif %}</div>
+<p class="note">ملخص من منصة أبعاد. قدّم التحقق النهائي على نموذج بورد QABA الرسمي أو نظامه الإلكتروني، مستعيناً بهذه الأرقام.</p>
+</body></html>

@@ -1,0 +1,20 @@
+{% extends "core/bare.html" %}{% block title %}توقيع سجل الخبرة الميدانية{% endblock %}{% block width %}760px{% endblock %}
+{% block body %}<div style="text-align:right">
+{% if state == "invalid" %}<h2>الرابط غير صالح أو انتهت صلاحيته</h2><p class="mut">روابط التوقيع صالحة 30 يوماً. اطلب من المرشح إعادة رفع الفترة.</p>
+{% elif state == "done" %}<h2>تمت معالجة هذا الطلب</h2><p class="mut">وُقّع سابقاً أو أُعيد للتصحيح.</p>
+{% elif state == "signed" %}<h2>✓ تم التوقيع</h2><p class="mut">شكراً لكم. وصل التوقيع إلى {{ c.supervisee.name }}.</p>
+{% elif state == "returned" %}<h2>أُعيدت الفترة للتصحيح</h2><p class="mut">وصلت ملاحظتكم إلى {{ c.supervisee.name }}.</p>
+{% elif state == "final" %}<h2>التحقق النهائي: {{ c.supervisee.name }}</h2><p class="mut">{{ c.track.name }} · من {{ c.start_date|date:"Y-m-d" }} إلى {{ c.end_date|date:"Y-m-d" }}</p>
+<p>الساعات المحتسبة: <b>{{ prog.usable|floatformat:"-1" }}</b> من {{ prog.required }} · غير مباشر {{ prog.indirect|floatformat:"-1" }} · مباشر {{ prog.direct|floatformat:"-1" }} · {{ prog.periods }} فترات موقّعة</p>
+{% if error %}<p class="tag bad">{{ error }}</p>{% endif %}
+<form method="post">{% csrf_token %}<p><label>الاسم الكامل للتوقيع</label><input name="name" required></p><p><label style="font-weight:500"><input type="checkbox" name="attest" value="1" required> أشهد بأن الساعات الموضحة أُنجزت تحت إشرافي ووفق متطلبات البورد.</label></p><button class="btn pri">توقيع التحقق النهائي</button></form>
+{% else %}<h2>سجل {{ c.supervisee.name }} · {{ p.start|date:"Y-m-d" }} إلى {{ p.end|date:"Y-m-d" }}</h2><p class="mut">{{ c.track.name }}</p>
+{% include "core/_fw_period.html" %}
+<details><summary>الساعات المسجّلة ({{ entries|length }})</summary><div class="tscroll"><table class="t"><tr><th>التاريخ</th><th>النوع</th><th>المدة</th><th>النشاط</th></tr>{% for e in entries %}<tr><td>{{ e.date|date:"Y-m-d" }}</td><td>{{ e.kind_short }}{% if e.is_supervision and e.live %} · مباشر{% endif %}</td><td>{{ e.minutes }} د</td><td>{{ e.activity }}</td></tr>{% endfor %}</table></div></details>
+{% if error %}<p class="tag bad">{{ error }}</p>{% endif %}
+<form method="post" style="margin-top:12px">{% csrf_token %}
+<p><label>تقييم أداء المرشح في الفترة</label>{% for k, l in ratings %}<label style="font-weight:500;margin-inline-end:14px"><input type="radio" name="rating" value="{{ k }}"> {{ l }}</label>{% endfor %}</p>
+<p><label>ملاحظات (تظهر للمرشح)</label><textarea name="notes" rows="2"></textarea></p>
+<p><label>الاسم الكامل للتوقيع</label><input name="name"></p><p><label style="font-weight:500"><input type="checkbox" name="attest" value="1"> {{ attest }}</label></p>
+<div class="row"><button class="btn pri" name="action" value="sign">توقيع الفترة</button><button class="btn" name="action" value="return">إعادتها للتصحيح</button></div></form>{% endif %}
+</div>{% endblock %}

@@ -2032,3 +2032,143 @@ class RatingRequest(models.Model):
     @property
     def is_open(self):
         return self.rating_id is None and timezone.now() < self.expires_at
+
+
+# ================================================================== سجل الخبرة الميدانية (QBA / QASP-S)
+class FieldworkTrack(models.Model):
+    """مسار شهادة بمعاييره (ساعات، نسب، مدة الفترة…). يبدأ بمعايير QABA ويعدّله المركز إن تغيّرت المعايير."""
+    BASES = [("independent", "من الساعات المستقلة (كما في نموذج QBA الشهري)"), ("total", "من كل ساعات الخبرة في الفترة")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="fieldwork_tracks")
+    key = models.CharField(max_length=20, blank=True)
+    name = models.CharField("اسم المسار", max_length=100)
+    total_hours = models.PositiveIntegerField("إجمالي ساعات الخبرة المطلوبة", default=2000)
+    min_indirect_pct = models.PositiveSmallIntegerField("أقل نسبة للساعات غير المباشرة (إشراف وإشراف على البرامج) %", default=60)
+    max_direct_pct = models.PositiveSmallIntegerField("أعلى نسبة للساعات المباشرة %", default=40)
+    supervision_pct = models.DecimalField("نسبة الإشراف المطلوبة في كل فترة %", max_digits=4, decimal_places=1, default=5)
+    pct_base = models.CharField("تُحسب نسبة الإشراف", max_length=12, choices=BASES, default="independent")
+    period_days = models.PositiveSmallIntegerField("أقصى مدة لفترة الإشراف (يوم)", default=30)
+    month_min = models.PositiveSmallIntegerField("أقل ساعات في الفترة لتُحتسب", default=20)
+    month_max = models.PositiveSmallIntegerField("أعلى ساعات تُحتسب في الفترة", default=140)
+    max_group_pct = models.PositiveSmallIntegerField("أعلى نسبة للإشراف الجماعي من ساعات الإشراف %", default=50)
+    live_contact_minutes = models.PositiveSmallIntegerField("لقاء حضوري أو مباشر بالفيديو لا يقل عن (دقيقة) في كل فترة", default=60,
+                                                            help_text="0 = بلا هذا الشرط")
+    window_years = models.PositiveSmallIntegerField("تُجمع الساعات خلال (سنة)", default=7)
+    count_supervision = models.BooleanField("تُحسب ساعات الإشراف ضمن إجمالي الخبرة", default=False)
+    require_observation = models.BooleanField("ملاحظة المرشح أثناء العمل مطلوبة في كل فترة", default=False)
+    notes = models.TextField("ملاحظات المسار", blank=True)
+    is_active = models.BooleanField("مفعّل", default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class FieldworkContract(models.Model):
+    """عقد إشراف بين المرشح ومشرفه. الساعات خارج مدة العقد لا تُحتسب."""
+    STATUSES = [("active", "سارٍ"), ("ended", "منتهٍ")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="fieldwork_contracts")
+    supervisee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="fieldwork_contracts",
+                                   verbose_name="المرشح")
+    track = models.ForeignKey(FieldworkTrack, on_delete=models.PROTECT, related_name="contracts", verbose_name="المسار")
+    supervisor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="fieldwork_supervised", verbose_name="المشرف من فريق المركز")
+    ext_name = models.CharField("اسم المشرف (من خارج المركز)", max_length=150, blank=True)
+    ext_email = models.EmailField("بريد المشرف", blank=True, help_text="تصله روابط التوقيع على الفترات")
+    ext_phone = models.CharField("جوال المشرف", max_length=30, blank=True)
+    sup_credential = models.CharField("اعتماد المشرف", max_length=60, blank=True, help_text="مثل QBA أو BCBA")
+    sup_board = models.CharField("الجهة المانحة", max_length=100, blank=True)
+    sup_number = models.CharField("رقم الاعتماد أو الترخيص", max_length=60, blank=True)
+    sup_expires = models.DateField("تاريخ انتهاء اعتماد المشرف", null=True, blank=True)
+    start_date = models.DateField("تاريخ بداية العقد", default=date.today)
+    end_date = models.DateField("تاريخ نهاية العقد", null=True, blank=True)
+    coursework_start = models.DateField("تاريخ بدء أول مقرر في المسار", null=True, blank=True,
+                                        help_text="الساعات قبل هذا التاريخ لا تُحتسب")
+    status = models.CharField(max_length=8, choices=STATUSES, default="active")
+    final_signed_at = models.DateTimeField(null=True, blank=True)
+    final_signed_name = models.CharField(max_length=150, blank=True)
+    final_summary = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-start_date", "-id"]
+
+    @property
+    def supervisor_name(self):
+        return self.supervisor.name if self.supervisor_id else self.ext_name
+
+    @property
+    def supervisor_email(self):
+        return self.supervisor.email if self.supervisor_id else self.ext_email
+
+
+class FieldworkEntry(models.Model):
+    """ساعات يوم: عمل مباشر أو غير مباشر (بلا حضور المشرف)، أو إشراف فردي أو جماعي."""
+    KINDS = [("direct", "أ. عمل مباشر مع العميل (بلا حضور المشرف)"), ("indirect", "ب. عمل غير مباشر: تقييم، خطط، بيانات، تدريب (بلا حضور المشرف)"),
+             ("sup_ind", "ج. إشراف فردي"), ("sup_group", "د. إشراف جماعي")]
+    contract = models.ForeignKey(FieldworkContract, on_delete=models.CASCADE, related_name="entries")
+    date = models.DateField("التاريخ", default=date.today)
+    start_time = models.TimeField("من", null=True, blank=True)
+    minutes = models.PositiveSmallIntegerField("المدة (دقيقة)")
+    kind = models.CharField("النوع", max_length=10, choices=KINDS)
+    live = models.BooleanField("حضوري أو مباشر بالفيديو", default=True)
+    observation = models.BooleanField("تضمّن ملاحظة المرشح أثناء العمل", default=False)
+    activity = models.CharField("النشاط", max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date", "start_time", "id"]
+
+    SHORT = {"direct": "أ. مباشر", "indirect": "ب. غير مباشر", "sup_ind": "ج. إشراف فردي", "sup_group": "د. إشراف جماعي"}
+
+    @property
+    def is_supervision(self):
+        return self.kind in ("sup_ind", "sup_group")
+
+    @property
+    def kind_short(self):
+        return self.SHORT.get(self.kind, self.kind)
+
+
+class FieldworkPeriod(models.Model):
+    """فترة إشراف (حتى 30 يوماً): يرفعها المرشح، ويراجعها المشرف ويقيّمها ويوقّعها فتُقفل."""
+    STATUSES = [("draft", "قيد التسجيل"), ("submitted", "بانتظار توقيع المشرف"), ("returned", "أُعيدت للتصحيح"), ("signed", "موقّعة")]
+    RATINGS = [("satisfactory", "مُرضٍ"), ("needs_improvement", "يحتاج تحسيناً"), ("unsatisfactory", "غير مُرضٍ")]
+    contract = models.ForeignKey(FieldworkContract, on_delete=models.CASCADE, related_name="periods")
+    start = models.DateField("من")
+    end = models.DateField("إلى")
+    status = models.CharField(max_length=10, choices=STATUSES, default="draft")
+    rating = models.CharField("تقييم الأداء", max_length=20, choices=RATINGS, blank=True)
+    rating_notes = models.TextField("ملاحظات المشرف", blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    signed_at = models.DateTimeField(null=True, blank=True)
+    signed_name = models.CharField(max_length=150, blank=True)
+    signed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    signed_ip = models.GenericIPAddressField(null=True, blank=True)
+    summary = models.JSONField(default=dict, blank=True, help_text="لقطة الأرقام وقت التوقيع")
+
+    class Meta:
+        ordering = ["start"]
+
+    @property
+    def locked(self):
+        return self.status in ("submitted", "signed")
+
+
+class FieldworkFile(models.Model):
+    """مرفق: عقد الإشراف الموقّع، أو النموذج الرسمي الموقّع لفترة، أو أي مستند داعم. يُحفظ في قاعدة البيانات."""
+    KINDS = [("contract", "عقد الإشراف الموقّع"), ("log", "نموذج الفترة الرسمي الموقّع"), ("final", "نموذج التحقق النهائي"),
+             ("coursework", "شهادة المقررات"), ("other", "مستند آخر")]
+    contract = models.ForeignKey(FieldworkContract, on_delete=models.CASCADE, related_name="files")
+    period = models.ForeignKey(FieldworkPeriod, null=True, blank=True, on_delete=models.CASCADE, related_name="files")
+    kind = models.CharField("نوع المرفق", max_length=12, choices=KINDS, default="other")
+    title = models.CharField("العنوان", max_length=150)
+    mime = models.CharField(max_length=60)
+    size = models.PositiveIntegerField(default=0)
+    data = models.BinaryField()
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at"]
