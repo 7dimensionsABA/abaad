@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}{% block title %}تقييم {{ staff.name }}{% endblock %}
+{% block content %}
+<style>.rstars{display:inline-flex;flex-direction:row-reverse;justify-content:flex-end;gap:2px}.rstars input{position:absolute;opacity:0;width:1px;height:1px}
+.rstars label{font-size:34px;line-height:1;color:#d5dde5;cursor:pointer;padding:2px;touch-action:manipulation}
+.rstars input:checked~label,.rstars label:hover,.rstars label:hover~label{color:#e0a800}.rstars input:focus-visible+label{outline:2px solid var(--p);border-radius:6px}
+.rstars.sm label{font-size:26px}.rasp{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid #eef2f5;padding:8px 0}</style>
+<div class="row sb"><h1>تقييم {{ staff.name }}</h1><a class="btn" href="{% url 'parent_child' child.pk %}">رجوع</a></div>
+<p class="help">رأيكم يصل لإدارة المركز والمشرفين ويساعدهم على تحسين الخدمة لـ{{ child.name }}. الأخصائي يرى المتوسط والتعليقات دون اسمكم.{% if rating %} يمكنكم تعديل تقييمكم حتى {{ rating.editable_until|date:"Y-m-d" }}.{% endif %}</p>
+{% if error %}<p class="tag bad">{{ error }}</p>{% endif %}
+<form method="post" class="card" style="max-width:620px">{% csrf_token %}
+<p><label>التقييم العام</label>{% include "core/_star_input.html" with cur=cur.stars name="stars" label="التقييم العام" req=1 %}</p>
+<p class="mut" style="margin-bottom:0">اختياري: قيّموا جوانب محددة</p>
+<div class="rasp"><span>التواصل مع الأسرة</span>{% include "core/_star_input.html" with cur=cur.communication cls="sm" name="communication" label="التواصل مع الأسرة" %}</div>
+<div class="rasp"><span>الالتزام بالمواعيد</span>{% include "core/_star_input.html" with cur=cur.punctuality cls="sm" name="punctuality" label="الالتزام بالمواعيد" %}</div>
+<div class="rasp"><span>وضوح التقدّم والتوصيات</span>{% include "core/_star_input.html" with cur=cur.clarity cls="sm" name="clarity" label="وضوح التقدّم والتوصيات" %}</div>
+<p><label>تعليق (اختياري)</label><textarea name="comment" rows="3" maxlength="1000" placeholder="ما الذي أعجبكم؟ وما الذي تتمنون تحسينه؟">{{ cur.comment }}</textarea></p>
+<button class="btn pri">{% if rating %}حفظ التعديل{% else %}إرسال التقييم{% endif %}</button></form>
+{% endblock %}

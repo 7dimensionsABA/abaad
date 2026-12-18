@@ -30,6 +30,7 @@ from core import views_bip as vbip
 from core import views_guide as vg
 from core import views_obm as vo
 from core import views_evidence as vev
+from core import views_ratings as vrat
 
 admin.site.site_header = "أبعاد — إدارة المنصة"
 admin.site.site_title = "أبعاد"
@@ -89,6 +90,10 @@ urlpatterns = [
     path("training/module/<int:mid>/assign/", vo.training_assign, name="training_assign"),
     path("training/a/<int:aid>/", vo.training_assignment, name="training_assignment"),
     path("recognition/", vo.recognition_wall, name="recognition_wall"),
+    path("ratings/", vrat.ratings_overview, name="ratings_overview"),
+    path("ratings/settings/", vrat.ratings_settings, name="ratings_settings"),
+    path("my/ratings/", vrat.ratings_mine, name="ratings_mine"),
+    path("parent/child/<int:pk>/rate/<int:uid>/", vrat.parent_rate, name="parent_rate"),
     path("children/", v.children_list, name="children"),
     path("children/new/", v.child_edit, name="child_new"),
     path("children/<int:pk>/intake/", vin.intake_review, name="intake_review"),

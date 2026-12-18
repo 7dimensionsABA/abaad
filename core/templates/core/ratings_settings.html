@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}{% block title %}إعدادات تقييم الأسر{% endblock %}
+{% block content %}
+<div class="row sb"><h1>إعدادات تقييم الأسر</h1><a class="btn" href="{% url 'ratings_overview' %}">تقييمات الأسر</a></div>
+<div class="card" style="max-width:760px"><form method="post">{% csrf_token %}{{ form.as_p }}
+<p class="help">«حسب الفرع» يحتاج ميزة الفروع المتعددة{% if not branches_on %} (غير متاحة في باقتكم){% endif %}. «فرق يحددها المركز» تُدار من الأسفل، ويمكن أن يكون الموظف في أكثر من فريق.</p>
+<button class="btn pri">حفظ</button></form></div>
+{% if rs.scope == "teams" and rs.team_by == "custom" %}
+<div class="card" style="max-width:760px"><h2 style="margin-top:0">الفرق</h2>
+{% for x in teams %}<details style="border-top:1px solid #eef2f5;padding:8px 0"><summary><b>{{ x.t.name }}</b> <span class="mut">· {{ x.ids|length|ar_count:'عضو واحد,عضوان,أعضاء,عضواً' }}</span></summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="team" value="{{ x.t.pk }}"><p><input name="name" value="{{ x.t.name }}" maxlength="100" required style="max-width:300px"></p>
+<div class="grid g2">{% for u in staff %}<label style="font-weight:500"><input type="checkbox" name="members" value="{{ u.pk }}"{% if u.pk in x.ids %} checked{% endif %}> {{ u.name }}</label>{% endfor %}</div>
+<div class="row" style="margin-top:8px"><button class="btn sm pri" name="action" value="team_save">حفظ الفريق</button><button class="btn sm danger" name="action" value="team_delete" onclick="return confirm('حذف الفريق؟ لن تُحذف التقييمات.')">حذف</button></div></form></details>
+{% empty %}<p class="mut">لا توجد فرق بعد.</p>{% endfor %}
+<form method="post" style="border-top:1px solid #eef2f5;padding-top:10px">{% csrf_token %}<p><label>فريق جديد</label><input name="name" maxlength="100" required placeholder="مثل: فريق التدخل المبكر" style="max-width:300px"></p>
+<div class="grid g2">{% for u in staff %}<label style="font-weight:500"><input type="checkbox" name="members" value="{{ u.pk }}"> {{ u.name }}</label>{% endfor %}</div>
+<button class="btn pri" name="action" value="team_add" style="margin-top:8px">إضافة الفريق</button></form></div>
+{% elif rs.scope == "teams" %}<p class="help">الفرق تتكوّن تلقائياً {{ rs.get_team_by_display }} من بيانات الموظفين في «الفريق والحسابات».</p>{% endif %}
+{% endblock %}

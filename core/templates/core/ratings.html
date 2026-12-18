@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}{% load abaad %}{% block title %}تقييمات الأسر{% endblock %}
+{% block content %}
+<div class="row sb"><h1>تقييمات الأسر</h1>{% if can_settings %}<a class="btn" href="{% url 'ratings_settings' %}">الإعدادات والفرق</a>{% endif %}</div>
+{% if not rs.enabled %}<p class="tag warn">تقييم الأسر متوقف حالياً، فلا يظهر للأسر.{% if can_settings %} فعّله من «الإعدادات والفرق».{% endif %}</p>{% endif %}
+<p class="help">تقيّم الأسرة الأخصائي الذي عمل مع طفلها بعد كل {{ rs.every_sessions }} جلسات. يظهر المتوسط بعد {{ rs.min_count }} تقييمات على الأقل، وقبلها يظهر العدد فقط. التقييم مؤشر من عدة مؤشرات للأداء، وليس حكماً وحده.</p>
+<form method="get" class="row" style="margin-bottom:10px"><select name="days" onchange="this.form.submit()">{% for d, l in periods %}<option value="{{ d }}"{% if d == days %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% if staff_id %}<input type="hidden" name="staff" value="{{ staff_id }}">{% endif %}</form>
+
+{% if teams is not None %}<div class="card"><h2 style="margin-top:0">الفرق <span class="mut" style="font-size:13px;font-weight:600">· {{ rs.get_team_by_display }}</span></h2>
+{% if teams %}<div class="tscroll"><table class="t"><tr><th>الفريق</th><th>الأعضاء</th><th>عدد التقييمات</th><th>المتوسط</th></tr>
+{% for t in teams %}<tr><td><b>{{ t.name }}</b></td><td>{{ t.members }}</td><td>{{ t.n }}</td><td>{% if t.shown %}<b>{{ t.avg }}</b> <span style="color:#e0a800">★</span>{% else %}<span class="mut">يظهر بعد {{ t.need|ar_count:'تقييم واحد,تقييمين,تقييمات,تقييماً' }}</span>{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="mut">لا توجد فرق بعد.{% if can_settings %} أضفها من <a href="{% url 'ratings_settings' %}">الإعدادات والفرق</a>.{% endif %}</p>{% endif %}</div>{% endif %}
+
+<div class="card"><h2 style="margin-top:0">الأخصائيون</h2>
+{% if rows %}<div class="tscroll wide xl"><table class="t"><tr><th>الأخصائي</th><th>عدد التقييمات</th><th>المتوسط</th>{% for k, l in aspects %}<th>{{ l }}</th>{% endfor %}<th title="تقييمات بعدد نجوم يساوي حد التنبيه أو أقل">منخفضة</th><th></th></tr>
+{% for r in rows %}<tr><td><b>{{ r.user.name }}</b>{% if r.user.get_discipline_display %}<div class="mut" style="font-size:12px">{{ r.user.get_discipline_display }}</div>{% endif %}</td><td>{{ r.n }}</td>
+<td>{% if r.shown %}<b>{{ r.avg }}</b> <span style="color:#e0a800">★</span>{% else %}<span class="mut">بعد {{ r.need|ar_count:'تقييم واحد,تقييمين,تقييمات,تقييماً' }}</span>{% endif %}</td>
+{% for l, v in r.aspects %}<td>{% if v is None %}—{% else %}{{ v }}{% endif %}</td>{% endfor %}
+<td>{% if r.low %}<span class="tag bad">{{ r.low }}</span>{% else %}0{% endif %}</td><td><a class="btn sm" href="?days={{ days }}&staff={{ r.user.pk }}#list">التقييمات</a></td></tr>{% endfor %}</table></div>
+{% else %}<p class="mut">لا توجد تقييمات في هذه الفترة.</p>{% endif %}</div>
+
+<div class="card" id="list"><div class="row sb"><h2 style="margin:0">كل التقييمات</h2>{% if staff_id %}<a class="btn sm" href="?days={{ days }}#list">كل الأخصائيين</a>{% endif %}</div>
+{% for x in items %}<div style="border-top:1px solid #eef2f5;padding:10px 0"><div class="row sb"><span><b>{{ x.staff.name }}</b> <span style="color:#e0a800;font-size:17px" aria-label="{{ x.stars }} من 5">{{ x.stars|stars }}</span></span><span class="mut" style="font-size:13px">{{ x.created_at|date:"Y-m-d" }}</span></div>
+<div class="mut" style="font-size:13px">أسرة {{ x.child.name }} · {{ x.parent.name }}{% if x.communication %} · التواصل {{ x.communication }}/5{% endif %}{% if x.punctuality %} · المواعيد {{ x.punctuality }}/5{% endif %}{% if x.clarity %} · الوضوح {{ x.clarity }}/5{% endif %}</div>
+{% if x.comment %}<div style="margin-top:4px">{{ x.comment|linebreaksbr }}</div>{% endif %}</div>
+{% empty %}<p class="mut">لا توجد تقييمات.</p>{% endfor %}</div>
+{% endblock %}
