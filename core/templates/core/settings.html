@@ -13,6 +13,28 @@
 <a class="btn" href="https://wa.me/?text={{ ref.share_text|urlencode }}" target="_blank" rel="noopener">مشاركة في واتساب</a></div>
 <div class="grid g4" style="margin-top:12px"><div class="kpi"><b>{{ ref.leads }}</b><span>طلب عبر رابطكم</span></div><div class="kpi"><b>{{ ref.joined }}</b><span>مركز سجّل</span></div>
 <div class="kpi"><b>{{ ref.rewarded }}</b><span>مكافأة مستحقة</span></div><div class="kpi"><b>{{ ref.credit }}</b><span>يوم رصيد مؤجل</span></div></div></div>
+{% if ct_on %}<div class="card" style="max-width:760px" id="case-settings"><h3>فريق الحالة واعتماد التقارير</h3>
+<p class="help">يحدد من يعيّن الأخصائي المسؤول عن كل حالة، ومتى تحتاج التقارير والتمرير اعتماد المشرف. القيم الحالية هي الافتراضية ما لم تغيّرها.</p>
+<form method="post">{% csrf_token %}
+<h4>الأخصائي المسؤول</h4>
+<p><label><input type="checkbox" name="lead_required" {% if ct.lead_required %}checked{% endif %} {% if not ct_pro %}disabled{% endif %}> تعيين الأخصائي المسؤول إلزامي قبل أول جلسة</label></p>
+<p><label>من يعيّن الأخصائي المسؤول</label></p>
+<ul class="inl">{% for k,l in ct_assigners %}<li><label><input type="checkbox" name="assigners" value="{{ k }}" {% if k in ct.assigners %}checked{% endif %} {% if not ct_full %}disabled{% endif %}>{{ l }}</label></li>{% endfor %}</ul>
+<h4>اعتماد التقارير</h4>
+<p><label><input type="checkbox" name="initial_approval" {% if ct.initial_approval %}checked{% endif %} {% if not ct_pro %}disabled{% endif %}> التقييم الأولي يحتاج اعتماد المشرف</label></p>
+<p><label><input type="checkbox" name="progress_approval" {% if ct.progress_approval %}checked{% endif %} {% if not ct_pro %}disabled{% endif %}> تقرير التقدم يحتاج اعتماد المشرف</label></p>
+<p class="help">بدون الاعتماد يُنشر التقرير لولي الأمر باسم من أعدّه فقط. من يعتمد تحدده صلاحية الاعتماد لكل شخص في صفحة الفريق.</p>
+<div class="grid g2">
+<p><label>يُستحق تقرير التقدم</label><select name="progress_every" {% if not ct_full %}disabled{% endif %}>{% for k,l in ct_every %}<option value="{{ k }}" {% if k == ct.progress_every %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></p>
+<p><label>التنبيه قبل الاستحقاق (يوم)</label><input type="number" name="notice_days" min="1" max="60" value="{{ ct.notice_days }}" {% if not ct_full %}disabled{% endif %}></p>
+</div>
+<h4>التغطية ونقل المسؤولية</h4>
+<p><label><input type="checkbox" name="cover_approval" {% if ct.cover_approval %}checked{% endif %} {% if not ct_full %}disabled{% endif %}> التغطية المؤقتة تحتاج اعتماد المشرف</label></p>
+<p><label><input type="checkbox" name="transfer_approval" {% if ct.transfer_approval %}checked{% endif %} {% if not ct_full %}disabled{% endif %}> نقل المسؤولية نهائياً يحتاج اعتماد المشرف</label></p>
+<p><label>اقتراح إضافة البديل مشاركاً بعد (جلسة في الشهر)</label><input type="number" name="suggest_after" min="1" max="20" value="{{ ct.suggest_after }}" style="max-width:120px" {% if not ct_full %}disabled{% endif %}></p>
+{% if not ct_full %}<p class="help">{% if ct_pro %}في باقتكم: تشغيل أو إيقاف الشرط واعتماد التقارير. {% endif %}تخصيص من يعيّن، ومدة الاستحقاق، والتغطية والنقل متاح في باقة المؤسسات.</p>{% endif %}
+{% if ct_pro %}<button class="btn pri" name="action" value="case_save">حفظ</button>{% endif %}
+</form></div>{% endif %}
 {% if branches_on %}<div class="card" style="max-width:760px"><h3>الفروع</h3>
 <p class="help">اربط الأطفال والحسابات بالفروع. المشرف والأخصائي المرتبطان بفرع يريان أطفال فرعهما فقط، ومدير المركز يرى الكل.</p>
 <table class="t"><tr><th>الفرع</th><th>المدينة</th><th>الأطفال</th><th>الحسابات</th><th></th></tr>

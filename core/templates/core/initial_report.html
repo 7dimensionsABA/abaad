@@ -1,7 +1,7 @@
 {% extends "core/base.html" %}{% block title %}{{ rep.title }} — {{ child.name }}{% endblock %}
 {% block content %}
 <div class="row sb"><h1>{{ rep.title }} — {{ child.name }}</h1><div class="row"><a class="btn" target="_blank" href="{% url 'initial_print' child.pk rep.pk %}">معاينة / طباعة</a><a class="btn" href="{% url 'child' child.pk %}?tab=reports">رجوع</a></div></div>
-<p>{% if rep.status == 'approved' %}<span class="tag ok">معتمد — {{ rep.approved_by.name }} · {{ rep.approved_at|date:"Y-m-d" }}</span>{% else %}<span class="tag warn">مسودة</span>{% endif %} <span class="mut">البيانات محدّثة حتى {{ d.generated }}</span></p>
+<p>{% if rep.status == 'approved' %}<span class="tag ok">{% if rep.approved_by %}معتمد — {{ rep.approved_by.name }}{% else %}منشور — أعدّه {{ rep.created_by.name }}{% endif %} · {{ rep.approved_at|date:"Y-m-d" }}</span>{% else %}<span class="tag warn">مسودة</span>{% endif %} <span class="mut">البيانات محدّثة حتى {{ d.generated }}</span></p>
 <div class="card"><h2>الخدمات وساعاتها الأسبوعية</h2>
 <p class="help">يُبنى من «السجل النمائي والخدمات» في ملف الطفل. لكل خدمة: عدد الجلسات أسبوعياً ومدتها أو الساعات الأسبوعية، وتاريخ البدء والانتهاء.</p>
 {% include "core/_dose_timeline.html" %}{% if not d.services.rows %}<p class="mut">لا توجد خدمات مسجلة. <a href="{% url 'child' child.pk %}?tab=history">أضفها من تبويب السجل والخدمات</a> ثم اضغط «تحديث البيانات».</p>{% endif %}
@@ -11,7 +11,7 @@
   {% for k, label, text in fields %}<p><label for="s-{{ k }}">{{ label }}</label>{% if ai_on %}{% with tid="s-"|add:k %}{% include "core/_ai_btn.html" with kind="initial" target=tid label=label %}{% endwith %}{% endif %}<textarea id="s-{{ k }}" name="{{ k }}" rows="{% if k == 'recommendations' %}9{% else %}5{% endif %}">{{ text }}</textarea></p>{% endfor %}
   <div class="row">
     <button class="btn pri" name="action" value="save">حفظ</button>
-    {% if approver %}<button class="btn ok" name="action" value="approve">حفظ واعتماد</button>{% endif %}
+    {% if approver %}<button class="btn ok" name="action" value="approve">{% if needs_approval %}حفظ واعتماد{% else %}حفظ ونشر لولي الأمر{% endif %}</button>{% endif %}
     <button class="btn" name="action" value="refresh" formnovalidate title="يحدّث الجداول والخط الزمني فقط">تحديث البيانات</button>
     <button class="btn" name="action" value="regenerate" onclick="return confirm('إعادة صياغة كل الفقرات من البيانات الحالية؟ ستُستبدل تعديلاتك.')">إعادة الصياغة من البيانات</button>
   </div>

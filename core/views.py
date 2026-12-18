@@ -225,6 +225,11 @@ def child_detail(request, pk):
         ctx["sessions"] = child.sessions.select_related("therapist")[:15]
         from .views_parents import parents_ctx
         ctx.update(parents_ctx(request, child))
+        from . import caseteam as CT
+        if CT.enabled(request.center) and not ctx["partner"]:
+            ctx.update({"ct": CT.team(child), "ct_assign": CT.can_assign(request), "ct_decide": CT.can_decide(request),
+                        "ct_staff": CT.staff(request.center), "disciplines": DISCIPLINES, "today": timezone.localdate(),
+                        "ct_set": CT.settings_of(request.center)})
     return render(request, "core/child.html", ctx)
 
 
@@ -436,6 +441,11 @@ def goal_update(request, gid):
 @requires("sessions_record", feature="live_session")
 def live_session(request, pk):
     child = get_child(request, pk)
+    from . import caseteam as CT
+    if CT.enabled(request.center) and child.center_id == request.center.id and CT.settings_of(request.center)["lead_required"] \
+            and not CT.has_lead(child):
+        messages.error(request, "عيّن الأخصائي المسؤول عن الحالة أولاً، فهو شرط قبل أول جلسة حسب إعدادات المركز.")
+        return redirect(f"/children/{child.pk}/?tab=info#case-team")
     sess, existing = None, []
     if request.GET.get("session"):
         if not str(request.GET["session"]).isdigit():
@@ -831,9 +841,11 @@ def report_edit(request, pk):
     except (TypeError, ValueError):
         month = timezone.localdate().replace(day=1)
     rep = child.monthly_reports.filter(month=month).first()
+    from . import caseteam as CT
+    approver = CT.can_finalize(request, "progress")
+    needs = CT.needs_approval(request.center, "progress")
     if request.method == "POST":
         act = request.POST.get("action")
-        approver = P.can_approve(request)
         if rep and rep.status == "approved" and not approver:
             messages.error(request, "التقرير معتمد، لا يعدّله إلا المشرف")
         elif act == "regenerate":
@@ -844,7 +856,7 @@ def report_edit(request, pk):
             rep, _ = MonthlyReport.objects.get_or_create(child=child, month=month, defaults={"content": "", "created_by": request.user})
             rep.content = request.POST.get("content", "")
             if act == "approve" and approver:
-                rep.status, rep.approved_by, rep.approved_at = "approved", request.user, timezone.now()
+                rep.status, rep.approved_by, rep.approved_at = "approved", request.user if needs else None, timezone.now()
                 messages.success(request, "✓ اعتُمد التقرير")
             else:
                 rep.status, rep.approved_by, rep.approved_at = "draft", None, None
@@ -853,7 +865,8 @@ def report_edit(request, pk):
         audit(request, "report_" + (act or "save"), child, month.strftime("%Y-%m"))
         return redirect(f"/children/{child.pk}/report/?month={month.strftime('%Y-%m')}")
     content = rep.content if rep else S.draft_monthly_report(child, month)
-    return render(request, "core/report.html", {"child": child, "rep": rep, "content": content, "month": month, "nav": "children"})
+    return render(request, "core/report.html", {"child": child, "rep": rep, "content": content, "month": month, "nav": "children",
+                                                "approver": approver, "needs_approval": needs})
 
 
 @requires(feature="reports")
@@ -1167,6 +1180,14 @@ def center_settings(request):
             b.delete()
             messages.success(request, "حُذف الفرع. الأطفال والحسابات التابعة له صارت بلا فرع.")
         return redirect("settings")
+    from . import caseteam as CT
+    if act == "case_save":
+        c = request.center
+        c.case_settings = CT.clean_settings(c, request.POST)
+        c.save(update_fields=["case_settings"])
+        audit(request, "case_settings_save", c, json.dumps(c.case_settings, ensure_ascii=False))
+        messages.success(request, "تم حفظ إعدادات فريق الحالة واعتماد التقارير")
+        return redirect("/settings/#case-settings")
     form = CenterSettingsForm(request.POST or None, request.FILES or None, instance=request.center)
     if request.method == "POST" and form.is_valid():
         form.save()
@@ -1177,7 +1198,11 @@ def center_settings(request):
         n_children=Count("children", distinct=True), n_users=Count("users", distinct=True)) if branches_on else []
     from .geo import js_data
     return render(request, "core/settings.html", {"form": form, "nav": "settings", "branches_on": branches_on, "branches": branches,
-                                                  "geo_json": js_data(), "ref": VREF.center_card(request, request.center)})
+                                                  "geo_json": js_data(), "ref": VREF.center_card(request, request.center),
+                                                  "ct_on": CT.enabled(request.center), "ct": CT.settings_of(request.center),
+                                                  "ct_pro": P.has_feature(request.center, "approvals"),
+                                                  "ct_full": P.has_feature(request.center, "custom_roles"),
+                                                  "ct_assigners": CT.ASSIGNER_CHOICES, "ct_every": CT.EVERY_CHOICES})
 
 
 def _staff_count(center):

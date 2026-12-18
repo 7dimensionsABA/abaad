@@ -6,6 +6,10 @@
   <div class="kpi"><b>{{ reports|length }}</b><span>تقارير شهرية</span></div>
   <div class="kpi"><b>{{ plans|length }}</b><span>خطط خفض المشاكل السلوكية</span></div>
 </div>
+{% if due_by_owner %}<div class="card"><h2>التقارير المستحقة على كل أخصائي</h2>
+<p class="help">التقييم الأولي وتقارير التقدم المستحقة قريباً، حسب الأخصائي المسؤول عن كل حالة (أو من يغطّيها الآن).</p>
+<table class="t"><tr><th>الأخصائي</th><th>تقارير مستحقة</th></tr>
+{% for u, n in due_by_owner %}<tr><td>{{ u.name }}</td><td><b>{{ n }}</b></td></tr>{% endfor %}</table></div>{% endif %}
 <div class="card"><h2>التقارير الشهرية</h2>
 <table class="t"><tr><th>الطفل</th><th>الشهر</th><th>أعدّه</th><th>آخر تعديل</th><th></th></tr>
 {% for r in reports %}<tr><td><b>{{ r.child.name }}</b></td><td>{{ r.month|date:"Y-m" }}</td><td>{{ r.created_by.name|default:"-" }}</td><td class="mut">{{ r.updated_at|date:"Y-m-d" }}</td>

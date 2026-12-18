@@ -66,7 +66,13 @@ def visible_children(request):
     if request.method == "POST":  # ملف نُقل لمركز آخر: أرشيف للقراءة فقط
         qs = qs.filter(transferred_at__isnull=True)
     if not P.can(request, "children_view_all"):
-        qs = qs.filter(therapists=request.user)
+        # فريق الطفل، أو البديل المؤقت يوم موعده معه فقط، أو من يغطّي الحالة في فترة التغطية (فريق الحالة: core/caseteam.py)
+        from django.utils import timezone
+        today = timezone.localdate()
+        qs = qs.filter(Q(therapists=request.user) |
+                       Q(appointments__therapist=request.user, appointments__date=today, appointments__status__in=["scheduled", "attended"]) |
+                       Q(handovers__to_user=request.user, handovers__kind="cover", handovers__status="approved",
+                         handovers__start__lte=today, handovers__end__gte=today))
     # الفروع: من ارتبط حسابه بفرع يرى أطفال فرعه فقط (مدير المركز يرى الكل)
     u = request.user
     if getattr(u, "branch_id", None) and u.role != "center_admin" and not u.is_platform and P.has_feature(request.center, "multi_branch"):

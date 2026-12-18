@@ -4919,3 +4919,133 @@ class ProSocialTests(Base):
         self.assertContains(self.client.get("/pro/posts/?tab=following"), "دعم السلوك الإيجابي")
         self.client.post("/network/follow/", {"kind": "profile", "slug": p.slug, "action": "unfollow"})
         self.assertEqual(p.followers.count(), 0)
+
+
+class CaseTeamTests(Base):
+    """فريق الحالة: الأخصائي المسؤول، والبديل المؤقت، والتمرير، والإعدادات، واعتماد التقارير."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c1)
+        self.c1.plan = "center"
+        self.c1.save()
+
+    def test_supervisor_assigns_lead_therapist_cannot(self):
+        from .models import CaseLead, Notification
+        self.client.force_login(self.th)
+        self.assertEqual(self.client.post(f"/children/{self.kid.pk}/case/assign/", {"discipline": "aba", "user": self.th.pk}).status_code, 403)
+        self.client.force_login(self.sup)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/children/{self.kid.pk}/case/assign/", {"discipline": "aba", "user": self.th2.pk})
+        lead = CaseLead.objects.get(child=self.kid, discipline="aba")
+        self.assertEqual(lead.user, self.th2)
+        self.assertIn(self.th2, self.kid.therapists.all())  # يرى الملف
+        self.assertTrue(Notification.objects.filter(user=self.th2, text__contains="المسؤول").exists())
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=info"), "فريق الحالة")
+
+    def test_assigners_setting(self):
+        self.c1.case_settings = {"assigners": ["center_admin"]}
+        self.c1.save()
+        self.client.force_login(self.sup)
+        self.assertEqual(self.client.post(f"/children/{self.kid.pk}/case/assign/", {"discipline": "aba", "user": self.th.pk}).status_code, 403)
+
+    def test_substitute_sees_child_only_on_appointment_day(self):
+        from .models import Appointment
+        today = timezone.localdate()
+        Appointment.objects.create(child=self.kid, therapist=self.th2, date=today)
+        self.client.force_login(self.th2)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)
+        Appointment.objects.all().update(date=today - timedelta(days=1))
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 404)
+
+    def test_cover_without_approval_routes_alerts_then_returns(self):
+        from . import caseteam as CT
+        from .models import CaseLead
+        CaseLead.objects.create(child=self.kid, discipline="aba", user=self.th)
+        today = timezone.localdate()
+        self.client.force_login(self.th)
+        self.client.post(f"/children/{self.kid.pk}/case/handover/", {"kind": "cover", "discipline": "aba", "to_user": self.th2.pk,
+                                                                     "start": today.isoformat(), "end": (today + timedelta(days=3)).isoformat()})
+        self.assertEqual(CT.owner(self.kid, "aba", today), self.th2)
+        self.assertEqual(CT.owner(self.kid, "aba", today + timedelta(days=5)), self.th)
+        self.assertNotIn(self.th2, self.kid.therapists.all())  # تغطية مؤقتة لا تضيفه للفريق
+        self.client.force_login(self.th2)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/").status_code, 200)
+
+    def test_transfer_needs_supervisor_approval(self):
+        from .models import CaseHandover, CaseLead
+        CaseLead.objects.create(child=self.kid, discipline="aba", user=self.th)
+        self.client.force_login(self.th)
+        self.client.post(f"/children/{self.kid.pk}/case/handover/", {"kind": "transfer", "discipline": "aba", "to_user": self.th2.pk})
+        h = CaseHandover.objects.get()
+        self.assertEqual(h.status, "pending")
+        self.assertEqual(self.client.post(f"/children/{self.kid.pk}/case/handover/{h.pk}/", {"action": "approve"}).status_code, 403)
+        self.client.force_login(self.sup)
+        self.client.post(f"/children/{self.kid.pk}/case/handover/{h.pk}/", {"action": "approve"})
+        self.assertEqual(CaseLead.objects.get(child=self.kid).user, self.th2)
+        from .models import AuditLog
+        self.assertTrue(AuditLog.objects.filter(action="case_transfer_approved").exists())
+
+    def test_lead_required_blocks_live_session(self):
+        self.c1.case_settings = {"lead_required": True}
+        self.c1.save()
+        self.client.force_login(self.th)
+        r = self.client.get(f"/children/{self.kid.pk}/live/")
+        self.assertEqual(r.status_code, 302)
+        from .models import CaseLead
+        CaseLead.objects.create(child=self.kid, discipline="aba", user=self.th)
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/live/").status_code, 200)
+
+    def test_progress_report_without_approval_published_by_preparer(self):
+        self.c1.case_settings = {"progress_approval": False}
+        self.c1.save()
+        self.client.force_login(self.th)
+        m = timezone.localdate().strftime("%Y-%m")
+        self.client.post(f"/children/{self.kid.pk}/report/", {"month": m, "content": "نص", "action": "approve"})
+        rep = MonthlyReport.objects.get(child=self.kid)
+        self.assertEqual(rep.status, "approved")
+        self.assertIsNone(rep.approved_by)
+
+    def test_progress_report_needs_approval_by_default(self):
+        self.client.force_login(self.th)
+        m = timezone.localdate().strftime("%Y-%m")
+        self.client.post(f"/children/{self.kid.pk}/report/", {"month": m, "content": "نص", "action": "approve"})
+        self.assertEqual(MonthlyReport.objects.get(child=self.kid).status, "draft")
+
+    def test_settings_saved_only_within_plan(self):
+        from . import caseteam as CT
+        self.c1.plan = "pro"
+        self.c1.save()
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get("/settings/"), "فريق الحالة واعتماد التقارير")
+        self.client.post("/settings/", {"action": "case_save", "progress_every": "6", "transfer_approval": ""})
+        self.c1.refresh_from_db()
+        s = CT.settings_of(self.c1)
+        self.assertEqual(s["progress_every"], 1)       # المحترف: لا تخصيص للمدة
+        self.assertTrue(s["transfer_approval"])
+        self.assertFalse(s["initial_approval"])        # المحترف: تشغيل/إيقاف الاعتماد
+        self.c1.plan = "center"
+        self.c1.save()
+        self.client.post("/settings/", {"action": "case_save", "progress_every": "3", "assigners": ["supervisor"]})
+        self.c1.refresh_from_db()
+        s = CT.settings_of(self.c1)
+        self.assertEqual(s["progress_every"], 3)
+        self.assertEqual(s["assigners"], ["supervisor"])
+
+    def test_report_due_reminder_and_member_suggestion(self):
+        from . import caseteam as CT
+        from . import notify as N
+        from .models import Appointment, CaseLead, Notification
+        CaseLead.objects.create(child=self.kid, discipline="aba", user=self.th)
+        today = timezone.localdate()
+        self.assertTrue(any(x["child"] == self.kid for x in CT.reports_due(self.c1, today + timedelta(days=40))))
+        for i in range(3):
+            Appointment.objects.create(child=self.kid, therapist=self.th2, date=today.replace(day=1), status="attended")
+        self.assertEqual([s["user"] for s in CT.suggestions(self.kid, today)], [self.th2])
+        self.c1.daily_hour = 0
+        self.c1.save()
+        N.send_case(timezone.now())
+        self.assertTrue(Notification.objects.filter(user=self.sup, text__contains="مشاركاً").exists())
+        self.client.force_login(self.sup)
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=info"), "إضافته مشاركاً")
+        self.assertEqual(self.client.get("/supervision/reviews/").status_code, 200)

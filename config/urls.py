@@ -28,6 +28,7 @@ from core import views_referrals as vref
 from core import views_signup as vsign
 from core import views_bip as vbip
 from core import views_guide as vg
+from core import views_case as vcase
 from core import views_obm as vo
 from core import views_evidence as vev
 
@@ -114,6 +115,10 @@ urlpatterns = [
     path("children/<int:pk>/goals/new/", v.goal_create, name="goal_create"),
     path("goals/<int:gid>/", v.goal_update, name="goal_update"),
     path("children/<int:pk>/live/", v.live_session, name="live"),
+    path("children/<int:pk>/case/assign/", vcase.case_assign, name="case_assign"),
+    path("children/<int:pk>/case/handover/", vcase.case_handover, name="case_handover"),
+    path("children/<int:pk>/case/handover/<int:hid>/", vcase.case_decide, name="case_decide"),
+    path("children/<int:pk>/case/member/", vcase.case_member, name="case_member"),
     path("api/children/<int:pk>/session/", v.live_save, name="live_save"),
     path("children/<int:pk>/sessions/<int:sid>/note/", vn.session_note, name="session_note"),
     path("children/<int:pk>/sessions/<int:sid>/note/print/", vn.session_note_print, name="session_note_print"),
