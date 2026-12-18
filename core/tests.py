@@ -397,7 +397,7 @@ class PricingTests(TestCase):
         self.assertEqual(totals, sorted(totals))  # لا يدفع مركز أكثر وعنده أطفال أقل
         self.assertEqual(P.yearly_total("center", 50), 50 * 159)
         self.assertEqual(P.yearly_total("center", 100), 100 * 139)
-        self.assertEqual([P.launch_price(x) for x in (149, 179, 159, 139)], [119, 143, 127, 111])  # خصم التدشين 20%
+        self.assertEqual([P.launch_price(x) for x in (149, 179, 159, 139)], [104, 125, 111, 97])  # خصم التدشين 30%
 
     def test_children_limits_by_account_type(self):
         for kind, plan, n in [("center", "pro", 30), ("solo", "pro", 15), ("supervision", "pro", 15),
