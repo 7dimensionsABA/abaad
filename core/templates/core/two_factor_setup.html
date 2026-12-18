@@ -2,6 +2,7 @@
 {% block body %}
 <h2 style="margin-top:14px">تفعيل التحقق الثنائي</h2>
 {% if required %}<p class="help">دورك يتطلب التحقق الثنائي لحماية بيانات الأطفال. فعّله مرة واحدة ثم تابع.</p>{% endif %}
+{% if deferred %}<p class="help">التفعيل اختياري خلال التجربة المجانية، ويصبح إجبارياً لدورك عند الاشتراك الفعلي.</p>{% endif %}
 <ol style="padding-inline-start:20px;font-size:14px">
 <li>ثبّت تطبيق مصادقة على جوالك، مثل Google Authenticator أو Microsoft Authenticator.</li>
 <li>امسح الرمز التالي من التطبيق.</li>

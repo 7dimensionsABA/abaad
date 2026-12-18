@@ -94,6 +94,8 @@ def signup(request, code=None):
 
 
 def verify(request, token):
+    if request.user.is_authenticated:  # مسجّل الدخول (فتح الرابط مرة ثانية مثلاً): لا شيء يحدث
+        return redirect("home")
     p = PendingSignup.objects.filter(token=token).select_related("referrer").first()
     if not p or p.created_at < timezone.now() - timedelta(hours=TOKEN_HOURS):
         if p:
@@ -117,6 +119,12 @@ def verify(request, token):
         AuditLog.objects.create(center=center, user=u, action="self_signup", target=center.name[:200],
                                 detail=f"{kind_label} · {P.PLANS[plan]['name']}" + (f" · أحاله: {p.referrer.name}" if p.referrer else ""))
         p.delete()
+    if plan == "trial":  # تجربة المحترف تبدأ ببيانات تجريبية واضحة لرؤية الرسوم والتقارير، ويحذفها المدير بزر
+        try:
+            from . import demo
+            demo.seed(center, u)
+        except Exception:
+            log.exception("demo seed failed")
     login(request, u, backend="django.contrib.auth.backends.ModelBackend")
     notify = getattr(settings, "PLATFORM_NOTIFY_EMAIL", "") or "info@abadc.com.sa"
     try:

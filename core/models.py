@@ -194,6 +194,8 @@ class User(AbstractUser):
                                    help_text="يحددها مدير المركز. «حسب الدور»: المشرف يعتمد والأخصائي لا.")
     seq = models.PositiveIntegerField("تسلسل الموظف في المركز", null=True, blank=True, editable=False)
     guide_seen = models.DateField("آخر اطلاع على «ما الجديد»", null=True, blank=True, editable=False)
+    is_demo = models.BooleanField("موظف تجريبي", default=False, editable=False,
+                                  help_text="من البيانات التجريبية في التجربة المجانية: لا يدخل ولا يُحسب في حد الحسابات")
 
     class Meta:
         verbose_name = "مستخدم"
@@ -227,6 +229,10 @@ class User(AbstractUser):
         """رمز الموظف (أخصائي/مشرف/مدير): 7D-S-001."""
         return ref_code(self.center, "S", self.seq, 3) if self.seq and self.center_id else ""
 
+    def check_password(self, raw_password):
+        # الموظف التجريبي للعرض فقط: لا يدخل بأي كلمة مرور
+        return False if self.is_demo else super().check_password(raw_password)
+
     def save(self, *args, **kwargs):
         if self.seq is None and self.center_id and self.role in STAFF_ROLES:
             self.seq = next_seq(User, center_id=self.center_id)
@@ -253,6 +259,8 @@ class Child(models.Model):
     transferred_at = models.DateTimeField("تاريخ النقل", null=True, blank=True)
     transferred_to = models.ForeignKey(Center, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="نُقل إلى")
     seq = models.PositiveIntegerField("تسلسل الطفل في المركز", null=True, blank=True, editable=False)
+    is_demo = models.BooleanField("مستفيد تجريبي", default=False, editable=False,
+                                  help_text="من البيانات التجريبية في التجربة المجانية: لا يُحسب في حد الأطفال")
 
     class Meta:
         verbose_name = "طفل"

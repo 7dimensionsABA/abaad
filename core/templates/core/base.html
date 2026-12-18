@@ -71,6 +71,11 @@
 <form method="post" action="{% url 'plan_preview' %}" style="display:inline">{% csrf_token %}<button class="btn sm" name="plan" value="">إنهاء المعاينة</button></form></div>{% endif %}
 {% if guide_new and nav != 'help' %}<div class="gstrip">✨ جديد في أبعاد: <b>{{ guide_new.0.title }}</b>{% if guide_new|length > 1 %} و{{ guide_new|length|add:"-1" }} {% if guide_new|length == 2 %}إضافة أخرى{% else %}إضافات أخرى{% endif %}{% endif %} — <a href="{% url 'help_new' %}">اطّلع على ما الجديد</a></div>{% endif %}
 {% if page_help %}<a class="pagehelp" href="{% url 'help_article' page_help.slug %}" title="{{ page_help.title }}" aria-label="شرح هذه الصفحة: {{ page_help.title }}">شرح الصفحة <span class="pq" aria-hidden="true">؟</span></a>{% endif %}
+{% if twofa_bar %}<div class="gstrip">🔐 التحقق بخطوتين <b>اختياري خلال فترة التجربة</b>، ويصبح <b>إجبارياً</b> لدورك عند الاشتراك الفعلي. — <a href="{% url 'security' %}">فعّله الآن</a></div>{% endif %}
+{% if demo_bar %}<div class="gstrip">🧪 حسابك يحتوي على بيانات تجريبية للاستكشاف: أسماء تنتهي بـ«(مستفيد تجريبي)» و«(موظف تجريبي)»، ولا تُحسب في حدود باقتك.
+<form method="post" action="{% url 'demo_data' %}" style="display:inline" onsubmit="return confirm('حذف كل الأطفال والموظفين التجريبيين وبياناتهم؟ بياناتك الحقيقية لن تتأثر.')">{% csrf_token %}<button class="btn sm" name="action" value="remove">حذف البيانات التجريبية</button></form></div>
+{% elif demo_can_add %}<div class="gstrip">🧪 تريد رؤية أبعاد ببيانات جاهزة؟
+<form method="post" action="{% url 'demo_data' %}" style="display:inline">{% csrf_token %}<button class="btn sm" name="action" value="add">أضف بيانات تجريبية</button></form></div>{% endif %}
 {% if messages %}<ul class="msgs">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main></div>

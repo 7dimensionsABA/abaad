@@ -4,6 +4,7 @@
 <div class="card" style="max-width:640px">
 <h2>التحقق الثنائي {% if enabled %}<span class="tag ok">مفعّل</span>{% else %}<span class="tag warn">غير مفعّل</span>{% endif %}</h2>
 <p class="help">يطلب رمزاً من تطبيق في جوالك بعد كلمة المرور، فلا يستطيع أحد الدخول بكلمة المرور وحدها.{% if required %} إلزامي لدورك.{% endif %}</p>
+{% if deferred %}<p class="tag warn" style="display:block;padding:10px 12px;line-height:1.7">التحقق الثنائي اختياري خلال فترة التجربة المجانية، ويصبح <b>إجبارياً</b> لدورك عند الاشتراك الفعلي. ننصحك بتفعيله الآن حتى لا يُطلب منك لاحقاً.</p>{% endif %}
 {% if enabled %}
 <p>رموز الاستعادة المتبقية: <b>{{ backup_left }}</b></p>
 <div class="row">
