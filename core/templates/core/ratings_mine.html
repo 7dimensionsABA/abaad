@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}{% load abaad %}{% block title %}تقييمات الأسر لي{% endblock %}
+{% block content %}
+<h1>تقييمات الأسر لي</h1>
+{% if not m %}<p class="mut">إدارة المركز لم تفعّل عرض التقييمات للأخصائيين.</p>{% else %}
+<p class="help">تقيّمك الأسر التي تعمل مع أطفالها بعد كل {{ rs.every_sessions }} جلسات. يظهر متوسطك وتعليقات الأسر بعد {{ rs.min_count }} تقييمات على الأقل، ودون اسم الأسرة أو الطفل.</p>
+<form method="get" class="row" style="margin-bottom:10px"><select name="days" onchange="this.form.submit()">{% for d, l in periods %}<option value="{{ d }}"{% if d == days %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
+<div class="card"><div class="kv"><span>عدد التقييمات</span><b>{{ m.n }}</b></div>
+<div class="kv"><span>المتوسط العام</span><b>{% if m.shown %}{{ m.avg }} <span style="color:#e0a800">★</span>{% else %}<span class="mut">يظهر بعد {{ m.need|ar_count:'تقييم واحد,تقييمين,تقييمات,تقييماً' }}</span>{% endif %}</b></div>
+{% for l, v in m.aspects %}<div class="kv"><span>{{ l }}</span><b>{% if v is None %}—{% else %}{{ v }}{% endif %}</b></div>{% endfor %}</div>
+{% if m.shown %}<div class="card"><h2 style="margin-top:0">تعليقات الأسر</h2>{% for c in m.comments %}<div style="border-top:1px solid #eef2f5;padding:8px 0"><span style="color:#e0a800">{{ c.stars|stars }}</span> <span class="mut" style="font-size:13px">{{ c.month|date:"F Y" }}</span><div>{{ c.comment|linebreaksbr }}</div></div>{% empty %}<p class="mut">لا توجد تعليقات مكتوبة.</p>{% endfor %}</div>{% endif %}
+{% endif %}
+{% endblock %}

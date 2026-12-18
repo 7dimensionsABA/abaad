@@ -1,4 +1,4 @@
-"""يُشغَّل كل 15 دقيقة من مهمة مجدولة: تذكيرات المواعيد للأسر، والملخص اليومي للأخصائيين.
+"""يُشغَّل كل 15 دقيقة من مهمة مجدولة: تذكيرات المواعيد للأسر، والملخص اليومي للأخصائيين، وتذكير التقييم.
 
 آمن للتكرار: كل تذكير وملخص يُرسل مرة واحدة فقط (NotifyLog).
 """
@@ -16,4 +16,6 @@ class Command(BaseCommand):
         pr = N.send_prep()
         c = N.send_continuity()
         a = N.send_achievements()
-        self.stdout.write(f"reminders={r} daily={d} prep={pr} continuity={c} achievements={a}")
+        from core import ratings as R
+        rr = R.send_reminders()
+        self.stdout.write(f"reminders={r} daily={d} prep={pr} continuity={c} achievements={a} rating_reminders={rr}")

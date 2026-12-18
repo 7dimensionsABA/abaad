@@ -60,3 +60,28 @@ def streak(n):
 @register.filter
 def first_word(s):
     return (s or "").split()[0] if (s or "").split() else ""
+
+
+@register.filter
+def stars(v):
+    """4 ← ★★★★☆ (لعرض تقييم الأسرة)."""
+    try:
+        n = max(0, min(5, int(v)))
+    except (TypeError, ValueError):
+        return ""
+    return "★" * n + "☆" * (5 - n)
+
+
+@register.filter
+def ar_count(n, forms):
+    """العدد مع المعدود بالعربية: {{ n|ar_count:"تقييم واحد,تقييمين,تقييمات,تقييماً" }} ← 1 تقييم واحد، 2 تقييمين، 5 تقييمات، 12 تقييماً."""
+    one, two, few, many = (forms.split(",") + ["", "", "", ""])[:4]
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        return ""
+    if n == 1:
+        return one
+    if n == 2:
+        return two
+    return f"{n} {few if 3 <= n % 100 <= 10 else many}"

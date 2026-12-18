@@ -45,6 +45,7 @@
   {% if can.performance_manage and feat.pdc %}<a href="{% url 'pdc_list' %}" class="sub {% if nav == 'pdc' %}on{% endif %}">تشخيص أسباب الأداء</a>{% endif %}
   <div class="navend"></div>{% endif %}
   {% if feat.integrity or feat.supervision or feat.bst or feat.scorecard or feat.perf_goals %}<a href="{% url 'my_performance' %}" class="{% if nav == 'my_perf' %}on{% endif %}">أدائي</a>{% endif %}
+  {% if feat.family_ratings %}{% if can.ratings_view %}<a href="{% url 'ratings_overview' %}" class="{% if nav == 'ratings' %}on{% endif %}">تقييمات الأسر</a>{% else %}<a href="{% url 'ratings_mine' %}" class="{% if nav == 'ratings_mine' %}on{% endif %}">تقييمات الأسر لي</a>{% endif %}{% endif %}
   {% if feat.recognition %}<a href="{% url 'recognition_wall' %}" class="{% if nav == 'recognition' %}on{% endif %}">الشكر والتقدير</a>{% endif %}
   {% if can.staff_manage %}<a href="{% url 'staff' %}" class="{% if nav == 'staff' %}on{% endif %}">الفريق والحسابات</a>{% endif %}
   {% if can.skills_manage and feat.assessment %}<a href="{% url 'skills_bank' %}" class="{% if nav == 'skills' %}on{% endif %}">بنك المهارات</a>{% endif %}

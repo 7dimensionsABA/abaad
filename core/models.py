@@ -1937,3 +1937,98 @@ class Endorsement(models.Model):
 
     class Meta:
         unique_together = [("profile", "by", "skill")]
+
+
+# ================================================================== تقييم الأسر للأخصائيين
+class RatingSettings(models.Model):
+    """إعدادات تقييم الأسر للأخصائيين في المركز. غياب الصف = القيم الافتراضية."""
+    SCOPES = [("staff", "الأخصائيون فقط"), ("teams", "الأخصائيون والفرق")]
+    TEAM_BY = [("custom", "فرق يحددها المركز"), ("discipline", "حسب التخصص"), ("branch", "حسب الفرع")]
+    center = models.OneToOneField(Center, on_delete=models.CASCADE, related_name="rating_settings")
+    enabled = models.BooleanField("تفعيل تقييم الأسر", default=True)
+    scope = models.CharField("نطاق التقييم", max_length=6, choices=SCOPES, default="staff",
+                             help_text="«الأخصائيون والفرق» يضيف متوسط كل فريق وعدد تقييماته إلى جانب متوسط كل أخصائي.")
+    team_by = models.CharField("تكوين الفرق", max_length=10, choices=TEAM_BY, default="custom")
+    TRIGGERS = [("both", "عند نهاية كل باقة، وبعد عدد من الجلسات"), ("package", "عند نهاية كل باقة فقط"),
+                ("sessions", "بعد عدد من الجلسات فقط")]
+    trigger = models.CharField("متى نطلب التقييم؟", max_length=8, choices=TRIGGERS, default="both",
+                               help_text="عند نهاية الباقة يصل الأسرة إيميل فيه نجوم للتقييم بضغطة، وتذكير واحد بعد 3 أيام. "
+                                         "الباقات تعمل مع سجل الحضور؛ بدونه يُطلب التقييم بعد عدد الجلسات.")
+    every_sessions = models.PositiveSmallIntegerField("طلب التقييم بعد كل (جلسة)", default=4,
+                                                      help_text="عدد الجلسات مع الأخصائي قبل أن يُتاح للأسرة تقييمه (أو تقييمه من جديد).")
+    min_count = models.PositiveSmallIntegerField("أقل عدد تقييمات لإظهار المتوسط", default=5,
+                                                 help_text="قبل هذا العدد يظهر عدد التقييمات فقط، حتى لا يُحكم على الأخصائي من تقييم أو اثنين.")
+    alert_at = models.PositiveSmallIntegerField("تنبيه المشرفين عند تقييم", default=2,
+                                                choices=[(0, "بلا تنبيه"), (1, "نجمة واحدة"), (2, "نجمتين أو أقل"), (3, "3 نجوم أو أقل")])
+    staff_sees = models.BooleanField("يرى الأخصائي تقييماته", default=True,
+                                     help_text="يرى متوسطه والتعليقات دون اسم الأسرة أو الطفل.")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def for_center(cls, center):
+        return cls.objects.filter(center=center).first() or cls(center=center)
+
+
+class StaffTeam(models.Model):
+    """فريق يحدده المركز (مثل فريق التدخل المبكر أو فريق الفترة المسائية) لعرض متوسط تقييمات الأسر لكل فريق."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="staff_teams")
+    name = models.CharField("اسم الفريق", max_length=100)
+    members = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="staff_teams", verbose_name="الأعضاء")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class FamilyRating(models.Model):
+    """تقييم ولي الأمر لأخصائي عمل مع طفله: نجوم وتعليق. يُعدَّل خلال 7 أيام ثم يُقفل، ولا يحذفه الأخصائي."""
+    ASPECTS = [("communication", "التواصل مع الأسرة"), ("punctuality", "الالتزام بالمواعيد"), ("clarity", "وضوح التقدّم والتوصيات")]
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="family_ratings")
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="family_ratings")
+    parent = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ratings_given")
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="family_ratings")
+    stars = models.PositiveSmallIntegerField("التقييم العام")
+    communication = models.PositiveSmallIntegerField("التواصل مع الأسرة", null=True, blank=True)
+    punctuality = models.PositiveSmallIntegerField("الالتزام بالمواعيد", null=True, blank=True)
+    clarity = models.PositiveSmallIntegerField("وضوح التقدّم والتوصيات", null=True, blank=True)
+    comment = models.TextField("التعليق", blank=True)
+    package = models.ForeignKey(SessionPackage, null=True, blank=True, on_delete=models.SET_NULL, related_name="family_ratings",
+                                verbose_name="الباقة (تقييم نهاية الباقة)")
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["center", "staff", "created_at"])]
+
+    @property
+    def editable_until(self):
+        return self.created_at + timezone.timedelta(days=7)
+
+
+class RatingRequest(models.Model):
+    """طلب تقييم يُرسل لولي الأمر عند نهاية الباقة: إيميل بنجوم قابلة للضغط، وتذكير واحد بعد 3 أيام، وصلاحية 30 يوماً."""
+    center = models.ForeignKey(Center, on_delete=models.CASCADE, related_name="rating_requests")
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="rating_requests")
+    parent = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="rating_requests")
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="rating_requests_about")
+    package = models.ForeignKey(SessionPackage, null=True, blank=True, on_delete=models.CASCADE, related_name="rating_requests")
+    created_at = models.DateTimeField(default=timezone.now)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+    rating = models.OneToOneField(FamilyRating, null=True, blank=True, on_delete=models.SET_NULL, related_name="request")
+
+    class Meta:
+        ordering = ["-created_at"]
+        unique_together = [("package", "parent")]
+
+    @property
+    def expires_at(self):
+        return self.created_at + timezone.timedelta(days=30)
+
+    @property
+    def is_open(self):
+        return self.rating_id is None and timezone.now() < self.expires_at

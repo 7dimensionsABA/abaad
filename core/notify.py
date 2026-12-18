@@ -91,6 +91,17 @@ TEMPLATES.insert(7, {"key": "achievement_parent", "label": "بطاقة الإن�
                      "subject": "🏅 بطاقة إنجاز {الطفل} لشهر {الشهر}",
                      "body": "مرحباً {ولي_الأمر}،\n\nانتهى شهر {الشهر}، وهذه حصيلة {الطفل}: {الإنجاز}\n\n"
                              "جهزنا لكم بطاقة إنجاز بصورة جميلة تشاركونها مع العائلة:\n{رابط_البوابة}"})
+TEMPLATES.insert(8, {"key": "rating_parent", "label": "طلب التقييم عند نهاية الباقة", "group": PARENT, "channel": EMAIL,
+                     "button": "قيّموا تجربتكم", "feature": "family_ratings",
+                     "vars": ["الطفل", "المركز", "ولي_الأمر", "الخدمة", "الأخصائي", "رابط_التقييم"],
+                     "subject": "كيف كانت تجربتكم مع {الأخصائي}؟",
+                     "body": "مرحباً {ولي_الأمر}،\n\nاكتملت باقة {الطفل} ({الخدمة}) مع {الأخصائي}. رأيكم يهمنا ويساعدنا على تحسين الخدمة، "
+                             "ويحتاج أقل من دقيقة: اختاروا عدد النجوم، ويمكنكم إضافة تعليق.\n\n{رابط_التقييم}"})
+TEMPLATES.insert(9, {"key": "rating_reminder_parent", "label": "تذكير بالتقييم (مرة واحدة بعد 3 أيام)", "group": PARENT, "channel": EMAIL,
+                     "button": "قيّموا تجربتكم", "feature": "family_ratings",
+                     "vars": ["الطفل", "المركز", "ولي_الأمر", "الخدمة", "الأخصائي", "رابط_التقييم"],
+                     "subject": "تذكير: رأيكم في باقة {الطفل} مع {الأخصائي}",
+                     "body": "مرحباً {ولي_الأمر}،\n\nنذكّركم بتقييم باقة {الطفل} ({الخدمة}) مع {الأخصائي}. ضغطة على النجوم تكفي.\n\n{رابط_التقييم}"})
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 LOW_LEFT = 2
@@ -323,6 +334,9 @@ def status_changed(a):
     p = a.package
     if p and p.is_active:
         b = A.balance(p)
+        if b["done"]:
+            from . import ratings as R
+            R.on_package_done(p)
         if 0 < b["remaining"] <= LOW_LEFT and once("low_package", p.pk):
             sv = p.service.name if p.service_id else "الجلسات"
             ctx = {**child_vars(child), "الخدمة": sv, "المتبقي": "جلسة واحدة" if b["remaining"] == 1 else "جلستان"}

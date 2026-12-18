@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}{% block title %}تقييم {{ staff.name }}{% endblock %}
+{% block content %}
+
+<div class="row sb"><h1>تقييم {{ staff.name }}</h1><a class="btn" href="{% url 'parent_child' child.pk %}">رجوع</a></div>
+<p class="help">رأيكم يصل لإدارة المركز والمشرفين ويساعدهم على تحسين الخدمة لـ{{ child.name }}. الأخصائي يرى المتوسط والتعليقات دون اسمكم.{% if rating %} يمكنكم تعديل تقييمكم حتى {{ rating.editable_until|date:"Y-m-d" }}.{% endif %}</p>
+{% include "core/_rate_form.html" %}
+{% endblock %}
