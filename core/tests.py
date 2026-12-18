@@ -427,6 +427,15 @@ class NewFeatureTests(Base):
         self.login("sup")
         self.assertEqual(self.client.get(f"/children/{self.kid.pk}/assessment/new/").status_code, 402)
 
+    def test_free_plan_progress_report_locked_and_tab_order(self):
+        self.login("sup")
+        r = self.client.get(f"/children/{self.kid.pk}/").content.decode()
+        self.assertLess(r.index("تقييم التفضيلات"), r.index("تقييم المهارات"))
+        self.c1.plan = "free"
+        self.c1.save()
+        self.assertEqual(self.client.get(f"/children/{self.kid.pk}/progress/print/").status_code, 402)
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=skills"), "/locked/progress_report/")
+
     def test_free_plan_shows_pro_features_locked_in_menu(self):
         self.c1.plan = "free"
         self.c1.save()

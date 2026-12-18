@@ -13,6 +13,6 @@
 {% for r in reports %}<tr><td>{{ r.month|date:"Y-m" }}</td><td>{% if r.status == 'approved' %}<span class="tag ok">معتمد — {{ r.approved_by.name }}</span>{% else %}<span class="tag warn">مسودة</span>{% endif %}</td>
 <td class="row">{% if can.reports_edit %}<a class="btn sm" href="{% url 'report' child.pk %}?month={{ r.month|date:'Y-m' }}">فتح</a>{% endif %}{% if r.status == 'approved' %}<a class="btn sm" target="_blank" href="{% url 'report_print' child.pk %}?month={{ r.month|date:'Y-m' }}">طباعة</a>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="3" class="mut">لا توجد تقارير.</td></tr>{% endfor %}</table>
-<p class="row" style="margin-top:12px"><a class="btn" target="_blank" href="{% url 'progress_print' child.pk %}">تقرير التقدم الشامل (بتاريخ اليوم)</a>
+<p class="row" style="margin-top:12px">{% if feat.progress_report %}<a class="btn" target="_blank" href="{% url 'progress_print' child.pk %}">تقرير التقدم الشامل (بتاريخ اليوم)</a>{% endif %}
 {% if feat.family_report %}<a class="btn" target="_blank" href="{% url 'family_report' child.pk %}">تقرير الأسرة (آخر 30 يوماً)</a><a class="btn" target="_blank" href="{% url 'family_report' child.pk %}?days=90">تقرير الأسرة (آخر 90 يوماً)</a>{% endif %}</p>
 {% if feat.family_report %}<p class="help">تقرير الأسرة ملخص بلغة بسيطة لولي الأمر: الإنجازات، تقدم الأهداف، السلوك، والتوصيات الظاهرة له. يظهر أيضاً في بوابة ولي الأمر.</p>{% endif %}</div>

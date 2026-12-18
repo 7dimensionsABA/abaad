@@ -13,6 +13,12 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-19 · «تقييم المهارات» وترتيب أقسام ملف الطفل
+roles: therapist, supervisor, center_admin
+article: child-file
+
+صار اسم قسم «التقييم» في ملف الطفل **تقييم المهارات**، وقسم **تقييم التفضيلات** قبله مباشرة. و**طباعة تقرير التقدم** صارت من ميزات باقة «المحترف».
+
 ## 2026-12-19 · ميزات «المحترف» تظهر مقفلة في الباقة الأساسية
 roles: therapist, supervisor, center_admin
 article: center-settings
