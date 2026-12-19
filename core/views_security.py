@@ -129,4 +129,7 @@ def reset_user(request, uid):
     StaticDevice.objects.filter(user=target).delete()
     audit(request, "2fa_reset", target.username)
     messages.success(request, f"أُعيد ضبط التحقق الثنائي لـ {target.name}")
+    child = (request.POST.get("child") or "")
+    if target.role == "parent" and child.isdigit():
+        return redirect(f"/children/{int(child)}/?tab=info#parents")
     return redirect("staff")

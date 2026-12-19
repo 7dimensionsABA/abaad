@@ -144,6 +144,17 @@ SIGNUP_COPY = {
 }
 
 
+def plans_for_type(kind):
+    """الباقات المناسبة لنوع الحساب (للوحة المنصة): الباقات المعروضة له وتجاربها، و«المؤسسات» وتجربتها للمراكز."""
+    keys = []
+    for k, v in PLANS.items():
+        if kind in v.get("for", ()) or (kind == "center" and k == "center"):
+            if v.get("trial") and v["trial"] not in keys:
+                keys.append(v["trial"])
+            keys.append(k)
+    return [k for k in PLANS if k in keys]
+
+
 def signup_plans(kind):
     """الباقات المتاحة لنوع الحساب عند التسجيل، مع الباقة التي يبدأ بها الحساب فعلاً (التجربة للباقات المدفوعة)."""
     out = []

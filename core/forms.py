@@ -172,6 +172,8 @@ class CenterSettingsForm(forms.ModelForm):
         if not ai.available():
             self.fields.pop("ai_enabled", None)
         self.fields["notice_hours"].required = False
+        if self.instance.pk and self.instance.account_type != "center":
+            self.fields["name"].label = "اسمك كما يظهر في رأس التقارير"
 
     def clean(self):
         return clean_geo(self, super().clean())
@@ -218,7 +220,7 @@ class CenterSettingsForm(forms.ModelForm):
 class CenterAdminForm(forms.ModelForm):
     class Meta:
         model = Center
-        fields = ["name", "country", "city", "phones", "phone2", "website", "rights_text", "account_type", "plan", "max_children", "max_staff", "subscription_ends", "is_active",
+        fields = ["account_type", "plan", "name", "country", "city", "phones", "phone2", "website", "rights_text", "max_children", "max_staff", "subscription_ends", "is_active",
                   "referred_by"]
         widgets = {"subscription_ends": DATE}
         help_texts = {"referred_by": "عند أول اشتراك مدفوع (المحترف أو المؤسسات) يحصل المركزان على مكافأة الإحالة تلقائياً."}
@@ -231,6 +233,12 @@ class CenterAdminForm(forms.ModelForm):
         self.fields["country"].widget = forms.Select(choices=geo.country_choices(), attrs={"data-country": "1"})
         self.fields["country"].required = False
         self.fields["account_type"].required = False
+        self.fields["account_type"].label = "نوع الحساب"
+        self.fields["account_type"].widget.attrs["data-acct"] = "1"
+        self.fields["plan"].help_text = "تظهر الباقات المتاحة لنوع الحساب المختار."
+        self.fields["name"].required = False
+        self.fields["name"].label = "اسم المركز"
+        self.fields["name"].help_text = "للأخصائي المستقل لا يُطلب: يُستخدم اسمه."
         set_country(self, (self.data.get("country") if self.is_bound else None) or self.instance.country)
         f = self.fields["referred_by"]
         f.queryset = Center.objects.exclude(pk=self.instance.pk) if self.instance.pk else Center.objects.all()
@@ -243,7 +251,17 @@ class CenterAdminForm(forms.ModelForm):
         return self.cleaned_data.get("account_type") or self.instance.account_type or "center"
 
     def clean(self):
-        return clean_geo(self, super().clean())
+        from . import permissions as P
+        d = clean_geo(self, super().clean())
+        kind, plan = d.get("account_type") or "center", d.get("plan")
+        if plan and plan not in P.plans_for_type(kind):
+            self.add_error("plan", f"باقة «{P.PLANS[plan]['name']}» غير متاحة لنوع الحساب «{dict(P.ACCOUNT_TYPES)[kind]}».")
+        if kind != "center":
+            # الأخصائي المستقل ومشترك الإشراف بلا اسم مركز: يُستخدم اسم الشخص (يضبطه العرض عند الإنشاء)
+            d["name"] = (d.get("name") or "").strip() or self.instance.name or ""
+        elif not (d.get("name") or "").strip():
+            self.add_error("name", "اكتب اسم المركز.")
+        return d
 
 
 class StaffForm(forms.ModelForm):
@@ -343,7 +361,7 @@ class SignupForm(forms.Form):
     account_type = forms.ChoiceField(label="أنت تسجّل بصفتك", widget=forms.RadioSelect,
                                      error_messages={"required": "اختر: مركز أو أخصائي مستقل."})
     plan = forms.ChoiceField(label="الباقة", widget=forms.RadioSelect, error_messages={"required": "اختر الباقة التي تبدأ بها."})
-    center_name = forms.CharField(label="اسم المركز", max_length=200)
+    center_name = forms.CharField(label="اسم المركز", max_length=200, required=False)
     name = forms.CharField(label="اسمك", max_length=150)
     country = forms.ChoiceField(label="الدولة", required=False)
     city = forms.CharField(label="المدينة", max_length=100, required=False)
@@ -369,9 +387,6 @@ class SignupForm(forms.Form):
         self.fields["account_type"].choices = P.SIGNUP_ACCOUNT_TYPES
         self.fields["plan"].choices = [(k, v["name"]) for k, v in P.PLANS.items() if v.get("for")]
         kind = (self.data.get("account_type") if self.is_bound else self.initial.get("account_type")) or ""
-        if kind == "solo":
-            self.fields["center_name"].label = "اسم العيادة أو اسمك المهني"
-            self.fields["center_name"].help_text = "يظهر في رأس تقاريرك. تقدر تغيّره لاحقاً من الإعدادات."
         self.fields["country"].choices = geo.country_choices()
         self.fields["country"].widget = forms.Select(choices=geo.country_choices(), attrs={"data-country": "1"})
         set_country(self, self.data.get("country") if self.is_bound else geo.DEFAULT)
@@ -386,6 +401,10 @@ class SignupForm(forms.Form):
         kind, plan = d.get("account_type"), d.get("plan")
         if kind and plan and kind not in P.PLANS[plan].get("for", ()):
             self.add_error("plan", f"باقة «{P.PLANS[plan]['name']}» متاحة للمراكز فقط. اختر «المحترف» أو «انطلاقة».")
+        if kind == "solo":  # الأخصائي المستقل بلا اسم مركز: يُستخدم اسمه
+            d["center_name"] = (d.get("name") or "").strip()
+        elif kind and not (d.get("center_name") or "").strip():
+            self.add_error("center_name", "اكتب اسم المركز.")
         if d.get("country") not in geo.COUNTRIES:
             d["country"] = geo.DEFAULT
         raw = d.get("phone")

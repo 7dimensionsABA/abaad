@@ -12,13 +12,13 @@
 {% block head %}{% endblock %}
 </head><body>
 {% if user.is_authenticated %}
-<div class="top"><b><img class="tmark" src="{% static 'core/brand/abaad-mark-sm.svg' %}" alt="" width="26" height="26">أبعاد{% if center %}<span class="cn">{{ center.name }}</span>{% endif %}</b><button type="button" id="navbtn" aria-controls="sidenav" aria-expanded="false" aria-label="فتح القائمة"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>القائمة</button></div>
+<div class="top"><b><img class="tmark" src="{% static 'core/brand/abaad-mark-sm.svg' %}" alt="" width="26" height="26">أبعاد{% if center and center.account_type == "center" %}<span class="cn">{{ center.name }}</span>{% endif %}</b><button type="button" id="navbtn" aria-controls="sidenav" aria-expanded="false" aria-label="فتح القائمة"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>القائمة</button></div>
 <div class="navback" id="navback"></div>
 <div class="layout">
 <nav class="side" id="sidenav">
   <div class="brand"><img src="{% static 'core/brand/abaad-mark-sm.svg' %}" alt="" width="38" height="38">أبعاد</div>
   <div class="tagline">{{ tagline }}</div>
-  <div class="cname">{% if center %}{{ center.name }}{% elif user.is_platform %}إدارة المنصة{% endif %}</div>
+  <div class="cname">{% if center and center.account_type == "center" %}{{ center.name }}{% elif center and user.is_platform %}{{ center.name }}{% elif user.is_platform %}إدارة المنصة{% endif %}</div>
   {% if center and not user.is_parent %}
   {% if feat.center_dashboard and can.dashboard_view %}<a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}">لوحة المركز</a>{% endif %}
   <a href="{% url 'children' %}" class="{% if nav == 'children' %}on{% endif %}">الأطفال</a>

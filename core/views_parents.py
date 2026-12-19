@@ -159,6 +159,19 @@ def parent_unlink(request, pk, uid):
     return _back(child)
 
 
+@require_POST
+@requires("parents_invite")
+def parent_toggle(request, pk, uid):
+    """إيقاف حساب ولي الأمر أو إعادة تفعيله من ملف الطفل (أولياء الأمور لا يظهرون في قائمة الفريق)."""
+    child = get_child(request, pk)
+    u = get_object_or_404(child.parents, pk=uid, role="parent")
+    u.is_active = not u.is_active
+    u.save(update_fields=["is_active"])
+    audit(request, "parent_activate" if u.is_active else "parent_deactivate", child, u.name)
+    messages.success(request, f"{'فُعّل' if u.is_active else 'أُوقف'} حساب {u.name}")
+    return _back(child)
+
+
 # ---------------------------------------------------------------- صفحة التفعيل (بدون دخول)
 def _client_ip(request):
     fwd = request.META.get("HTTP_X_FORWARDED_FOR", "")
