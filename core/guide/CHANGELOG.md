@@ -19,6 +19,12 @@ article: live-session                  ← اختياري: رابط «اقرأ �
 الأدوار: therapist أخصائي · supervisor مشرف · center_admin مدير المركز · parent ولي أمر
 -->
 
+## 2026-12-19 · باقة «التشغيل»
+roles: center_admin
+article: signup-referrals
+
+باقة جديدة أعلى من «المؤسسات»: كل ميزاتها مع التكامل التقني والربط مع أنظمة المركز، والتشغيل والإعداد الكامل من فريق أبعاد. بعرض سعر، عبر **تواصل معنا**.
+
 ## 2026-12-19 · الموظف الجديد يرى كل الأطفال، و«الأخصائي المسؤول» يعني المسؤولية
 roles: therapist, supervisor, center_admin
 article: children-list
