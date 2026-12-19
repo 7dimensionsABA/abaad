@@ -75,6 +75,9 @@ def children_list(request):
         qs = qs.filter(cond)
     if request.GET.get("all") != "1":
         qs = qs.filter(is_active=True)
+    if request.GET.get("mine") == "1":
+        qs = qs.filter(therapists=request.user)
+    mine = set(request.user.assigned_children.values_list("pk", flat=True))
     branches = Branch.objects.filter(center=request.center) if P.has_feature(request.center, "multi_branch") else []
     br = request.GET.get("branch", "")
     if branches and br.isdigit():
@@ -86,6 +89,7 @@ def children_list(request):
         per[g.child_id] = per.get(g.child_id, 0) + S.goal_units([g])["active"]
     for c in kids:
         c.n_goals = per.get(c.pk, 0)
+        c.is_mine = c.pk in mine
     return render(request, "core/children.html", {"children": kids, "q": q, "nav": "children",
                                                    "branches": branches, "br": br})
 

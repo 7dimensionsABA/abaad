@@ -65,7 +65,7 @@ def staff_import(request):
                 results.append({"name": r["name"], "role": "", "error": "، ".join(f["err"]), "link": ""})
                 continue
             inv = StaffInvite.objects.create(center=request.center, name=r["name"], email=r["email"], phone=r["phone"],
-                                             role=r["role"], branch_id=r["branch"], created_by=request.user)
+                                             role=r["role"], branch_id=r["branch"], created_by=request.user, all_children=True)
             results.append(dict(issue(request, inv, "email" if r["email"] else "whatsapp"), name=inv.name, role=inv.get_role_display(), error=""))
         audit(request, "staff_import", f"{sum(1 for x in results if 'inv' in x)} دعوة")
         return render(request, "core/bulk_staff_done.html", {"results": results, "nav": "staff",

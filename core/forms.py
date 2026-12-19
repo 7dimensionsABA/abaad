@@ -89,7 +89,9 @@ class ChildForm(forms.ModelForm):
         super().__init__(*a, **kw)
         self.fields["therapists"].queryset = User.objects.filter(center=center, role__in=["therapist", "supervisor", "center_admin"])
         self.fields["parents"].queryset = User.objects.filter(center=center, role="parent")
-        self.fields["therapists"].help_text = "الأخصائي يرى فقط الأطفال المسندين له"
+        self.fields["therapists"].label = "الأخصائيون المسؤولون"
+        self.fields["therapists"].help_text = ("المسؤول عن الطفل: يتابع حالته ويُعدّ تقييمه وتقاريره وتصله تنبيهاته. "
+                                               "الاطلاع على الملف يحدده «يرى كل أطفال المركز» في حساب الموظف.")
         self.fields["parents"].help_text = "حسابات أولياء الأمور التي تطّلع على تقدم الطفل"
         if center is not None and P.has_feature(center, "multi_branch"):
             self.fields["branch"].queryset = Branch.objects.filter(center=center)
@@ -271,9 +273,9 @@ class StaffForm(forms.ModelForm):
         model = User
         fields = ["username", "display_name", "email", "phone", "role", "discipline", "branch", "all_children", "approver", "is_active"]
 
-    children = forms.ModelMultipleChoiceField(label="الأطفال المسندون إليه", queryset=Child.objects.none(), required=False,
+    children = forms.ModelMultipleChoiceField(label="الأطفال المسؤول عنهم", queryset=Child.objects.none(), required=False,
                                               widget=forms.CheckboxSelectMultiple,
-                                              help_text="للأخصائي الذي لا يرى كل الأطفال. يمكن أيضاً الإسناد من ملف كل طفل.")
+                                              help_text="الأخصائي المسؤول عن الطفل يتابع حالته ويُعدّ تقاريره وتصله تنبيهاته. يمكن أيضاً التحديد من ملف كل طفل.")
 
     phone_fields = ("phone",)
 
@@ -301,6 +303,7 @@ class StaffForm(forms.ModelForm):
             self.fields["role"].choices = [c for c in User.ROLES if c[0] != "platform"]
         if not self.instance.pk:
             self.fields["password"].required = True
+            self.initial.setdefault("all_children", True)  # الافتراضي: يطّلع على كل أطفال المركز
 
     def clean_password(self):
         p = self.cleaned_data.get("password")

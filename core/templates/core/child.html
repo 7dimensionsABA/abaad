@@ -15,7 +15,7 @@
 {% if partner %}<div class="card noprint" style="border-color:#bfdbfe;background:#f5f9ff">
   <div class="row sb"><div><b>ملف مشترك</b> · المركز الأصلي: {{ child.center.name }}. يعمل الفريقان على نفس الملف بموافقة ولي الأمر، والبيانات الأساسية يعدّلها المركز الأصلي.</div>
   {% if can.children_manage %}<form method="post" action="{% url 'share_end' child.pk %}" onsubmit="return confirm('إنهاء مشاركة الملف مع مركزكم؟ يبقى ما سجّلتموه في الملف، ولن يظهر الطفل عندكم بعد ذلك.')">{% csrf_token %}<button class="btn sm danger">إنهاء المشاركة</button></form>{% endif %}</div>
-  {% if can.children_manage and my_staff %}<details style="margin-top:8px"><summary>أخصائيو مركزكم المسندون للطفل</summary>
+  {% if can.children_manage and my_staff %}<details style="margin-top:8px"><summary>أخصائيو مركزكم المسؤولون عن الطفل</summary>
   <form method="post" action="{% url 'share_therapists' child.pk %}" style="margin-top:8px">{% csrf_token %}<ul class="inl">{% for u in my_staff %}<li><label><input type="checkbox" name="therapists" value="{{ u.pk }}" {% if u.pk in my_assigned %}checked{% endif %}>{{ u.name }}</label></li>{% endfor %}</ul>
   <button class="btn sm pri" style="margin-top:8px">حفظ</button></form></details>{% endif %}
 </div>
