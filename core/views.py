@@ -1456,6 +1456,25 @@ def platform_exit(request):
 
 # ================================================================ الصلاحيات والباقة
 @require_POST
+@requires("settings_manage")
+def start_trial(request):
+    """«ابدأ تجربة المحترف 14 يوماً» من «انطلاقة»: تفعيل فوري، مرة واحدة لكل حساب لم يجرّب من قبل."""
+    c = request.center
+    if not P.can_start_trial(c):
+        messages.error(request, "التجربة المجانية متاحة مرة واحدة لكل حساب، وقد استُخدمت. للترقية تواصل مع إدارة المنصة.")
+        return redirect("/permissions/#plans")
+    days = P.PLANS["trial"]["days"]
+    c.plan, c.subscription_ends = "trial", timezone.localdate() + timezone.timedelta(days=days)
+    c.save(update_fields=["plan", "subscription_ends", "trial_used"])
+    audit(request, "trial_started", c.name[:200], f"تجربة المحترف {days} يوماً حتى {c.subscription_ends}")
+    for admin in User.objects.filter(Q(role="platform") | Q(is_superuser=True), is_active=True):
+        S.notify(admin, f"بدأ «{c.name}» تجربة المحترف من «انطلاقة»", f"/platform/centers/{c.pk}/")
+    messages.success(request, f"بدأت تجربة «المحترف» {days} يوماً حتى {c.subscription_ends:%Y-%m-%d}. كل ميزاتها مفتوحة الآن، "
+                              "وعند انتهائها يعود حسابك إلى «انطلاقة» وتبقى بياناتك كما هي.")
+    return redirect("home")
+
+
+@require_POST
 @staff_required
 def plan_preview(request):
     """معاينة المنصة كما تظهر في باقة أخرى (للعرض فقط)."""
