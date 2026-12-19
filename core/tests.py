@@ -3464,11 +3464,11 @@ class GuidePagesTests(Base):
     def test_role_blocks_inside_article(self):
         self.login("th")
         body = self.client.get("/help/getting-started/").content.decode()
-        self.assertIn("ترى الأطفال المسندين إليك فقط", body)
+        self.assertIn("المسؤول عنهم فقط", body)
         self.assertNotIn("خطواتك الأولى بالترتيب", body)  # فقرة مدير المركز
         self.login("sup")  # المشرف يعاين دليل الأخصائي
         body = self.client.get("/help/getting-started/?role=therapist").content.decode()
-        self.assertIn("ترى الأطفال المسندين إليك فقط", body)
+        self.assertIn("المسؤول عنهم فقط", body)
 
     def test_article_hidden_when_feature_not_in_plan(self):
         self.login("sup")
@@ -5085,3 +5085,20 @@ class ProviderAccountsTests(Base):
                                                     "is_active": "on", "adm-username": "solo1", "adm-display_name": "أ. ريم",
                                                     "adm-is_active": "on", "adm-password": "Strong-Pass-998877"})
         self.assertEqual(Center.objects.get(users__username="solo1").name, "أ. ريم")
+
+class StaffDefaultsTests(Base):
+    """الموظف الجديد يطّلع على كل الأطفال افتراضياً، و«المسؤول عنهم فقط» في قائمة الأطفال."""
+
+    def test_new_staff_defaults_to_all_children(self):
+        self.login("sup")
+        html = self.client.get("/staff/").content.decode()
+        self.assertIn('name="scope" value="all" checked', html)
+        self.assertRegex(self.client.get("/staff/new/").content.decode(), r'name="all_children"[^>]*checked')
+
+    def test_responsible_filter_and_tag(self):
+        User.objects.filter(username="th2").update(all_children=True)
+        self.login("th2")
+        self.assertContains(self.client.get("/children/"), "طفل")
+        self.assertNotContains(self.client.get("/children/?mine=1"), f"/children/{self.kid.pk}/")
+        self.login("th")
+        self.assertContains(self.client.get("/children/"), "مسؤول عنه")

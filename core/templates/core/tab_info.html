@@ -8,7 +8,7 @@
 <tr><th>التشخيص</th><td>{{ child.diagnosis|default:"—" }}</td></tr>
 <tr><th>المدرسة/الجهة</th><td>{{ child.school|default:"—" }}</td></tr>
 <tr><th>ولي الأمر</th><td>{{ child.guardian_name|default:"—" }} {{ child.guardian_phone }}</td></tr>
-<tr><th>الأخصائيون</th><td>{% for t in child.therapists.all %}<span class="tag p">{{ t.name }}</span> {% empty %}—{% endfor %}</td></tr>
+<tr><th>الأخصائيون المسؤولون</th><td>{% for t in child.therapists.all %}<span class="tag p">{{ t.name }}</span> {% empty %}—{% endfor %}</td></tr>
 <tr><th>ملاحظات</th><td>{{ child.notes|linebreaksbr|default:"—" }}</td></tr>
 </table></div>
 <div class="card"><h2>آخر الجلسات</h2>
