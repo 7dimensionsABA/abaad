@@ -42,9 +42,19 @@ ROLE_LABEL = dict(ROLES)
 SECTIONS = ["البداية", "الأطفال وملفاتهم", "الخطط والجلسات", "السلوك", "الأسرة والتقارير", "أدوات المشرف", "إدارة الأداء",
             "الحضور والمواعيد", "الشبكة المهنية", "إدارة المركز", "بوابة ولي الأمر", "الحساب والأمان"]
 
-# إظهار «ما الجديد» للمستخدمين (الشارة، الشريط، الصفحة). مخفي حالياً لأن المنصة جديدة؛
-# استمر في تسجيل الإضافات في CHANGELOG.md؛ عند جعله True يرى كل مستخدم ما أُضيف بعد انضمامه.
+# إظهار «ما الجديد» للمستخدمين (الشارة، الشريط، الصفحة). مخفي في فترة التدشين حتى NEWS_FROM، ثم يظهر تلقائياً
+# بالإضافات المسجّلة من ذلك التاريخ فقط (ميزات التدشين تُعرض كميزات أساسية لا كجديد).
+# استمر في تسجيل الإضافات في CHANGELOG.md. SHOW_NEWS = True يُظهره فوراً بكل الإضافات.
 SHOW_NEWS = False
+NEWS_FROM = datetime.date(2027, 1, 19)
+
+
+def _today():
+    return datetime.date.today()
+
+
+def news_on():
+    return SHOW_NEWS or _today() >= NEWS_FROM
 
 # صفحات لا تحتاج شرحاً في الدليل (إدارة المنصة، الاستبيان، والدليل نفسه).
 # أي صفحة أخرى جديدة بلا مقالة تُفشل الفحص GuideCoverageTests.
@@ -189,7 +199,8 @@ def grouped(role, center):
 
 
 def changes_for(role, center):
-    return [c for c in changes() if role in c["roles"] and _feature_ok(c["feature"], center)]
+    return [c for c in changes() if role in c["roles"] and _feature_ok(c["feature"], center)
+            and (SHOW_NEWS or c["date"] >= NEWS_FROM)]
 
 
 def seen_since(user):
