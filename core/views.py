@@ -1484,7 +1484,6 @@ def demo_data(request):
         messages.success(request, "حُذفت البيانات التجريبية كاملة. بياناتك الحقيقية لم تتأثر.")
     elif c.plan in P.TRIAL_PLANS:
         if demo.seed(c, request.user):
-            audit(request, "demo_added", c.name[:200])
             messages.success(request, "أُضيفت البيانات التجريبية: 5 أطفال (مستفيد تجريبي) و5 موظفين (موظف تجريبي). "
                                       "افتح ملف أي طفل لرؤية الأهداف والرسوم البيانية.")
         else:

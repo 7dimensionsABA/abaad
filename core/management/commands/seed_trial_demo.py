@@ -18,8 +18,17 @@ class Command(BaseCommand):
         p.add_argument("--center", help="رقم المركز أو اسمه")
         p.add_argument("--all-trials", action="store_true", help="كل المراكز في تجربة جارية")
         p.add_argument("--remove", action="store_true", help="حذف البيانات التجريبية بدل إضافتها")
+        p.add_argument("--backfill", action="store_true",
+                       help="لمراكز تجربة المحترف الجارية التي لم تُضف لها من قبل ولم يحذفها مديرها (يُشغَّل عند كل تشغيل)")
 
-    def handle(self, *a, center=None, all_trials=False, remove=False, **kw):
+    def handle(self, *a, center=None, all_trials=False, remove=False, backfill=False, **kw):
+        if backfill:
+            try:
+                n = demo.backfill()
+                self.stdout.write(f"البيانات التجريبية: أُضيفت لـ{n} مركز")
+            except Exception as e:  # التشغيل لا يتوقف بسببها
+                self.stderr.write(f"تعذّرت إضافة البيانات التجريبية: {e}")
+            return
         if center:
             qs = Center.objects.filter(pk=int(center)) if str(center).isdigit() else Center.objects.filter(name=center)
         elif all_trials:
