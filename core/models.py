@@ -63,6 +63,8 @@ class Center(models.Model):
     features_override = models.JSONField("استثناءات الميزات", default=dict, blank=True, help_text='مثال: {"migration": true, "audit": false}')
     role_perms = models.JSONField("تخصيص صلاحيات الأدوار", default=dict, blank=True)
     subscription_ends = models.DateField("نهاية الاشتراك", null=True, blank=True)
+    trial_used = models.BooleanField("استخدم التجربة المجانية", default=False, editable=False,
+                                     help_text="يُضبط تلقائياً عند أي تجربة؛ زر «ابدأ تجربة المحترف» يظهر لمن لم يجرّب فقط")
     is_active = models.BooleanField("مفعّل", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     terms_url = models.URLField("رابط شروط وأحكام الخدمة", blank=True,
@@ -99,6 +101,8 @@ class Center(models.Model):
         if not self.referral_code:
             from .referrals import new_code
             self.referral_code = new_code()
+        if self.plan in TRIAL_PLANS:
+            self.trial_used = True
         super().save(*args, **kwargs)
 
     def expire_trial_if_due(self):

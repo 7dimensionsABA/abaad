@@ -25,6 +25,7 @@
 <table class="t">{% for f in features %}<tr><td>{{ f.label }}</td><td>{% if f.on %}<span class="tag ok">متاحة</span>{% else %}<span class="tag">من باقة {{ f.plan|default:"خاصة" }}</span>{% endif %}</td></tr>{% endfor %}</table>
 </div>
 <div class="card" id="plans"><h2>الباقات</h2>
+{% if can_start_trial %}<div class="gstrip" style="margin-bottom:10px">جرّب كل ميزات «المحترف» مجاناً {{ trial_days }} يوماً، تُفعَّل فوراً وبياناتك تبقى كما هي. {% if can_start_trial %}<form method="post" action="{% url 'start_trial' %}" style="display:inline" onsubmit="return confirm('تبدأ تجربة «المحترف» {{ trial_days }} يوماً الآن، مرة واحدة فقط لحسابك. متابعة؟')">{% csrf_token %}<button class="btn pri">ابدأ تجربة المحترف {{ trial_days }} يوماً</button></form>{% endif %}</div>{% endif %}
 {% for p in plans %}<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px{% if p.key == center.plan %};border-color:var(--p);background:var(--p2){% endif %}">
 <div class="row sb"><b>{{ p.name }}</b><span>{{ p.price }}</span></div>
 <div class="mut">الأطفال: {{ p.children|default_if_none:"حسب الاشتراك" }} · الحسابات: {{ p.staff|default_if_none:"بلا حد" }}</div>

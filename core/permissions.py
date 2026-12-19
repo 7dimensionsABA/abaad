@@ -144,6 +144,11 @@ SIGNUP_COPY = {
 }
 
 
+def can_start_trial(center):
+    """زر «ابدأ تجربة المحترف»: لحساب «انطلاقة» لم يجرّب من قبل."""
+    return bool(center) and center.plan == "free" and not getattr(center, "trial_used", True)
+
+
 def plans_for_type(kind):
     """الباقات المناسبة لنوع الحساب (للوحة المنصة): الباقات المعروضة له وتجاربها، و«المؤسسات» وتجربتها للمراكز."""
     keys = []

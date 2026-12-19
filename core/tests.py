@@ -5112,3 +5112,42 @@ class StaffDefaultsTests(Base):
         self.assertNotContains(self.client.get("/children/?mine=1"), f"/children/{self.kid.pk}/")
         self.login("th")
         self.assertContains(self.client.get("/children/"), "مسؤول عنه")
+
+
+@override_settings(REQUIRE_2FA_ROLES=[])
+class StartTrialTests(TestCase):
+    def setUp(self):
+        self.c = Center.objects.create(name="انطلاقة", plan="free")
+        self.admin = User.objects.create_user("adm", password=PW, role="center_admin", center=self.c)
+        self.client.force_login(self.admin)
+
+    def test_free_center_starts_trial_once(self):
+        self.assertFalse(self.c.trial_used)
+        r = self.client.get("/permissions/")
+        self.assertContains(r, "ابدأ تجربة المحترف 14 يوماً")
+        self.client.post("/start-trial/")
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.plan, "trial")
+        self.assertTrue(self.c.trial_used and self.c.subscription_ends)
+        # انتهت التجربة: يعود إلى انطلاقة ولا يظهر الزر ولا يُقبل الطلب
+        from datetime import date, timedelta
+        self.c.subscription_ends = date.today() - timedelta(days=1)
+        self.c.save()
+        self.c.expire_trial_if_due()
+        self.assertEqual(self.c.plan, "free")
+        self.assertNotContains(self.client.get("/permissions/"), "ابدأ تجربة المحترف")
+        self.client.post("/start-trial/")
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.plan, "free")
+
+    def test_button_on_locked_feature_card(self):
+        self.assertContains(self.client.get("/locked/charts/"), "ابدأ تجربة المحترف 14 يوماً")
+
+    def test_only_center_admin_and_only_free(self):
+        th = User.objects.create_user("th", password=PW, role="therapist", center=self.c)
+        self.client.force_login(th)
+        self.client.post("/start-trial/")
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.plan, "free")
+        from core import permissions as P
+        self.assertFalse(P.can_start_trial(Center.objects.create(name="مدفوع", plan="pro")))

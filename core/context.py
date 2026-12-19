@@ -76,4 +76,6 @@ def app_context(request):
         "show_survey": _survey(request),
         **_guide(request, center),
         **_trial_notices(request, center),
+        "can_start_trial": bool(center) and P.can_start_trial(center) and P.can(request, "settings_manage"),
+        "trial_days": P.PLANS["trial"]["days"],
     }
