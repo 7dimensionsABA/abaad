@@ -23,7 +23,11 @@
 <table class="t"><tr><th>الاسم</th><th>الجوال / البريد</th><th>الحالة</th><th></th></tr>
 {% for u in parents %}<tr><td><b>{{ u.name }}</b></td><td dir="ltr" style="text-align:right">{{ u.phone }}{% if u.phone and u.email %} · {% endif %}{{ u.email }}</td>
 <td>{% if not u.is_active %}<span class="tag bad">موقوف</span>{% else %}<span class="tag ok">مفعّل</span>{% endif %}{% with c=consents|get:u.pk %}{% if c %} <span class="mut">وافق {{ c.accepted_at|date:"Y-m-d" }}</span>{% endif %}{% endwith %}</td>
-<td class="noprint">{% if can_invite %}<form method="post" action="{% url 'parent_unlink' child.pk u.pk %}" onsubmit="return confirm('فك ربط {{ u.name|escapejs }} بهذا الطفل؟')">{% csrf_token %}<button class="btn sm danger">فك الربط</button></form>{% endif %}</td></tr>
+<td class="noprint">{% if can_invite %}<div class="row">
+<form method="post" action="{% url 'parent_toggle' child.pk u.pk %}">{% csrf_token %}<button class="btn sm">{% if u.is_active %}إيقاف الحساب{% else %}تفعيل الحساب{% endif %}</button></form>
+{% if can.staff_manage %}<form method="post" action="{% url 'staff_reset_2fa' u.pk %}" onsubmit="return confirm('إعادة ضبط التحقق الثنائي لـ{{ u.name|escapejs }}؟ يُستخدم عند فقدان الجوال.')">{% csrf_token %}<input type="hidden" name="child" value="{{ child.pk }}"><button class="btn sm">إعادة ضبط التحقق</button></form>{% endif %}
+<form method="post" action="{% url 'parent_unlink' child.pk u.pk %}" onsubmit="return confirm('فك ربط {{ u.name|escapejs }} بهذا الطفل؟')">{% csrf_token %}<button class="btn sm danger">فك الربط</button></form>
+</div>{% endif %}</td></tr>
 {% endfor %}
 {% for inv in invites %}<tr{% if request.GET.new_invite == inv.pk|stringformat:"d" %} style="background:#f1f8f6"{% endif %}><td>{{ inv.name }} <span class="mut">({{ inv.get_relation_display }})</span></td>
 <td dir="ltr" style="text-align:right">{{ inv.phone }}{% if inv.phone and inv.email %} · {% endif %}{{ inv.email }}</td>

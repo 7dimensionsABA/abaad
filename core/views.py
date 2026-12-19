@@ -1199,7 +1199,7 @@ def _staff_count(center):
 @requires("staff_manage")
 def staff_list(request):
     from .views_team import seats_left
-    users = User.objects.filter(center=request.center).order_by("role", "display_name")
+    users = User.objects.filter(center=request.center).exclude(role="parent").order_by("role", "display_name")
     invites = [i for i in request.center.staff_invites.select_related("branch", "created_by")
                if i.status == "pending" or (i.accepted_at and i.accepted_at >= timezone.now() - timezone.timedelta(days=14))]
     return render(request, "core/staff.html", {
@@ -1212,18 +1212,20 @@ def staff_list(request):
 
 @requires("staff_manage")
 def staff_edit(request, uid=None):
-    u = get_object_or_404(User, pk=uid, center=request.center) if uid else None
+    u = get_object_or_404(User.objects.exclude(role="parent"), pk=uid, center=request.center) if uid else None
     is_admin = P.can(request, "settings_manage")
     if u and u.role == "center_admin" and not is_admin:
         raise PermissionDenied("تعديل مدير المركز لمدير المركز فقط")
     form = StaffForm(request.POST or None, instance=u, center=request.center)
     if not is_admin:  # صلاحية الاعتماد بيد مدير المركز فقط
         form.fields.pop("approver", None)
+    # أولياء الأمور لا يُضافون من الفريق: يُدعون ويُدارون من ملف كل طفل ← أولياء الأمور
+    form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] not in ("parent", "platform")]
     if not is_admin:
-        form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] in ("therapist", "parent", "supervisor")]
+        form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] in ("therapist", "supervisor")]
     if not P.has_feature(request.center, "team"):
-        form.fields["role"].choices = [c for c in form.fields["role"].choices if c[0] in ("parent",) or (u and c[0] == u.role)]
-        form.fields["role"].help_text = "باقة الأخصائي المستقل: حساب أخصائي واحد، وأولياء الأمور بلا حد."
+        form.fields["role"].choices = [c for c in form.fields["role"].choices if u and c[0] == u.role]
+        form.fields["role"].help_text = "باقتك فيها حساب واحد. أولياء الأمور يُدعون من ملف كل طفل."
     if request.method == "POST" and form.is_valid():
         lim = P.limit_staff(request.center)
         becomes_staff = form.cleaned_data.get("role") != "parent" and form.cleaned_data.get("is_active")
@@ -1396,6 +1398,9 @@ def platform_center(request, cid=None):
         admin_form.fields.pop("role")
     if request.method == "POST" and form.is_valid() and (admin_form is None or admin_form.is_valid()):
         center = form.save(commit=False)
+        if not center.name:  # أخصائي مستقل أو مشترك إشراف: الاسم هو اسم الشخص
+            center.name = (admin_form.cleaned_data.get("display_name") if admin_form else "") or \
+                (admin_form.cleaned_data.get("username") if admin_form else "") or "أخصائي مستقل"
         ov = {}
         for k in P.FEATURES:
             v = request.POST.get(f"feat_{k}")
@@ -1415,7 +1420,7 @@ def platform_center(request, cid=None):
             lead.save(update_fields=["converted_center"])
         for note in REF.apply_rewards(center, request.user):
             messages.info(request, note)
-        messages.success(request, "تم حفظ المركز")
+        messages.success(request, "تم حفظ مقدم الخدمة")
         return redirect("platform_home")
     plan_feats = P.plan_of(c)["features"] if c else set()
     ov = (c.features_override or {}) if c else {}
@@ -1427,7 +1432,9 @@ def platform_center(request, cid=None):
         quote["center_launch"] = P.launch_price(quote["center"])
         quote["pro_launch"] = P.launch_price(quote["pro"]) if c.account_type == "center" else None
     from .geo import js_data
+    plans_by_type = {k: P.plans_for_type(k) for k, _ in P.ACCOUNT_TYPES}
     return render(request, "core/platform_center.html", {"form": form, "admin_form": admin_form, "c": c, "feats": feats, "plans": plans, "geo_json": js_data(), "lead": lead,
+                                                         "plans_by_type": json.dumps(plans_by_type),
                                                          "n_kids": n_kids, "quote": quote, "nav": "platform"})
 
 

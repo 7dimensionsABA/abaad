@@ -79,7 +79,7 @@
 {% for f in form %}{% if f.name == "account_type" or f.name == "plan" %}
 {% elif f.name == "company" %}<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap" aria-hidden="true">{{ f }}</div>
 {% elif f.name == "agree" %}<p{% if f.errors %} class="has-err"{% endif %}><label style="display:flex;gap:8px;align-items:center">{{ f }} <span>أوافق على {% if terms_url %}<a href="{{ terms_url }}" target="_blank" rel="noopener">شروط الاستخدام</a>{% else %}شروط الاستخدام{% endif %} و{% if privacy_url %}<a href="{{ privacy_url }}" target="_blank" rel="noopener">سياسة الخصوصية</a>{% else %}سياسة الخصوصية{% endif %}</span></label>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>
-{% elif f.name == "center_name" %}<p{% if f.errors %} class="has-err"{% endif %}><label for="{{ f.id_for_label }}" id="su-name-label">{{ f.label }}</label>{{ f }}<span class="help" id="su-name-help">{{ f.help_text }}</span>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>
+{% elif f.name == "center_name" %}<p id="su-name-row"{% if f.errors %} class="has-err"{% endif %}{% if sel_type == "solo" %} hidden{% endif %}><label for="{{ f.id_for_label }}" id="su-name-label">{{ f.label }}</label>{{ f }}<span class="help" id="su-name-help">{{ f.help_text }}</span>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>
 {% else %}<p{% if f.errors %} class="has-err"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<span class="help">{{ f.help_text }}</span>{% endif %}{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</p>{% endif %}{% endfor %}
 <button class="btn pri" id="su-submit" style="width:100%;justify-content:center">إنشاء الحساب</button>
 </form>
@@ -90,7 +90,7 @@ document.documentElement.classList.add('js');
 var form=document.getElementById('su-form'),groups=form.querySelectorAll('.su-group'),hint=document.getElementById('su-plan-hint'),
     nameL=document.getElementById('su-name-label'),nameH=document.getElementById('su-name-help'),btn=document.getElementById('su-submit');
 var DEF={center:'pro',solo:'pro'};
-var COPY={center:['اسم المركز',''],solo:['اسم العيادة أو اسمك المهني','يظهر في رأس تقاريرك. تقدر تغيّره لاحقاً من الإعدادات.']};
+var nameRow=document.getElementById('su-name-row');
 function kind(){var r=form.querySelector('input[name=account_type]:checked');return r?r.value:'';}
 function plan(){return form.querySelector('input[name=plan]:checked');}
 function sync(fromType){
@@ -99,7 +99,7 @@ function sync(fromType){
   hint.textContent=k?'':'اختر نوع حسابك أولاً لتظهر الباقات المتاحة لك.';
   var p=plan();
   if(k&&(!p||p.dataset.kind!==k)){if(p)p.checked=false;var d=form.querySelector('input[name=plan][data-kind='+k+'][value='+DEF[k]+']');if(d)d.checked=true;p=plan();}
-  if(k){nameL.textContent=COPY[k][0];nameH.textContent=COPY[k][1];}
+  if(nameRow){nameRow.hidden=(k==='solo');var ni=nameRow.querySelector('input');if(ni)ni.required=(k==='center');}
   var lab=p?p.closest('label').querySelector('.tr'):null;
   btn.textContent=p?(lab?'إنشاء الحساب وبدء التجربة المجانية':'إنشاء الحساب المجاني'):'إنشاء الحساب';
   if(fromType&&k)document.getElementById('su-plan').scrollIntoView({behavior:'smooth',block:'start'});

@@ -166,6 +166,7 @@ urlpatterns = [
     path("locked/<slug:key>/", vacc.feature_locked, name="feature_locked"),
     path("children/<int:pk>/parents/invite/", vp.invite_create, name="invite_create"),
     path("children/<int:pk>/parents/<int:uid>/unlink/", vp.parent_unlink, name="parent_unlink"),
+    path("children/<int:pk>/parents/<int:uid>/toggle/", vp.parent_toggle, name="parent_toggle"),
     path("children/<int:pk>/history/", vh.history_edit, name="history_edit"),
     path("children/<int:pk>/diagnoses/new/", vh.diagnosis_edit, name="diagnosis_new"),
     path("children/<int:pk>/diagnoses/<int:did>/", vh.diagnosis_edit, name="diagnosis_edit"),

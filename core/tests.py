@@ -270,9 +270,9 @@ class PlanAndRoleTests(Base):
         # حساب فريق إضافي ممنوع (يوجد حسابات أكثر من الحد أصلاً)
         r = self.client.post("/staff/new/", {"username": "x2", "role": "therapist", "password": "Strong-Pass-998877", "is_active": "on"})
         self.assertFalse(User.objects.filter(username="x2").exists())
-        # ولي أمر مسموح دائماً
+        # أولياء الأمور لا يُضافون من الفريق (يُدعون من ملف الطفل)
         self.client.post("/staff/new/", {"username": "par2", "role": "parent", "password": "Strong-Pass-998877", "is_active": "on"})
-        self.assertTrue(User.objects.filter(username="par2").exists())
+        self.assertFalse(User.objects.filter(username="par2").exists())
         # بدون ميزة الاعتماد: من يعد التقرير يعتمده
         m = timezone.localdate().strftime("%Y-%m")
         self.client.post(f"/children/{self.kid.pk}/report/", {"month": m, "content": "نص", "action": "approve"})
@@ -5043,3 +5043,45 @@ class TrialDemoTests(TestCase):
         c = User.objects.get(email="noura@example.sa").center
         self.assertEqual(c.plan, "trial")
         self.assertEqual(Child.objects.filter(center=c, is_demo=True).count(), 5)
+
+
+class ProviderAccountsTests(Base):
+    """أولياء الأمور داخل ملف الطفل، والأخصائي المستقل بلا اسم مركز، و«مقدم خدمة جديد» في لوحة المنصة."""
+
+    def test_parents_hidden_from_team_and_managed_in_child_file(self):
+        self.login("sup")
+        r = self.client.get("/staff/")
+        self.assertNotContains(r, ">par<")
+        self.assertEqual(self.client.get(f"/staff/{self.parent.pk}/").status_code, 404)
+        self.assertContains(self.client.get(f"/children/{self.kid.pk}/?tab=info"), "إيقاف الحساب")
+        self.client.post(f"/children/{self.kid.pk}/parents/{self.parent.pk}/toggle/")
+        self.parent.refresh_from_db()
+        self.assertFalse(self.parent.is_active)
+
+    def test_solo_signup_uses_person_name(self):
+        from core.models import PendingSignup
+        d = dict(SignupTests.DATA, account_type="solo", center_name="")
+        self.client.post("/signup/", d)
+        self.assertEqual(PendingSignup.objects.get().center_name, "نورة")
+        PendingSignup.objects.all().delete()
+        self.client.post("/signup/", dict(SignupTests.DATA, center_name=""))  # المركز يلزمه اسم
+        self.assertFalse(PendingSignup.objects.exists())
+
+    def test_platform_new_provider_type_first_and_plans_by_type(self):
+        from core import permissions as P
+        self.assertNotIn("center", P.plans_for_type("solo"))
+        self.assertIn("trial_center", P.plans_for_type("center"))
+        self.login("owner")
+        r = self.client.get("/platform/centers/new/")
+        self.assertContains(r, "مقدم خدمة جديد")
+        html = r.content.decode()
+        self.assertLess(html.index('name="account_type"'), html.index('name="plan"'))
+        self.assertLess(html.index('name="plan"'), html.index('name="name"'))
+        r = self.client.post("/platform/centers/new/", {"account_type": "solo", "plan": "center", "country": "SA", "city": "الرياض",
+                                                        "is_active": "on", "adm-username": "solo1", "adm-display_name": "أ. ريم",
+                                                        "adm-is_active": "on", "adm-password": "Strong-Pass-998877"})
+        self.assertFalse(Center.objects.filter(users__username="solo1").exists())
+        self.client.post("/platform/centers/new/", {"account_type": "solo", "plan": "pro", "country": "SA", "city": "الرياض",
+                                                    "is_active": "on", "adm-username": "solo1", "adm-display_name": "أ. ريم",
+                                                    "adm-is_active": "on", "adm-password": "Strong-Pass-998877"})
+        self.assertEqual(Center.objects.get(users__username="solo1").name, "أ. ريم")

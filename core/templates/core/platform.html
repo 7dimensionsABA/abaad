@@ -1,6 +1,6 @@
 {% extends "core/base.html" %}{% block title %}لوحة المنصة{% endblock %}
 {% block content %}
-<div class="row sb"><h1>لوحة إدارة المنصة</h1><div class="row"><a class="btn" href="{% url 'platform_referrals' %}">الإحالات{% if s.new_leads %} <span class="tag warn">{{ s.new_leads }} جديد</span>{% endif %}</a><a class="btn pri" href="{% url 'platform_center_new' %}">+ مركز جديد</a></div></div>
+<div class="row sb"><h1>لوحة إدارة المنصة</h1><div class="row"><a class="btn" href="{% url 'platform_referrals' %}">الإحالات{% if s.new_leads %} <span class="tag warn">{{ s.new_leads }} جديد</span>{% endif %}</a><a class="btn pri" href="{% url 'platform_center_new' %}">+ مقدم خدمة جديد</a></div></div>
 <div class="grid g4" style="margin-bottom:16px">
 <div class="kpi"><b>{{ s.centers }}</b><span>مركز مسجل</span></div><div class="kpi"><b>{{ s.active }}</b><span>مركز مفعّل</span></div>
 <div class="kpi"><b>{{ s.children }}</b><span>طفل نشط في كل المراكز</span></div><div class="kpi"><b>{{ s.sessions_month }}</b><span>جلسة هذا الشهر</span></div></div>
