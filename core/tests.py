@@ -5035,6 +5035,16 @@ class TrialDemoTests(TestCase):
         self.c.save()
         self.assertTrue(self.client.get("/children/")["Location"].startswith("/2fa/setup/"))
 
+    def test_backfill_existing_trials_once_and_respects_removal(self):
+        from core import demo
+        self.assertEqual(demo.backfill(), 1)
+        self.assertEqual(Child.objects.filter(center=self.c, is_demo=True).count(), 5)
+        self.assertEqual(demo.backfill(), 0)
+        self.client.force_login(self.admin)
+        self.client.post("/demo-data/", {"action": "remove"})
+        self.assertEqual(demo.backfill(), 0)  # حذفها المدير: لا تعود
+        self.assertFalse(Child.objects.filter(center=self.c, is_demo=True).exists())
+
     def test_signup_pro_trial_starts_with_demo_data(self):
         from core.models import PendingSignup
         self.client.post("/signup/", SignupTests.DATA)

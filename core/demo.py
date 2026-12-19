@@ -428,7 +428,25 @@ def seed(center, by=None):
                                                feedback="أداء جيد، انتبه لتوقيت المعزز." if p < 90 else "ممتاز، حقق المعيار.",
                                                assessor=staff["majed"])
             obm.evaluate_assignment(asg)
+    from .models import AuditLog
+    AuditLog.objects.create(center=center, user=by, action="demo_added", target=center.name[:200], detail="5 أطفال و5 موظفين تجريبيين")
     return True
+
+
+def backfill():
+    """لمراكز التجربة الجارية التي لم تُضف لها البيانات التجريبية من قبل (أُنشئت قبل الميزة).
+    لا يعيدها لمن حذفها بنفسه. يعيد عدد المراكز التي أُضيفت لها."""
+    from .models import AuditLog, Center
+    done = 0
+    for c in Center.objects.filter(plan="trial", is_active=True, subscription_ends__gte=timezone.localdate()):
+        if has_demo(c) or AuditLog.objects.filter(center=c, action__in=("demo_added", "demo_removed")).exists():
+            continue
+        try:
+            done += bool(seed(c))
+        except Exception:  # لا يوقف التشغيل أبداً
+            import logging
+            logging.getLogger(__name__).exception("demo backfill failed for center %s", c.pk)
+    return done
 
 
 @transaction.atomic
