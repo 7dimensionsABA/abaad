@@ -320,7 +320,7 @@ def _skills_ctx(child):
     disc_used = sorted({x["g"].discipline for x in goals})
     gunits = S.goal_units([x["g"] for x in goals])
     return {"goals": goals, "iep": child.ieps.filter(is_active=True).first(), "iep_form": IEPForm(),
-            "unknown_skills": unknown_skills, "phases": PHASES, "sessions": sessions, "goal_kinds": GOAL_KINDS,
+            "unknown_skills": unknown_skills, "phases": PHASES, "sessions": sessions, "goal_kinds": [k for k in GOAL_KINDS if k[0] != "assist"],
             "chaining": CHAINING, "disciplines": DISCIPLINES, "units": UNITS, "directions": DIRECTIONS,
             "assist_levels": ASSIST_LEVELS, "speech_levels": SPEECH_LEVELS, "bank": bank,
             "disc_used": [(k, l) for k, l in DISCIPLINES if k in disc_used], "gunits": gunits}
@@ -356,6 +356,8 @@ def goal_create(request, pk):
         return redirect(f"/children/{child.pk}/?tab=skills")
     steps = [x.strip() for x in request.POST.get("targets", "").splitlines() if x.strip()]
     kind = request.POST.get("kind") if request.POST.get("kind") in dict(GOAL_KINDS) else "dtt"
+    if kind == "assist":  # مستويات المساعدة أُوقفت: تُسجَّل الأهداف بالمحاولات المنفصلة (+ − P+ P−)
+        kind = "dtt"
     if kind == "ta" and not P.has_feature(request.center, "task_analysis"):
         return upgrade_page(request, "task_analysis")
     if kind == "ta" and len(steps) < 2:

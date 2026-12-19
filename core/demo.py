@@ -51,7 +51,7 @@ CHILDREN = [
          {"title": "أن يجلس أحمد على المقعد لأداء مهمة مكتبية دون مغادرة", "shape": "num_up", "from": 92, "unit": "min", "target_value": 10},
          {"title": "أن يتبع أحمد تعليمات من خطوتين بدقة 80%", "shape": "rise", "from": 80},
          {"title": "أن يرفع أحمد يده وينتظر دوره قبل الكلام في النشاط الجماعي", "shape": "mastered", "from": 70},
-         {"title": "أن ينهي أحمد ورقة عمل من 5 مسائل بشكل مستقل", "shape": "assist", "from": 45},
+         {"title": "أن ينهي أحمد ورقة عمل من 5 مسائل بشكل مستقل", "shape": "rise", "from": 45},
      ],
      "behavior": {"name": "الهروب من المهمة", "measure": "freq", "base": 9, "fn": "esc", "days": 35, "start": 14, "approved": False,
                   "definition": "مغادرة مكان المهمة أو دفع الأدوات بعيداً خلال 10 ثوانٍ من تقديمها.",
@@ -61,7 +61,7 @@ CHILDREN = [
     {"name": "نادر", "gender": "m", "age": 4, "diagnosis": "تأخر نمائي شامل", "start": 70, "therapists": ["fatima", "abdulrahman"],
      "sup": "najat", "guardian": "والد نادر",
      "goals": [
-         {"title": "أن يلبس نادر قميصه بشكل مستقل", "shape": "assist", "from": 68, "discipline": "ot"},
+         {"title": "أن يلبس نادر قميصه بشكل مستقل", "shape": "rise", "from": 68, "discipline": "ot"},
          {"title": "أن يمسك نادر القلم بقبضة ثلاثية ويرسم خطاً مستقيماً", "shape": "rise", "from": 55, "discipline": "ot"},
          {"title": "أن يشير نادر إلى 10 أجزاء من جسمه عند السؤال", "shape": "rise", "from": 40, "targets": ["الرأس والوجه", "الأطراف"]},
          {"title": "أن يقول نادر عبارة من كلمتين للطلب", "shape": "new", "from": 7, "discipline": "slp", "speech_level": "phrase"},
@@ -228,7 +228,7 @@ def seed(center, by=None):
         goals = []
         for g in spec["goals"]:
             shape = g["shape"]
-            kind = "num" if shape.startswith("num") else ("assist" if shape == "assist" else "dtt")
+            kind = "num" if shape.startswith("num") else "dtt"
             goal = Goal.objects.create(
                 child=child, iep=iep, title=g["title"], kind=kind, discipline=g.get("discipline", "aba"), created_by=th_list[0],
                 unit=g.get("unit", ""), direction="down" if shape == "num_down" else "up", target_value=g.get("target_value"),

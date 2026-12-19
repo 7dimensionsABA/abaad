@@ -1880,6 +1880,26 @@ class DisciplineMeasureTests(Base):
         self.assertTrue(r.json()["ok"])
         return TrialRecord.objects.filter(goal=goal).latest("id")
 
+    def test_assist_kind_off_for_new_goals(self):
+        """«مستوى المساعدة» أُوقف: الهدف الجديد يُسجَّل بالمحاولات المنفصلة، والخيار لا يظهر."""
+        self.login("sup")
+        self.client.post(f"/children/{self.kid.pk}/goals/new/", {"title": "يزرر القميص", "kind": "assist", "discipline": "ot"})
+        self.assertEqual(self.kid.goals.get(title="يزرر القميص").kind, "dtt")
+        r = self.client.get(f"/children/{self.kid.pk}/?tab=skills")
+        self.assertNotContains(r, '<option value="assist">')
+
+    def test_migration_converts_assist_goals(self):
+        import importlib
+        from django.apps import apps as django_apps
+        mig = importlib.import_module("core.migrations.0055_assist_goals_to_dtt")
+        g = Goal.objects.create(child=self.kid, title="يلبس", kind="assist", assist_target=4, discipline="ot", phase="training")
+        rec = TrialRecord.objects.create(goal=g, phase="training", correct=2, prompted_correct=1, incorrect=1, sequence="A5 A4 A2 A0")
+        mig.forwards(django_apps, None)
+        g.refresh_from_db(); rec.refresh_from_db()
+        self.assertEqual(g.kind, "dtt")
+        self.assertEqual(rec.sequence, "+ + P+ -")
+        self.assertEqual(rec.pct, 50.0)
+
     def test_assist_goal_scoring(self):
         g = Goal.objects.create(child=self.kid, title="يلبس القميص", kind="assist", assist_target=4, discipline="ot", phase="training")
         t = self.save(g, ["A5", "A4", "A3", "A0", "A9", "+"])
