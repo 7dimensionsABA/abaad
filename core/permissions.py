@@ -86,6 +86,9 @@ FEATURES = OrderedDict([
     ("obm_dashboard", "نظام الأداء في المركز (تحليل الأنظمة السلوكية)"),
     ("evidence_full", "الدليل العلمي المفصّل مع المراجع"),
     ("progress_report", "تقرير التقدم الشامل"),
+    # باقة التشغيل: خدمات يقدّمها فريق أبعاد للمركز
+    ("integrations", "التكامل التقني والربط مع أنظمة المركز"),
+    ("managed_ops", "التشغيل والإعداد الكامل: نقل الملفات، بناء الخطط والقوالب، تدريب الفريق، ومدير حساب مخصص"),
 ])
 
 # انطلاقة (مجانية): جمع البيانات الأساسي فقط
@@ -97,6 +100,8 @@ _PRO = _FREE | {"charts", "assessment", "task_analysis", "session_tools", "ioa",
 # المؤسسات: المحترف + الإدارة والفروع
 _CENTER = _PRO | {"center_dashboard", "audit", "custom_roles", "migration", "priority_support", "multi_branch",
                   "scorecard", "perf_goals", "pdc", "obm_dashboard"}
+# التشغيل: المؤسسات + التكامل التقني والتشغيل الكامل من فريق أبعاد (بعرض سعر)
+_OPS = _CENTER | {"integrations", "managed_ops"}
 
 # الأسعار بالريال لكل طفل نشط، سنوية، غير شاملة ضريبة القيمة المضافة. مطابقة لصفحة «باقات أبعاد وأسعارها» على الموقع
 PLANS = OrderedDict([
@@ -116,6 +121,8 @@ PLANS = OrderedDict([
     # المؤسسات: من 15 طفلاً، والسعر حسب عدد الأطفال
     ("center", {"name": "المؤسسات", "features": _CENTER, "children": None, "staff": None, "min_children": 15,
                 "tiers": [(15, 179), (50, 159), (100, 139)], "trial": "trial_center"}),
+    # التشغيل: أعلى من المؤسسات، بعرض سعر حسب حجم المركز ونطاق العمل. لا تظهر في التسجيل؛ يفعّلها مدير المنصة بعد الاتفاق
+    ("ops", {"name": "التشغيل", "features": _OPS, "children": None, "staff": None, "quote": True}),
 ])
 # خصم التدشين: 30% على السنة الأولى لأول 10 مراكز، في المحترف للمراكز الصغيرة وفي المؤسسات
 LAUNCH_DISCOUNT = 30
@@ -153,7 +160,7 @@ def plans_for_type(kind):
     """الباقات المناسبة لنوع الحساب (للوحة المنصة): الباقات المعروضة له وتجاربها، و«المؤسسات» وتجربتها للمراكز."""
     keys = []
     for k, v in PLANS.items():
-        if kind in v.get("for", ()) or (kind == "center" and k == "center"):
+        if kind in v.get("for", ()) or (kind == "center" and k in ("center", "ops")):
             if v.get("trial") and v["trial"] not in keys:
                 keys.append(v["trial"])
             keys.append(k)
@@ -209,6 +216,8 @@ def launch_price(price):
 
 
 def price_label(plan):
+    if plan.get("quote"):
+        return "حسب عرض السعر — تواصل معنا"
     if plan.get("tiers"):
         lo, hi = plan["tiers"][-1][1], plan["tiers"][0][1]
         return f"من {lo} إلى {hi} ر.س للطفل سنوياً (من {plan['min_children']} طفلاً)"

@@ -5151,3 +5151,16 @@ class StartTrialTests(TestCase):
         self.assertEqual(self.c.plan, "free")
         from core import permissions as P
         self.assertFalse(P.can_start_trial(Center.objects.create(name="مدفوع", plan="pro")))
+
+class OpsPlanTests(TestCase):
+    def test_ops_plan_above_enterprise_by_quote_only(self):
+        from core import permissions as P
+        self.assertTrue(P.PLANS["center"]["features"] < P.PLANS["ops"]["features"])
+        self.assertIn("ops", P.plans_for_type("center"))
+        self.assertNotIn("ops", P.plans_for_type("solo"))
+        self.assertIn("تواصل معنا", P.price_label(P.PLANS["ops"]))
+        self.assertNotIn("ops", [k for k, _ in __import__("core.forms", fromlist=["SignupForm"]).SignupForm().fields["plan"].choices])
+        c = Center.objects.create(name="م", plan="ops")
+        self.assertIsNone(P.limit_children(c))
+        self.assertTrue(P.has_feature(c, "integrations") and P.has_feature(c, "scorecard"))
+        self.assertEqual(P.required_plan_for("managed_ops"), "التشغيل")
